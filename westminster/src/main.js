@@ -10,6 +10,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { N8AOPass } from 'n8ao';
+import { SmoothPass } from './taa.js';
 import { loadPeople, createPeopleKit } from './people.js';
 import { loadVehicles, createVehicleKit } from './vehicles.js';
 import { createDetailKit } from './detail.js';
@@ -93,6 +94,7 @@ const plainPass = new RenderPass(scene, camera); plainPass.enabled = false;
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.08, 0.5, 0.97);
 const smaa = new SMAAPass(innerWidth * PR, innerHeight * PR);
 composer.addPass(ao); composer.addPass(plainPass); composer.addPass(bloom); composer.addPass(new OutputPass());
+const smooth = new SmoothPass(camera, () => ao.beautyRenderTarget.depthTexture); smooth.enabled = !PHONE; composer.addPass(smooth);
 // miniature look: tilt-shift blur toward the top and bottom of the frame, plus a punchier, warmer grade
 const tilt = new ShaderPass({ uniforms: { uTrue: { value: 0 }, uSoft: { value: 0 }, tDiffuse: { value: null }, uAmt: { value: 1 }, uPx: { value: new THREE.Vector2(1 / innerWidth, 1 / innerHeight) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
@@ -113,7 +115,7 @@ const tilt = new ShaderPass({ uniforms: { uTrue: { value: 0 }, uSoft: { value: 0
       gl_FragColor = vec4(c, 1.0); }` });
 composer.addPass(tilt); composer.addPass(smaa);
 let HIGH = true;
-function resize() { tilt.uniforms.uPx.value.set(1 / innerWidth, 1 / innerHeight); renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight); ao.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+function resize() { tilt.uniforms.uPx.value.set(1 / innerWidth, 1 / innerHeight); renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight); if (PHONE) ao.setSize(innerWidth, innerHeight); /* elsewhere the scene is drawn at the full pixel ratio */ camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
 // ---------- sky: soft painted gradient with a warm sun glow ----------
@@ -497,6 +499,7 @@ if (texture2D(uHide, (vec2(mod(floor(vId + 0.5), 256.0), floor(floor(vId + 0.5) 
 { vec3 Nw = normalize(vWNrm); if (abs(Nw.y) < 0.4) { vec3 Tw = normalize(vec3(Nw.z, 0.0, -Nw.x)); normal = normalize(normal + mat3(viewMatrix) * (Tw * gNm.x + vec3(0.0, 1.0, 0.0) * gNm.y)); } }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 totalEmissiveRadiance += vec3(1.0, 0.82, 0.55) * gWin * gLit * uNight * 1.1 * gDim;
+{ vec3 Nb = normalize(vWNrm); totalEmissiveRadiance += diffuseColor.rgb * vec3(0.95, 0.74, 0.5) * 0.13 * exp(-max(vWPos.y - vBase, 0.0) / 7.0) * step(abs(Nb.y), 0.4) * (1.0 - uNight) * (1.0 - uSoft); }
 if (gWin > 0.001) { vec3 N = normalize(vWNrm), V = normalize(vWPos - cameraPosition);
   // no two old panes sit quite flat, so each one catches a slightly different bit of sky
   vec2 pane = vec2(floor(dot(vWPos.xz, vec2(N.z, -N.x)) / 1.65), floor(vWPos.y / 1.75));
@@ -989,6 +992,8 @@ const PUDDLE = (xz, mask) => `#include <emissivemap_fragment>
         york *= 0.82 + 0.2 * (pn(vXZ * 1.3) * 0.5 + pn(vXZ * 0.23) * 0.5) * 1.8;
         york *= 1.0 - 0.24 * smoothstep(0.62, 0.86, pn(vXZ * 0.55) * 0.6 + pn(vXZ * 2.3) * 0.4);
         vec2 gc = floor(vXZ * 3.2), gp = fract(vXZ * 3.2) - 0.5 - (vec2(ph(gc), ph(gc + 7.0)) - 0.5) * 0.6; york *= 1.0 - 0.45 * step(0.9, ph(gc + 3.0)) * (1.0 - smoothstep(0.07, 0.1, length(gp)));
+        york *= mix(vec3(1.0), vec3(0.8, 0.74, 0.65), smoothstep(0.5, 0.8, pn(vXZ * 0.11 + 7.0) * 0.7 + pn(vXZ * 0.75) * 0.3) * (1.0 - uSoft));
+        york *= 1.0 - 0.22 * smoothstep(0.66, 0.9, pn(vXZ * 4.6 + 3.0)) * (1.0 - uSoft);
         diffuseColor.rgb = mix(diffuseColor.rgb, york, zone); } }
     vec3 grass = texture2D(uLawn, vXZ / 14.0).rgb; grass = mix(grass, mix(grass, texture2D(uLawn, vXZ / 14.0, 12.0).rgb, 0.55) * vec3(1.12, 1.05, 0.9), uSoft);
     { vec3 blades = texture2D(uGrass, vXZ / ${surf.size('grass').toFixed(1)}).rgb / ${surf.mean('grass')}, broad = texture2D(uGrass, vec2(-vXZ.y, vXZ.x) / 13.0).rgb / ${surf.mean('grass')};
@@ -1119,12 +1124,38 @@ const soup = (O, mat) => { const g = new THREE.BufferGeometry(); g.setAttribute(
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * mix(texture2D(map, vMapUv, 12.0).rgb, texture2D(map, vMapUv).rgb, 0.24) * vec3(1.6, 1.52, 1.43), uSoft);
   diffuseColor.rgb *= (0.86 + 0.28 * (pn(vRXZ * 0.17) * 0.65 + pn(vRXZ * 0.9) * 0.35)) * (1.0 - 0.13 * step(0.78, pn(floor(vRXZ / vec2(2.3, 3.7)) * 0.71)));
   if (vAc.y > 2.4) { float a = abs(vAc.x), lane = vAc.y * 0.5, tr = exp(-pow((abs(a - lane) - 0.8) / 0.28, 2.0)), worn = 1.0 - 0.65 * uSoft; diffuseColor.rgb *= 1.0 - 0.22 * tr * worn; diffuseColor.rgb *= 1.0 - 0.25 * worn * smoothstep(vAc.y - 0.9, vAc.y - 0.15, a);
-    diffuseColor.rgb *= 1.0 - 0.1 * worn * exp(-pow((a - lane) / 0.2, 2.0)); }`); };
+    diffuseColor.rgb *= 1.0 - 0.1 * worn * exp(-pow((a - lane) / 0.2, 2.0)); }
+  float sharp = (1.0 - uSoft) * (1.0 - smoothstep(0.04, 0.22, fwidth(vRXZ.x) + fwidth(vRXZ.y)));
+  // trenches dug up and filled again: squarer patches of newer or older tar, sealed round the edge
+  { vec2 q = mat2(0.94, 0.342, -0.342, 0.94) * vRXZ / vec2(6.5, 4.2), id = floor(q), f = fract(q) - 0.5;
+    if (ph(id + 31.0) > 0.8) { vec2 half_ = vec2(0.16 + 0.3 * ph(id + 3.0), 0.1 + 0.26 * ph(id + 9.0)), d = (abs(f - (vec2(ph(id), ph(id + 5.0)) - 0.5) * (0.9 - 2.0 * half_)) - half_) * vec2(6.5, 4.2);
+      float e = max(d.x, d.y), w = fwidth(e) + 0.004, in_ = 1.0 - smoothstep(-w, w, e);
+      diffuseColor.rgb *= mix(1.0, ph(id + 13.0) > 0.5 ? 0.74 : 1.2, in_ * (1.0 - uSoft));
+      diffuseColor.rgb *= 1.0 - 0.45 * sharp * (1.0 - smoothstep(0.012, 0.035 + w, abs(e))); } }
+  // wandering cracks, only in some stretches
+  { float n = pn(vRXZ * 0.62) * 0.7 + pn(vRXZ * 2.9) * 0.22 + pn(vRXZ * 11.0) * 0.08, line = 1.0 - smoothstep(0.003, 0.011, abs(n - 0.5));
+    diffuseColor.rgb *= 1.0 - 0.5 * line * sharp * smoothstep(0.52, 0.7, pn(vRXZ * 0.09 + 4.0)); }
+  float oil = 0.0;
+  if (vAc.y > 2.4) { float a = abs(vAc.x), mid = exp(-pow((a - vAc.y * 0.5) / 0.42, 2.0));
+    oil = mid * smoothstep(0.6, 0.86, pn(vRXZ * 2.2) * 0.65 + pn(vRXZ * 7.0) * 0.35) * (1.0 - uSoft); diffuseColor.rgb *= 1.0 - 0.38 * oil;
+    float edge_ = smoothstep(vAc.y - 0.75, vAc.y - 0.06, a) * (1.0 - uSoft);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.06, 0.042), edge_ * (0.25 + 0.45 * pn(vRXZ * 1.9)));
+    vec2 lc = floor(vRXZ * 9.0), lp = fract(vRXZ * 9.0) - 0.5; float leaf = step(0.955, ph(lc)) * (1.0 - smoothstep(0.2, 0.42, length(lp * vec2(1.0, 1.7)))) * edge_ * sharp;
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.22, 0.14, 0.04), vec3(0.3, 0.26, 0.17), ph(lc + 2.0)), leaf); }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  { float a = abs(vAc.x), tr = vAc.y > 2.4 ? exp(-pow((abs(a - vAc.y * 0.5) - 0.8) / 0.3, 2.0)) : 0.0; roughnessFactor = clamp(roughnessFactor - (0.2 * tr + 0.28 * smoothstep(0.6, 0.85, pn(vRXZ * 0.31 + 11.0))) * (1.0 - uSoft), 0.35, 1.0); }`); };
   roadMat.color.copy(surf.tint('road', new THREE.Color().setRGB(0.148, 0.153, 0.164))); wetMats.push(roadMat); softNormals.push(roadMat);
   const pathMat = new THREE.MeshStandardMaterial(Object.assign({ map: surf.pic('gravel'), normalMap: surf.pic('gravel_n'), color: surf.tint('gravel', new THREE.Color(0xd6c7a4)), roughness: 1 }, off(1)));
   pathMat.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv = position.xz / ${surf.size('gravel').toFixed(1)}; vNormalMapUv = vMapUv;`); };
   const mats = { path: pathMat, road: roadMat, gutter: new THREE.MeshStandardMaterial(Object.assign({ map: setts[0], normalMap: setts[1], roughness: 0.85 }, off(3))),
     white: new THREE.MeshStandardMaterial(Object.assign({ color: 0xf1efe8, roughness: .7 }, off(3))), yellow: new THREE.MeshStandardMaterial(Object.assign({ color: 0xe8b52a, roughness: .7 }, off(3))), kerb: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, side: THREE.DoubleSide }) };
+  // road paint scuffed thin by tyres, with grit worked into it
+  for (const m of [mats.white, mats.yellow]) { m.onBeforeCompile = sh => { sh.uniforms.uSoft = styleU;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPt;').replace('#include <project_vertex>', '#include <project_vertex>\nvPt = (modelMatrix * vec4(transformed, 1.0)).xz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vPt; uniform float uSoft;' + PUDDLE_FN).replace('#include <color_fragment>', `#include <color_fragment>
+  { float wear = smoothstep(0.5, 0.82, pn(vPt * 1.7) * 0.55 + pn(vPt * 8.0) * 0.3 + pn(vPt * 27.0) * 0.15), grime = 0.74 + 0.3 * pn(vPt * 0.45);
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * grime, vec3(0.13, 0.13, 0.135), wear * 0.85), 1.0 - uSoft); }`); };
+    m.customProgramCacheKey = () => 'paint'; }
   softNormals.push(mats.gutter);
   mats.gutter.onBeforeCompile = sh => { sh.uniforms.uSoft = styleU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSoft;').replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, mix(texture2D(map, vMapUv, 12.0).rgb, diffuseColor.rgb, 0.3) * vec3(1.75, 1.7, 1.6), uSoft);'); };
   function buildCell(list) {
@@ -2868,7 +2899,7 @@ function applyAtmosphere() {
   setWet(r);
 }
 function setStyle(v) { styleU.value = v ? 1 : 0; for (const m of softNormals) if (m.normalMap) m.normalScale.setScalar(v ? 0.22 : 1); applyAtmosphere(); }
-function setQuality(h) { HIGH = h; $('q').textContent = h ? 'high' : 'low'; ao.enabled = h; plainPass.enabled = !h; renderer.setPixelRatio(h || PHONE ? PR : 1); resize(); }
+function setQuality(h) { HIGH = h; $('q').textContent = h ? 'high' : 'low'; ao.enabled = h; plainPass.enabled = !h; smooth.enabled = h && !PHONE; renderer.setPixelRatio(h || PHONE ? PR : 1); composer.setPixelRatio(h || PHONE ? PR : 1); resize(); }
 setNight(false);
 if (new URLSearchParams(location.search).get('style') === 'soft') setStyle(true);
 
@@ -3272,7 +3303,9 @@ function render(dt) {
     if (++farAge > 20 || Math.hypot(sx - farX, sz - farZ) > 40) { farAge = 0; farX = sx; farZ = sz; aimShadow(sunFar, sx, sy, sz, FARH, SHF); sunFar.shadow.needsUpdate = true; } }
   tilt.uniforms.uAmt.value = styleU.value ? 0.16 + 0.84 * clamp((camera.position.y - hAt(camera.position.x, camera.position.z) - 6) / 30, 0, 1) : 0;
   { const k = clamp(1 - (camera.position.y - hAt(camera.position.x, camera.position.z) - 14) / 50, 0, 1); tilt.uniforms.uTrue.value = styleU.value ? k : 1; tilt.uniforms.uAmt.value *= 1 - 0.9 * k; const r = styleU.value ? 3.4 - 2.3 * k : 2.2 - 0.9 * k; if (Math.abs(ao.configuration.aoRadius - r) > 0.05) { ao.configuration.aoRadius = r; ao.configuration.intensity = styleU.value ? 2.5 + 0.6 * k : 3.4; } }
+  smooth.nudge();
   composer.render(dt);
+  smooth.release();
 }
 const stars = $('stars'); let lastHud = '';
 function hud(dt) {
@@ -3351,7 +3384,7 @@ stream(player.x, player.z, 1e9);
 window.__game = { step(dt) { started = true; $('start').hidden = true; tick(dt); }, camera, keys, update, collide, buildingAt, inWaterRaw, onRoad, carNet, toggleCar, addWanted, busted, newMission, mission, cells: { eGrid, tGrid, wallGrid, GW, ci }, SPAWN,
   // advance the simulation without waiting for the screen, for testing
   sim(seconds, each) { started = true; $('start').hidden = true; const dt = 1 / 60; for (let t = 0; t < seconds; t += dt) { now += dt; if (each && each(t) === false) break; update(dt); } },
-  get state() { return { wanted, cash, bustT, wantedCalm, seen: chase.seen }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
+  get state() { return { wanted, cash, bustT, wantedCalm, seen: chase.seen }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
   get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, arches, info() { return renderer.info.render; } };
 requestAnimationFrame(frame);
 progress(100, 'Ready'); $('prog').hidden = true; go.disabled = false; $('goW').disabled = false; go.textContent = 'Start'; go.focus();
