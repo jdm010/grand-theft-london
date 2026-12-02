@@ -46,6 +46,10 @@ if (existsSync(path.join(root, 'people.json'))) { const p = JSON.parse(readFileS
 let vehicleData = '';
 if (existsSync(path.join(root, 'vehicles.json'))) { const v = JSON.parse(readFileSync(path.join(root, 'vehicles.json'), 'utf8')); v.tex = {}; for (const c of v.cars) for (const p of [...c.parts, ...c.wheels.flatMap(w => w.parts)]) for (const i of [p.map, p.mr]) if (i !== null && i !== undefined) v.tex[i] = 'data:image/webp;base64,' + readFileSync(path.join(root, 'vehicles', i + '.webp')).toString('base64');
   vehicleData = '<script>window.VEHICLE_DATA=' + JSON.stringify(v) + '</script>\n'; }
-const scripts = vehicleData + peopleData + '<script>window.MAP_DATA=' + mapStr + '</script>\n<script>' + js + '</script>\n' + (tpl.includes('</head>') ? '' : '</body></html>\n');
+// photo surfaces, made by tools/surface_textures.py
+let surfaceData = '';
+if (existsSync(path.join(root, 'surfaces.json'))) { const m = JSON.parse(readFileSync(path.join(root, 'surfaces.json'), 'utf8')); const names = [...Object.keys(m).flatMap(k => [k, k + '_n']), 'leaf_plane', 'leaf_lime', 'leaf_small'];
+  m.tex = Object.fromEntries(names.map(n => [n, 'data:image/webp;base64,' + readFileSync(path.join(root, 'surfaces', n + '.webp')).toString('base64')])); surfaceData = '<script>window.SURFACE_DATA=' + JSON.stringify(m) + '</script>\n'; }
+const scripts = surfaceData + vehicleData + peopleData + '<script>window.MAP_DATA=' + mapStr + '</script>\n<script>' + js + '</script>\n' + (tpl.includes('</head>') ? '' : '</body></html>\n');
 writeFileSync(path.join(root, offlineName), head + page.replace('%%SCRIPTS%%', () => scripts));
 console.log(path.join(dirArg, 'game.html'), (tpl.length + js.length) / 1e6 | 0, 'MB-ish; bundle', (js.length / 1e3 | 0) + ' KB; offline file', path.join(dirArg, offlineName), 'built');

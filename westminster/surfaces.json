@@ -1,0 +1,83 @@
+{
+ "road": {
+  "size": 4.0,
+  "mean": [
+   0.2408,
+   0.2249,
+   0.2128
+  ],
+  "source": "asphalt_04"
+ },
+ "pave": {
+  "size": 1.8,
+  "mean": [
+   0.2165,
+   0.1782,
+   0.1363
+  ],
+  "source": "concrete_pavement"
+ },
+ "ashlar": {
+  "size": 3.0,
+  "mean": [
+   0.3379,
+   0.2904,
+   0.2257
+  ],
+  "source": "sandstone_blocks_08"
+ },
+ "river": {
+  "size": 2.0,
+  "mean": [
+   0.4286,
+   0.3857,
+   0.334
+  ],
+  "source": "white_sandstone_blocks_02"
+ },
+ "brick": {
+  "size": 2.5,
+  "mean": [
+   0.1258,
+   0.0506,
+   0.0197
+  ],
+  "source": "red_bricks_04"
+ },
+ "slate": {
+  "size": 3.0,
+  "mean": [
+   0.17,
+   0.1635,
+   0.1441
+  ],
+  "source": "roof_slates_03"
+ },
+ "grass": {
+  "size": 2.0,
+  "mean": [
+   0.3213,
+   0.2364,
+   0.1065
+  ],
+  "source": "leafy_grass"
+ },
+ "gravel": {
+  "size": 2.0,
+  "mean": [
+   0.4252,
+   0.4039,
+   0.3485
+  ],
+  "source": "gravel_floor_02"
+ },
+ "bark": {
+  "size": 1.5,
+  "mean": [
+   0.0989,
+   0.0682,
+   0.0486
+  ],
+  "source": "bark_platanus"
+ }
+}

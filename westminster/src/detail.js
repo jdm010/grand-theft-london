@@ -7,7 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 const PI = Math.PI, TAU = PI * 2;
 const V2 = (x, y) => new THREE.Vector2(x, y), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
-export function createDetailKit({ glassMat, wetMats }) {
+export function createDetailKit({ glassMat, wetMats, surf }) {
   let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
   // ------------------------------------------------------------ stone textures, generated once
@@ -33,7 +33,11 @@ export function createDetailKit({ glassMat, wetMats }) {
       #endif
       wq = modelMatrix * wq; nq = normalize(mat3(modelMatrix) * nq);
       vec2 q = (abs(nq.y) > 0.7 ? wq.xz : vec2(dot(wq.xz, normalize(vec2(nq.z, -nq.x))), wq.y)) / 3.0;
-      vMapUv = q; vNormalMapUv = q; vRoughnessMapUv = q; vStone = wq.xyz; }`).replace('#include <common>', '#include <common>\nvarying vec3 vStone;');
+      vMapUv = q; vNormalMapUv = q;
+      #ifdef USE_ROUGHNESSMAP
+      vRoughnessMapUv = q;
+      #endif
+      vStone = wq.xyz; }`).replace('#include <common>', '#include <common>\nvarying vec3 vStone;');
     // weathering that follows the building, not the tile: rain streaks, sooty patches and warmer, newer stone
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vStone;
@@ -45,7 +49,8 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     diffuseColor.rgb *= mix(vec3(0.86, 0.845, 0.82), vec3(1.07, 1.045, 1.0), smoothstep(0.22, 0.74, patchy));
     diffuseColor.rgb *= 1.0 - 0.22 * smoothstep(0.55, 0.88, streak); }`); };
     m.customProgramCacheKey = () => 'worldstone'; return m; }
-  const portland = surface([220, 209, 185], 1, 2.0), dressing = surface([231, 222, 200], 0.6, 1.4), granite = surface([134, 130, 125], 2.2, 2.2);
+  const photoStone = want => ({ map: surf.pic('ashlar'), normalMap: surf.pic('ashlar_n'), color: surf.tint('ashlar', want) });
+  const portland = photoStone(new THREE.Color('rgb(220,209,185)')), dressing = surface([231, 222, 200], 0.6, 1.4), granite = surface([134, 130, 125], 2.2, 2.2);
   const std = o => new THREE.MeshStandardMaterial(o);
   const M = {
     stone: worldUV(std({ ...portland, roughness: 1, normalScale: V2(0.7, 0.7) })), trim: worldUV(std({ ...dressing, roughness: 1, normalScale: V2(0.5, 0.5) })), granite: worldUV(std({ ...granite, roughness: 0.85 })),
@@ -238,8 +243,8 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return out;
   }
   // ------------------------------------------------------------ the rest of the city: the same craft, tinted to each building
-  const grey = surface([226, 224, 220], 0.7, 1.5), ashl = surface([224, 221, 215], 0.9, 2.2, 512, true), lift = 1.24;
-  const tinted = (set, o = {}) => std({ ...set, color: new THREE.Color(lift, lift, lift), roughness: 1, normalScale: V2(0.55, 0.55), ...o });
+  const grey = surface([226, 224, 220], 0.7, 1.5), ashl = photoStone(new THREE.Color(0.9, 0.9, 0.9)), lift = 1.24;
+  const tinted = (set, o = {}) => std({ color: new THREE.Color(lift, lift, lift), ...set, roughness: 1, normalScale: V2(0.55, 0.55), ...o });
   const wallStucco = worldUV(tinted(grey, { vertexColors: true })), wallAshlar = worldUV(tinted(ashl, { vertexColors: true, normalScale: V2(0.8, 0.8) }));
   const cTrim = worldUV(tinted(grey)), cCarve = tinted(grey), cPaint = std({ color: 0xffffff, roughness: 0.42 }), cDoor = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.12 });
   const cRub = std({ color: 0xffffff, roughness: 0.88, normalMap: grey.normalMap }), pot = std({ color: 0xb0603f, roughness: 0.8 }), slateD = std({ color: 0x3d4550, roughness: 0.7 }), soil = std({ color: 0x1b1713, roughness: 0.95 });

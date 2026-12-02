@@ -1,0 +1,3 @@
+Surface textures from Poly Haven (https://polyhaven.com), CC0: asphalt_04, concrete_pavement, sandstone_blocks_08, white_sandstone_blocks_02, red_bricks_04, roof_slates_03, leafy_grass, gravel_floor_02, bark_platanus.
+Leaf photos from ambientCG (https://ambientcg.com), CC0: LeafSet004, LeafSet010, LeafSet024.
+Resized; leaves cut out, regrouped into bunches and recoloured.
