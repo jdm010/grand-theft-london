@@ -1,0 +1,35 @@
+{
+ "day": {
+  "source": "kloofendal_48d_partly_cloudy_puresky",
+  "sunU": 0.59518,
+  "sunElevation": 47.88,
+  "sunRatio": 176899.0,
+  "horizon": [
+   0.6393,
+   0.6682,
+   0.8127
+  ]
+ },
+ "rain": {
+  "source": "overcast_soil_puresky",
+  "sunU": 0.5872,
+  "sunElevation": 60.31,
+  "sunRatio": 4.2,
+  "horizon": [
+   0.3582,
+   0.337,
+   0.3197
+  ]
+ },
+ "night": {
+  "source": "qwantani_night_puresky",
+  "sunU": 0.69194,
+  "sunElevation": 69.94,
+  "sunRatio": 675.9,
+  "horizon": [
+   0.0119,
+   0.0101,
+   0.0084
+  ]
+ }
+}

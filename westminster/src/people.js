@@ -1,4 +1,5 @@
 // Lifelike people: Microsoft Rocketbox avatars (MIT licence), converted by tools/convert_people.mjs.
+import { shrink } from './shrink.js';
 import * as THREE from 'three';
 
 const PI = Math.PI, TAU = PI * 2;
@@ -6,10 +7,11 @@ const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const typed = (s, T) => new T(bytes(s).buffer);
 const getImage = src => new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('image ' + src.slice(0, 40))); i.src = src; });
 
-export async function loadPeople(getJSON) {
+export async function loadPeople(getJSON, max = 0) {
   try {
     const D = window.PEOPLE_DATA || await getJSON('people.json');
     D.images = await Promise.all(D.people.map((p, i) => Promise.all(D.tex ? D.tex[i].map(getImage) : [getImage(`people/${i}.webp`), getImage(`people/${i}_n.jpg`)])));
+    if (max) D.images = D.images.map(pair => pair.map(i => shrink(i, max)));
     return D;
   } catch (e) { console.error('people models unavailable, using the simple ones', e); return null; }
 }

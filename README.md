@@ -20,3 +20,5 @@ An open-world driving and walking game set in central London, running in the bro
 | Cars | "[Generic passenger car pack](https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5)" by Comrade1280 (modified) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), see `westminster/vehicles/` |
 | Bus | "[London Bus 3D](https://github.com/vasyl-pavlyuchok/london-bus-3d)" by Vasyl Pavlyuchok (modified) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Rendering libraries | three.js, N8AO, postprocessing | see `licences/` |
+
+Sky photos: Poly Haven (CC0): kloofendal_48d_partly_cloudy_puresky, overcast_soil_puresky, qwantani_night_puresky.

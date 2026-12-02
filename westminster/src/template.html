@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Grand Theft London</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Inter:wght@400;600&display=swap">
@@ -63,15 +64,12 @@ kbd{font-family:var(--display);background:var(--fg);color:var(--ink);border-radi
 #stick{position:absolute;left:calc(24px + env(safe-area-inset-left,0px));bottom:calc(30px + env(safe-area-inset-bottom,0px));width:130px;height:130px;border-radius:50%;border:2px solid rgba(255,255,255,.3);background:rgba(0,0,0,.2);pointer-events:auto}
 #knob{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.45)}
 .tb{position:absolute;right:calc(24px + env(safe-area-inset-right,0px));width:66px;height:66px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(0,0,0,.3);color:#fff;font-family:var(--display);font-weight:700;font-size:16px;pointer-events:auto;display:grid;place-items:center}
-#tbE{bottom:calc(120px + env(safe-area-inset-bottom,0px))}
-#tbB{bottom:calc(36px + env(safe-area-inset-bottom,0px));right:calc(100px + env(safe-area-inset-right,0px))}
 #photo{position:fixed;top:calc(70px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);width:min(640px,calc(100vw - 32px));background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.5);z-index:4}
 #photo img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#000}
 #photo .cap{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 12px;font-size:12px;color:#c9d5d8;flex-wrap:wrap}
 #photo .cap b{font-family:var(--display);color:var(--accent);font-weight:500;letter-spacing:.08em;text-transform:uppercase;font-size:11px}
 #photo a{color:inherit}
 #photo button{background:none;border:1px solid var(--line);color:var(--fg);border-radius:4px;padding:3px 9px;font:inherit;cursor:pointer}
-#tbV{bottom:calc(204px + env(safe-area-inset-bottom,0px))}
 @media (max-width:640px){
   #mapwrap{width:120px;height:120px}
   #mission{top:auto;bottom:calc(180px + env(safe-area-inset-bottom,0px));max-width:calc(100vw - 32px);font-size:13px}
@@ -80,7 +78,56 @@ kbd{font-family:var(--display);background:var(--fg);color:var(--ink);border-radi
   #bl{left:auto;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(200px + env(safe-area-inset-bottom,0px));text-align:right}
   .card h1{font-size:34px}
 }
+/* phones and tablets */
+.phone .tb{pointer-events:auto;display:grid;place-items:center;text-align:center;line-height:1.1;font-size:13px;touch-action:none;-webkit-touch-callout:none}
+.phone .tb.down{background:rgba(255,176,32,.55)}
+.phone .tb.drive{display:none}
+.phone #touch.car .tb.drive{display:grid}
+.phone #touch.car #stick{display:none}
+.phone #stick{width:130px;height:130px;pointer-events:auto;touch-action:none}
+.phone #tbE{right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(52px + env(safe-area-inset-bottom,0px));width:78px;height:78px}
+.phone #touch.car #tbE{bottom:calc(196px + env(safe-area-inset-bottom,0px));width:58px;height:58px}
+.phone #tbL,.phone #tbR{width:72px;height:72px;right:auto;bottom:calc(40px + env(safe-area-inset-bottom,0px));font-size:24px}
+.phone #tbL{left:calc(16px + env(safe-area-inset-left,0px))}
+.phone #tbR{left:calc(100px + env(safe-area-inset-left,0px))}
+.phone #tbGo{width:84px;height:84px;right:calc(14px + env(safe-area-inset-right,0px));bottom:calc(100px + env(safe-area-inset-bottom,0px));font-size:18px;border-color:#9ef0a8}
+.phone #tbS{width:72px;height:72px;right:calc(108px + env(safe-area-inset-right,0px));bottom:calc(40px + env(safe-area-inset-bottom,0px));font-size:11px}
+.phone #tbB{width:56px;height:56px;right:calc(24px + env(safe-area-inset-right,0px));bottom:calc(34px + env(safe-area-inset-bottom,0px));font-size:10px}
+.phone #tbH{width:50px;height:50px;right:calc(112px + env(safe-area-inset-right,0px));bottom:calc(128px + env(safe-area-inset-bottom,0px));font-size:11px}
+.phone #tbM,.phone #credits,.phone #tmenu button{pointer-events:auto;font-family:var(--display);color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:6px;cursor:pointer}
+.phone #tbM{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:calc(132px + env(safe-area-inset-right,0px));width:44px;height:44px;font-size:20px}
+.phone #tmenu{position:absolute;top:calc(60px + env(safe-area-inset-top,0px));right:calc(132px + env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:6px}
+.phone #tmenu button{font-size:14px;padding:11px 16px}
+.phone #credits{position:absolute;bottom:calc(4px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);font-size:11px;padding:3px 10px;color:var(--muted)}
+.phone #attr{display:none}
+.phone #attr.open{display:block;left:8px;right:8px;bottom:calc(32px + env(safe-area-inset-bottom,0px));background:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px;z-index:4}
+.phone #help{display:none}
+.phone #mapwrap{width:112px;height:112px;top:calc(8px + env(safe-area-inset-top,0px));right:calc(8px + env(safe-area-inset-right,0px))}
+.phone #tl{top:calc(8px + env(safe-area-inset-top,0px));left:calc(10px + env(safe-area-inset-left,0px));gap:0}
+.phone #cash{font-size:20px}
+.phone #stars{font-size:16px;letter-spacing:1px}
+.phone #bl{left:calc(10px + env(safe-area-inset-left,0px));right:auto;top:calc(56px + env(safe-area-inset-top,0px));bottom:auto;text-align:left;font-size:12px;max-width:45vw}
+.phone #speed{font-size:26px}
+.phone #coords{display:none}
+.phone #mission{top:calc(128px + env(safe-area-inset-top,0px));bottom:auto;max-width:calc(100vw - 24px);font-size:12px;padding:5px 10px;white-space:nowrap}
+.phone #hint{bottom:calc(220px + env(safe-area-inset-bottom,0px));top:auto;font-size:13px}
+.phone #start{overflow-y:auto;touch-action:pan-y;align-items:safe center}
+.phone .card{box-sizing:border-box;min-width:0;padding:18px 18px;gap:10px;margin:auto}
+.phone #start{grid-template-columns:minmax(0,440px);justify-content:center;box-sizing:border-box}
+.phone .card h1{font-size:30px}
+.phone .card p{font-size:13px}
+.phone .keys{display:none}
+.phone .onphone{display:block}
+.onphone{display:none}
+@media (orientation:landscape) and (max-height:500px){
+  .phone .card .desk,.phone .card .sub{display:none}
+  .phone #mission{top:calc(8px + env(safe-area-inset-top,0px));max-width:calc(100vw - 380px);white-space:normal}
+  .phone #mapwrap{width:92px;height:92px}
+  .phone #tbM,.phone #tmenu{right:calc(108px + env(safe-area-inset-right,0px))}
+  .phone #hint{bottom:calc(40px + env(safe-area-inset-bottom,0px))}
+}
 @media (prefers-reduced-motion:reduce){#stars.flash b{animation:none}#big{transition:none}}
+.phone .card p.desk{display:none}
 </style>
 </head><body>
 <canvas id="gl"></canvas>
@@ -91,13 +138,22 @@ kbd{font-family:var(--display);background:var(--fg);color:var(--ink);border-radi
 <div class="hud" id="hint"></div>
 <div class="hud" id="big"></div>
 <div class="hud" id="help"><b>WASD</b> move · <b>Mouse</b> look<br><b>E</b> enter / exit car · <b>Space</b> handbrake · <b>Q</b> horn<br><b>Shift</b> sprint · <b>N</b> day / night · <b>R</b> rain · <b>M</b> sound<br><b>J</b> Whitehall · <b>T</b> style · <b>G</b> graphics: <span id="q">high</span> · <b>H</b> hide this</div>
-<div class="hud" id="attr">Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · Heights &amp; trees: Environment Agency LiDAR (<a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">OGL v3</a>) · Tree records: © GLA / GiGL (OGL v3) · Textures: Poly Haven, ambientCG (CC0) · People: Microsoft Rocketbox (<a href="https://github.com/microsoft/Microsoft-Rocketbox/blob/master/LICENSE.md" target="_blank" rel="noopener">MIT</a>, © Microsoft) · Cars: <a href="https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5" target="_blank" rel="noopener">Comrade1280</a> · Bus: <a href="https://vasylpavlyuchok.com" target="_blank" rel="noopener">Vasyl Pavlyuchok</a> (both <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modified)</div>
+<div class="hud" id="attr">Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · Heights &amp; trees: Environment Agency LiDAR (<a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">OGL v3</a>) · Tree records: © GLA / GiGL (OGL v3) · Textures and skies: Poly Haven, ambientCG (CC0) · People: Microsoft Rocketbox (<a href="https://github.com/microsoft/Microsoft-Rocketbox/blob/master/LICENSE.md" target="_blank" rel="noopener">MIT</a>, © Microsoft) · Cars: <a href="https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5" target="_blank" rel="noopener">Comrade1280</a> · Bus: <a href="https://vasylpavlyuchok.com" target="_blank" rel="noopener">Vasyl Pavlyuchok</a> (both <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modified)</div>
 <div id="photo" hidden><img id="pimg" alt="Street-level photo near your position"><div class="cap"><span><b id="ptag">Real photo</b> <span id="pinfo"></span></span><span><a id="plink" target="_blank" rel="noopener"></a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a> <button type="button" id="pclose">Close</button></span></div></div>
-<div id="touch"><div id="stick"><div id="knob"></div></div><div class="tb" id="tbV">V</div><div class="tb" id="tbE">E</div><div class="tb" id="tbB">BRK</div></div>
+<div id="touch">
+  <div id="stick"><div id="knob"></div></div>
+  <div class="tb drive" id="tbL" data-hold="KeyA" aria-label="Steer left">◀</div><div class="tb drive" id="tbR" data-hold="KeyD" aria-label="Steer right">▶</div>
+  <div class="tb drive" id="tbGo" data-hold="KeyW">Go</div><div class="tb drive" id="tbS" data-hold="KeyS">Brake<br>Reverse</div><div class="tb drive" id="tbB" data-hold="Space">Hand<br>brake</div><div class="tb drive" id="tbH" data-hold="KeyQ">Horn</div>
+  <div class="tb" id="tbE">Get in</div>
+  <button id="tbM" aria-label="Menu">☰</button>
+  <div id="tmenu" hidden><button data-tap="KeyJ">Go to Whitehall</button><button data-tap="KeyN">Day / night</button><button data-tap="KeyR">Rain</button><button data-tap="KeyM">Sound on / off</button></div>
+  <button id="credits">Credits</button>
+</div>
 <div id="start"><div class="card">
   <div class="sub">London SW1 · 51.5013° N, 0.1308° W</div>
   <h1>Grand Theft <span>London</span></h1>
-  <p>Free-roam central London, built 1:1 from open data: OpenStreetMap streets, parks and the Thames from Hyde Park to St Paul's and Southwark, with every building's height and setbacks measured by Environment Agency laser survey, and trees where real ones stand. Take courier jobs, borrow black cabs and double-deckers, and keep the police off your back.</p>
+  <p class="onphone">Phone version: the central 2 km, from Westminster to Piccadilly. Walk with the stick, drag the view to look around, and tap Get in beside a car.</p>
+  <p class="desk">Free-roam central London, built 1:1 from open data: OpenStreetMap streets, parks and the Thames from Hyde Park to St Paul's and Southwark, with every building's height and setbacks measured by Environment Agency laser survey, and trees where real ones stand. Take courier jobs, borrow black cabs and double-deckers, and keep the police off your back.</p>
   <div class="keys">
     <b>W A S D</b><span>walk or drive</span>
     <b>Mouse</b><span>look around (click to lock)</span>
