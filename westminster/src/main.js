@@ -252,6 +252,8 @@ function partRoof(poly, wt, top, shape, bearing, push, roofHex, wallHex) {
 }
 let mappedBuildings = 0;
 for (const [i, whole, parts] of (data.bp || [])) { const b = buildings[i]; if (!b || b.hand) continue;
+  // Whitehall's government fronts are dressed by hand to fit the surveyed shape, so that stretch keeps it
+  if (b.bb[2] >= 150 && b.bb[0] <= 460 && b.bb[3] >= -700 && b.bb[1] <= 30) continue;
   const prisms = [], caps = [], soft = hex => { const c = new THREE.Color(hex), h = c.getHSL({}, THREE.SRGBColorSpace); return c.setHSL(h.h, Math.min(h.s, 0.55), clamp(h.l, 0.3, 0.87), THREE.SRGBColorSpace); };
   for (const [poly, y0, wt, top, shape, wall, roof, bearing] of parts) {
     if (wt - y0 > 0.3) { const q = [poly, y0, wt]; if (wall) q.c = '#' + soft(wall).getHexString(); prisms.push(q); }
