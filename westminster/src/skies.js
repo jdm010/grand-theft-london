@@ -45,5 +45,5 @@ export function createSkyKit(renderer, { meta, images }, sunDir) {
   }
   uniforms.uCap.value = 60; show('day');
   let current = 'day';
-  return { mesh, env, horizon, use(k) { current = k; show(k); }, drift(t) { uniforms.uOffset.value = offset(current) + t * 0.00008; } };
+  return { mesh, env, horizon, uniforms, use(k) { current = k; show(k); }, drift(t) { uniforms.uOffset.value = offset(current) + t * 0.00008; } };
 }

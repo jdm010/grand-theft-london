@@ -221,6 +221,45 @@ const LM = Object.fromEntries((data.pts || []).map(p => [p[0], { x: p[1], z: p[2
     for (const b of buildings) if (Math.hypot((b.bb[0] + b.bb[2]) / 2 - p.x, (b.bb[1] + b.bb[3]) / 2 - p.z) < rad) b.hand = true;
   }
 }
+// ---------- mapped shapes: OpenStreetMap's 3D building parts give towers, domes, wings and true roof lines ----------
+const ROOF_BY_SHAPE = { dome: '#8b9499', onion: '#6f9f8a', pyramidal: '#6a7076' };
+function partRoof(poly, wt, top, shape, bearing, push, roofHex, wallHex) {
+  const n = poly.length, rise = top - wt, cx = poly.reduce((s, q) => s + q[0], 0) / n, cz = poly.reduce((s, q) => s + q[1], 0) / n;
+  const tri = (a, b, c, hex = roofHex) => push(a, b, c, hex), V = (q, y) => [q[0], y, q[1]];
+  const rings = steps => { let prev = poly.map(q => V(q, wt)); for (const [s, h] of steps) { const next = poly.map(q => [cx + (q[0] - cx) * s, wt + rise * h, cz + (q[1] - cz) * s]);
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n; tri(prev[i], prev[j], next[j]); if (s > 0) tri(prev[i], next[j], next[i]); } prev = next; } return prev; };
+  const flat = (pts, y) => { for (const t of THREE.ShapeUtils.triangulateShape(pts.map(q => new THREE.Vector2(q[0], q[1])), [])) tri(...t.map(i => V(pts[i], y(pts[i])))); };
+  if (shape === 'dome') return void rings([[0.966, 0.259], [0.866, 0.5], [0.707, 0.707], [0.5, 0.866], [0.259, 0.966], [0, 1]]);
+  if (shape === 'onion') return void rings([[1.15, 0.18], [1.16, 0.34], [0.95, 0.52], [0.55, 0.68], [0.22, 0.8], [0, 1]]);
+  if (shape === 'pyramidal' || shape === 'cone') return void rings([[0, 1]]);
+  if (shape === 'mansard') { const lid = rings([[0.86, 0.75], [0.62, 1]]); return void flat(lid.map(v => [v[0], v[2]]), () => top); }
+  // the rest follow the building's own long side
+  let best = 0, ux = 1, uz = 0; poly.forEach((a, i) => { const b = poly[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > best) { best = l; ux = (b[0] - a[0]) / l; uz = (b[1] - a[1]) / l; } });
+  const loc = poly.map(q => [(q[0] - cx) * ux + (q[1] - cz) * uz, (q[1] - cz) * ux - (q[0] - cx) * uz]), bb = bbox(loc), mu = (bb[0] + bb[2]) / 2, mv = (bb[1] + bb[3]) / 2, hl = (bb[2] - bb[0]) / 2, hw = (bb[3] - bb[1]) / 2 || 1;
+  const world = (u, v) => [cx + u * ux - v * uz, cz + u * uz + v * ux];
+  if (shape === 'hipped' || shape === 'half-hipped') { const rl = Math.max(0, hl - hw), ridge = i => V(world(mu + clamp(loc[i][0] - mu, -rl, rl), mv), top);
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = V(poly[i], wt), b = V(poly[j], wt), pa = ridge(i), pb = ridge(j); tri(a, b, pb); tri(a, pb, pa); } return; }
+  // a sloping top over each piece of the outline, with the wall carried up underneath it
+  const lifted = (pts, h, skip) => { flat(pts, h); pts.forEach((a, i) => { const b = pts[(i + 1) % pts.length]; if (skip && skip(a, b)) return; const ha = h(a), hb = h(b); if (ha - wt < 0.05 && hb - wt < 0.05) return;
+      tri(V(a, wt), V(b, wt), V(b, hb), wallHex); tri(V(a, wt), V(b, hb), V(a, ha), wallHex); }); };
+  if (shape === 'skillion') { let dx = -uz, dz = ux; if (bearing >= 0) { dx = Math.sin(bearing * PI / 180); dz = -Math.cos(bearing * PI / 180); }
+    const along = q => q[0] * dx + q[1] * dz, lo = Math.min(...poly.map(along)), hi = Math.max(...poly.map(along));
+    return void lifted(poly, q => wt + rise * (hi - along(q)) / (hi - lo || 1)); }
+  for (const side of [1, -1]) { const out = []; for (let i = 0; i < n; i++) { const a = loc[i], b = loc[(i + 1) % n], fa = (a[1] - mv) * side, fb = (b[1] - mv) * side;
+      if (fa >= 0) out.push(a); if (fa * fb < 0) { const t = fa / (fa - fb); out.push([a[0] + (b[0] - a[0]) * t, mv]); } }
+    if (out.length < 3) continue; const vOf = q => (q[1] - cz) * ux - (q[0] - cx) * uz, pts = out.map(q => world(q[0], q[1]));
+    lifted(pts, q => wt + rise * Math.max(0, 1 - Math.abs(vOf(q) - mv) / hw), (a, b) => Math.abs(vOf(a) - mv) < 0.01 && Math.abs(vOf(b) - mv) < 0.01); }
+}
+let mappedBuildings = 0;
+for (const [i, whole, parts] of (data.bp || [])) { const b = buildings[i]; if (!b || b.hand) continue;
+  const prisms = [], caps = [], soft = hex => { const c = new THREE.Color(hex), h = c.getHSL({}, THREE.SRGBColorSpace); return c.setHSL(h.h, Math.min(h.s, 0.55), clamp(h.l, 0.3, 0.87), THREE.SRGBColorSpace); };
+  for (const [poly, y0, wt, top, shape, wall, roof, bearing] of parts) {
+    if (wt - y0 > 0.3) { const q = [poly, y0, wt]; if (wall) q.c = '#' + soft(wall).getHexString(); prisms.push(q); }
+    if (shape !== 'flat') caps.push([poly, wt, top, shape, bearing, wall, roof]); }
+  if (!prisms.length && !caps.length) continue;
+  if (whole && prisms.length) { b.prisms = prisms; b.mapped = true; } else b.prisms = (b.prisms || [[b.p, 0, b.h]]).concat(prisms);
+  b.h = Math.max(...parts.map(q => q[3]), whole ? 3 : b.h); b.capList = caps; b.soft = soft; mappedBuildings++;
+}
 // solid footprints for hand-built monuments so you can't drive through them
 const monument = (name, s) => { const p = LM[name]; if (!p) return; buildings.push({ p: [[p.x - s, p.z - s], [p.x + s, p.z - s], [p.x + s, p.z + s], [p.x - s, p.z + s]], h: 40, n: name, bb: [p.x - s, p.z - s, p.x + s, p.z + s], prisms: null, hand: true }); };
 monument("Nelson's Column", 5.5); monument('Victoria Memorial', 11);
@@ -337,13 +376,15 @@ const facadeDepth = () => facadeDepthMat || (facadeDepthMat = hiddenDepth('facad
 function facadeMaterial(style) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.85, metalness: 0 });
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, facadeUniforms, { uStyle: { value: style }, uSoft: styleU });
+    Object.assign(sh.uniforms, facadeUniforms, { uStyle: { value: style }, uSoft: styleU, uSky: photoSky.uniforms.uMap, uSkyTurn: photoSky.uniforms.uOffset,
+      uAsh: { value: surf.pic('ashlar') }, uAshN: { value: surf.pic('ashlar_n') }, uBrk: { value: surf.pic('brick') }, uBrkN: { value: surf.pic('brick_n') } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aTop; attribute float aSeed; attribute float aBase; attribute float aId; varying float vId; attribute vec2 aSpan; varying vec2 vSpan; varying float vBase; varying vec3 vWPos; varying vec3 vWNrm; varying float vTop; varying float vSeed;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWNrm = normalize(mat3(modelMatrix) * objectNormal); vTop = aTop; vSeed = aSeed; vBase = aBase; vId = aId; vSpan = aSpan;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vWPos; varying vec3 vWNrm; varying float vTop; varying float vSeed; varying float vBase; uniform float uStyle, uNight, uSoft; varying float vId; varying vec2 vSpan; uniform sampler2D uHide;
 float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
-float gWin = 0.0; float gLit = 0.0; float gDim = 1.0;`)
+float gWin = 0.0; float gLit = 0.0; float gDim = 1.0;
+uniform sampler2D uSky, uAsh, uAshN, uBrk, uBrkN; uniform float uSkyTurn; vec2 gNm = vec2(0.0);`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 if (texture2D(uHide, (vec2(mod(floor(vId + 0.5), 256.0), floor(floor(vId + 0.5) / 256.0)) + 0.5) / 256.0).r > 0.5) discard;
 {
@@ -407,17 +448,25 @@ if (texture2D(uHide, (vec2(mod(floor(vId + 0.5), 256.0), floor(floor(vId + 0.5) 
   c = mix(c, fasciaC, fascia);
   // masonry: brick courses on warm red walls, ashlar blocks on stone and stucco, panel joints on modern fronts
   float solid = wall * (1.0 - win) * (1.0 - frame) * (1.0 - fascia) * (1.0 - cornice);
-  if (uStyle < 0.5 && wallC.r > wallC.g * 2.0) {
-    vec2 bq = vec2(u / 0.46, y / 0.16); bq.x += 0.5 * mod(floor(bq.y), 2.0); vec2 bf = fract(bq), bw = fwidth(bq);
-    float far = smoothstep(0.25, 0.7, max(bw.x, bw.y)), mortar = max(step(bf.y, 0.14), step(bf.x, 0.06)), tone = 0.82 + 0.34 * h21(floor(bq) + vSeed);
-    c = mix(c, mix(c * tone, vec3(0.62, 0.55, 0.48), mortar * 0.75), solid * (1.0 - far));
-    float hood = step(0.9, f.y) * step(f.y, 0.965) * step(0.27, f.x) * step(f.x, 0.73) * (1.0 - ground);
+  float brickish = step(wallC.g * 2.0, wallC.r) * step(uStyle, 0.5);
+  vec2 asUv = vec2(u, y) / ${surf.size('ashlar').toFixed(2)} + vSeed * 0.137, brUv = vec2(u, y) / ${surf.size('brick').toFixed(2)} + vSeed * 0.071;
+  vec3 asT = texture2D(uAsh, asUv).rgb / ${surf.mean('ashlar')}, brT = texture2D(uBrk, brUv).rgb / ${surf.mean('brick')};
+  vec2 asN = texture2D(uAshN, asUv).xy * 2.0 - 1.0, brN = texture2D(uBrkN, brUv).xy * 2.0 - 1.0;
+  float photo = solid * (1.0 - uSoft);
+  if (uStyle < 0.5 || uStyle > 1.5) {
+    vec3 grain = mix(asT, brT, brickish);
+    grain = mix(vec3(dot(grain, vec3(0.2126, 0.7152, 0.0722))), grain, 0.55 + 0.35 * brickish);
+    c *= mix(vec3(1.0), clamp(grain, 0.35, 1.9), photo * (uStyle > 1.5 ? 0.8 : 0.95));
+    gNm = mix(asN, brN, brickish) * photo * 0.9;
+    float hood = step(0.9, f.y) * step(f.y, 0.965) * step(0.27, f.x) * step(f.x, 0.73) * (1.0 - ground) * brickish;
     c = mix(c, vec3(0.78, 0.72, 0.6), hood * wall * (1.0 - aa));
   } else {
-    vec2 bq = vec2(u / (uStyle > 0.5 && uStyle < 1.5 ? 3.2 : 1.25), y / (uStyle > 0.5 && uStyle < 1.5 ? 1.2 : 0.58)); bq.x += 0.5 * mod(floor(bq.y), 2.0); vec2 bf = fract(bq), bw = fwidth(bq);
+    vec2 bq = vec2(u / 1.25, y / 0.58); bq.x += 0.5 * mod(floor(bq.y), 2.0); vec2 bf = fract(bq), bw = fwidth(bq);
     float far = smoothstep(0.2, 0.6, max(bw.x, bw.y)), joint = max(step(bf.y, 0.045), step(bf.x, 0.022)), tone = 0.93 + 0.13 * h21(floor(bq) + vSeed);
     c = mix(c, c * tone * (1.0 - joint * 0.22), solid * (1.0 - far));
   }
+  // frames stand a little proud of the glass, so their edges catch the light
+  gNm += vec2(sign(f.x - 0.5), sign(f.y - 0.55)) * frame * (1.0 - aa) * 0.35;
   // glazing: shaded reveals, blinds and curtains, a slanting reflection
   float near = (1.0 - aa) * win * (1.0 - ground);
   if (uStyle < 0.5) {
@@ -442,6 +491,8 @@ if (texture2D(uHide, (vec2(mod(floor(vId + 0.5), 256.0), floor(floor(vId + 0.5) 
   diffuseColor.rgb = c;
 }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.12, gWin);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{ vec3 Nw = normalize(vWNrm); if (abs(Nw.y) < 0.4) { vec3 Tw = normalize(vec3(Nw.z, 0.0, -Nw.x)); normal = normalize(normal + mat3(viewMatrix) * (Tw * gNm.x + vec3(0.0, 1.0, 0.0) * gNm.y)); } }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 totalEmissiveRadiance += vec3(1.0, 0.82, 0.55) * gWin * gLit * uNight * 1.1 * gDim;
 if (gWin > 0.001) { vec3 N = normalize(vWNrm), V = normalize(vWPos - cameraPosition);
@@ -449,7 +500,9 @@ if (gWin > 0.001) { vec3 N = normalize(vWNrm), V = normalize(vWPos - cameraPosit
   vec2 pane = vec2(floor(dot(vWPos.xz, vec2(N.z, -N.x)) / 1.65), floor(vWPos.y / 1.75));
   vec3 R = reflect(V, normalize(N + 0.035 * vec3(h21(pane) - 0.5, h21(pane + 7.0) - 0.5, h21(pane + 13.0) - 0.5)));
   float fres = 0.12 + 0.7 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 3.0);
-  vec3 seen = mix(vec3(0.62, 0.68, 0.76), vec3(0.30, 0.39, 0.55), smoothstep(0.15, 0.8, R.y));
+  // the same photographed sky that hangs overhead, clouds and all
+  vec3 es = pow(texture2D(uSky, vec2(atan(R.z, R.x) / 6.2831853 + uSkyTurn, asin(clamp(R.y, 0.02, 1.0)) / 3.1415927 + 0.5)).rgb, vec3(2.2));
+  vec3 seen = min(es / max(1.0 - es, vec3(0.0163)), vec3(3.0));
   float along = atan(R.z, R.x) * 9.0 + dot(vWPos.xz, vec2(N.z, -N.x)) * 0.06, roof = 0.16 + 0.2 * h21(vec2(floor(along), 4.0));
   seen = mix(seen, mix(vec3(0.20, 0.17, 0.13), vec3(0.05, 0.06, 0.07), step(0.45, fract(along * 7.0)) * step(0.4, fract(R.y * 38.0))), 1.0 - smoothstep(roof - 0.01, roof + 0.01, R.y));
   totalEmissiveRadiance += seen * fres * gWin * (uStyle > 1.5 ? 0.35 : 1.0) * (1.0 - uNight * 0.93) * (1.0 - uSoft); }`)
@@ -556,7 +609,7 @@ function roofPiece(foot, q, y0, y1) {
   return { q, lo: lo.map(v => [v[0], v[1]]), hi, y0, y1 };
 }
 for (const b of buildings) {
-  if (b.hand || isGothic(b) || b.h >= 32 || /Cathedral|Church|Abbey|Chapel|Station/.test(b.n)) continue;
+  if (b.hand || b.mapped || isGothic(b) || b.h >= 32 || /Cathedral|Church|Abbey|Chapel|Station/.test(b.n)) continue;
   const prisms = b.prisms || [[b.p, 0, b.h]], H = prisms.reduce((m, q) => Math.max(m, q[2]), 0);
   if (!prisms.some(q => q[1] < 0.1 && q[2] >= 5.5)) continue;
   const roofish = q => !q.arch && q[1] >= 5.5 && q[1] >= H * 0.55 - 0.1 && H - q[1] <= 8.1 && q[2] - q[1] <= 7.5;
@@ -614,7 +667,7 @@ await (async function buildCity() {
   for (const b of buildings) {
     if (b.style === 1 && b.allPrisms) { b.prisms = b.allPrisms; b.roofs = null; }
     // older houses the survey saw as a single block get a pitched roof behind their parapet
-    if (!b.hand && b.style === 0 && !b.civic && !b.roofs && !b.allPrisms && b.seed < 998 && b.seed % 4 !== 3 && !/flat/.test(b.roof || '') && !/Cathedral|Church|Abbey|Chapel|Station/.test(b.n)) {
+    if (!b.hand && !b.mapped && b.style === 0 && !b.civic && !b.roofs && !b.allPrisms && b.seed < 998 && b.seed % 4 !== 3 && !/flat/.test(b.roof || '') && !/Cathedral|Church|Abbey|Chapel|Station/.test(b.n)) {
       const pr = b.prisms || [[b.p, 0, b.h]], a = Math.abs(ringArea(b.p));
       if (pr.length === 1 && pr[0][2] >= 6 && pr[0][2] < 26 && a > 35 && a < 1400) { const o = ringOut(b.p), inner = b.p.map((v, i) => { for (let d = 1.9; d > 0.2; d *= 0.6) { const x = v[0] - o[i][0] * d, z = v[1] - o[i][1] * d; if (pip(b.p, x, z)) return [x, z]; } return v; });
         const r = roofPiece(b.p, inner, pr[0][2], pr[0][2] + 1.8 + (b.seed % 5) * 0.25); if (r) b.roofs = [r]; }
@@ -623,7 +676,10 @@ await (async function buildCity() {
   const ROOFS = ['#535c67', '#5d636b', '#474f5a', '#686660', '#4f5a60'], CLAY = ['#8a5a48', '#7b4d40', '#936a52'];
   const roofColour = b => /Ministry of Defence|War Office|Admiralty|Treasury/.test(b.n) ? '#648578' : b.civic ? ['#6c747b', '#7b8388', '#5d6870'][b.id % 3] : b.brick && b.id % 3 === 0 ? CLAY[b.id % 9 / 3 | 0] : ROOFS[b.id % 5];
   function roofTris(b, push) {
-    for (const r of b.roofs) { const n = r.q.length, y0 = b.base + r.y0, y1 = b.base + r.y1, side = new THREE.Color(roofColour(b)), top = side.clone().lerp(new THREE.Color(0x9a9ea0), 0.45);
+    for (const [poly, wt, top, shape, bearing, wall, roof] of b.capList || []) {
+      const wallC = wall && b.style !== 2 ? b.soft(wall) : new THREE.Color(b.col), roofC = roof ? b.soft(roof) : new THREE.Color(ROOF_BY_SHAPE[shape] || (b.style === 2 ? '#6d7378' : roofColour(b)));
+      partRoof(poly, b.base + wt, b.base + top, shape, bearing, (a, q, c, k) => push(a, q, c, k), roofC, wallC); }
+    for (const r of b.roofs || []) { const n = r.q.length, y0 = b.base + r.y0, y1 = b.base + r.y1, side = new THREE.Color(roofColour(b)), top = side.clone().lerp(new THREE.Color(0x9a9ea0), 0.45);
       for (let i = 0; i < n; i++) { const j = (i + 1) % n, A = [r.lo[i][0], y0, r.lo[i][1]], B = [r.lo[j][0], y0, r.lo[j][1]], C = [r.hi[j][0], y1, r.hi[j][1]], E = [r.hi[i][0], y1, r.hi[i][1]];
         push(A, B, C, side); push(A, C, E, side);
         // the gable of wall left under the eaves where the roof starts above a lower step
@@ -671,7 +727,8 @@ float frn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     for (const b of list) {
       let A2 = acc.get(b.style); if (!A2) acc.set(b.style, A2 = { style: b.style, p: [], c: [], t: [], s: [], bs: [], id: [], sp: [], rp: [] });
       col.set(b.col);
-    for (const [poly, y0, y1] of (b.prisms || [[b.p, 0, b.h]])) {
+    for (const pr of (b.prisms || [[b.p, 0, b.h]])) { const [poly, y0, y1] = pr;
+      col.set(pr.c && b.style !== 2 ? pr.c : b.col);
       if (y1 - y0 < 0.3) continue;
       const sink = y0 < 0.1 ? 3 : 0;   // run the lowest tier into the ground so slopes leave no gaps
       const g = new THREE.ExtrudeGeometry(new THREE.Shape(poly.map(q => new THREE.Vector2(q[0], -q[1]))), { depth: y1 - y0 + sink, bevelEnabled: false });
@@ -704,7 +761,7 @@ float frn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     const roof = new THREE.Mesh(rg, roofMats[A2.style]); roof.castShadow = roof.receiveShadow = true; scene.add(roof); out.push(roof);
   });
     { const P = [], C = [], F = [];
-      for (const b of list) if (b.roofs) roofTris(b, (a, q, c, k, flat) => { if (flat) { F.push(...a, ...q, ...c); return; } P.push(...a, ...q, ...c); for (let i = 0; i < 3; i++) C.push(k.r, k.g, k.b); });
+      for (const b of list) if (b.roofs || b.capList) roofTris(b, (a, q, c, k, flat) => { if (flat) { F.push(...a, ...q, ...c); return; } P.push(...a, ...q, ...c); for (let i = 0; i < 3; i++) C.push(k.r, k.g, k.b); });
       if (F.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(F, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, roofMats[0]); m.castShadow = m.receiveShadow = true; scene.add(m); out.push(m); }
       if (P.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, slateMat); m.castShadow = m.receiveShadow = true; scene.add(m); out.push(m); } }
     return out;
@@ -726,14 +783,17 @@ float farLit = 0.0;
   function simple(list) {
     const P = [], N = [], C = [];
     const push = (x, y, z, nx, ny, nz, c) => { P.push(x, y, z); N.push(nx * 127, ny * 127, nz * 127); C.push(c.r * 255, c.g * 255, c.b * 255); };
-    for (const b of list) { const base = b.prisms && b.prisms[0][2] > b.h * 0.4 ? b.prisms[0][2] : b.h * (b.prisms ? 0.75 : 1), y0 = b.base - 2, y1 = b.base + base, p = b.p;
-      const wc = col.set(b.col).clone().lerp(glass, 0.06);
+    for (const b of list) { const base = b.prisms && b.prisms[0][2] > b.h * 0.4 ? b.prisms[0][2] : b.h * (b.prisms ? 0.75 : 1);
+      // a mapped building keeps its separate masses far off; anything else is its outline pulled up
+      const masses = b.mapped ? b.prisms.filter(q => Math.abs(ringArea(q[0])) > 12).map(q => [q[0], q[2], q[1], q.c]) : [[b.p, base, 0]];
+      for (const [p, top, from, own] of masses) { const y0 = b.base + (from > 0.5 ? from : -2), y1 = b.base + top;
+      const wc = col.set(own && b.style !== 2 ? own : b.col).clone().lerp(glass, 0.06);
       let area = 0; for (let i = 0; i < p.length; i++) { const a = p[i], c = p[(i + 1) % p.length]; area += a[0] * c[1] - c[0] * a[1]; }
       const sg = area > 0 ? 1 : -1;
       for (let i = 0; i < p.length; i++) { const a = p[i], c = p[(i + 1) % p.length], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, nx = sg * (c[1] - a[1]) / l, nz = -sg * (c[0] - a[0]) / l;
         for (const [q, y] of sg > 0 ? [[a, y0], [a, y1], [c, y0], [a, y1], [c, y1], [c, y0]] : [[a, y0], [c, y0], [a, y1], [a, y1], [c, y0], [c, y1]]) push(q[0], y, q[1], nx, 0, nz, wc); }
-      for (const t of THREE.ShapeUtils.triangulateShape(p.map(q => new THREE.Vector2(q[0], q[1])), [])) for (const i of (p[t[1]][1] - p[t[0]][1]) * (p[t[2]][0] - p[t[0]][0]) - (p[t[1]][0] - p[t[0]][0]) * (p[t[2]][1] - p[t[0]][1]) < 0 ? [t[0], t[2], t[1]] : t) push(p[i][0], y1, p[i][1], 0, 1, 0, roofC);
-      if (b.roofs) roofTris(b, (a, q, c, k) => { const ux = q[0] - a[0], uy = q[1] - a[1], uz = q[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; const flip = ny < 0; if (flip) { nx = -nx; ny = -ny; nz = -nz; } for (const v of flip ? [a, c, q] : [a, q, c]) push(v[0], v[1], v[2], nx / l, ny / l, nz / l, k); });
+      for (const t of THREE.ShapeUtils.triangulateShape(p.map(q => new THREE.Vector2(q[0], q[1])), [])) for (const i of (p[t[1]][1] - p[t[0]][1]) * (p[t[2]][0] - p[t[0]][0]) - (p[t[1]][0] - p[t[0]][0]) * (p[t[2]][1] - p[t[0]][1]) < 0 ? [t[0], t[2], t[1]] : t) push(p[i][0], y1, p[i][1], 0, 1, 0, roofC); }
+      if (b.roofs || b.capList) roofTris(b, (a, q, c, k) => { const ux = q[0] - a[0], uy = q[1] - a[1], uz = q[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; const flip = ny < 0; if (flip) { nx = -nx; ny = -ny; nz = -nz; } for (const v of flip ? [a, c, q] : [a, q, c]) push(v[0], v[1], v[2], nx / l, ny / l, nz / l, k); });
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(N), 3, true)); g.setAttribute('color', new THREE.BufferAttribute(Uint8Array.from(C), 3, true));
     const m = new THREE.Mesh(g, farMat); scene.add(m); return m;

@@ -45,6 +45,7 @@ writeFileSync(path.join(root, 'map.json'), mapStr);
   const now = new Map(keep.map((o, i) => [o, i]));
   S.b = keep.map(i => map.b[i]);
   S.lb = (map.lb || []).filter(e => now.has(e[0])).map(e => [now.get(e[0]), ...e.slice(1)]);
+  S.bp = (map.bp || []).filter(e => now.has(e[0])).map(e => [now.get(e[0]), ...e.slice(1)]);
   S.bt = Object.fromEntries(Object.entries(map.bt || {}).filter(([i]) => now.has(+i)).map(([i, v]) => [now.get(+i), v]));
   S.r = []; S.rn = {}; S.br = {};
   map.r.forEach(([p, ...rest], i) => { const a = p.findIndex(inside); if (a < 0) return; let z = p.length - 1; while (!inside(p[z])) z--;
