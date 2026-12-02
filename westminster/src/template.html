@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Grand Theft London</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Inter:wght@400;600&display=swap">
+<style>
+/* Layout: full-bleed WebGL canvas, HUD pinned to the four corners, one start card centred. Single dark look by design. */
+:root{
+  --ink:#0b1216; --panel:rgba(9,16,21,.74); --line:rgba(255,255,255,.12);
+  --fg:#eef3f1; --muted:#98aab0; --accent:#ffb020; --danger:#ff4d5e; --cop:#4da3ff;
+  --display:"Chakra Petch",ui-monospace,"SF Mono",Menlo,monospace; --body:Inter,system-ui,-apple-system,sans-serif;
+  color-scheme:dark;
+}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--ink);color:var(--fg);font-family:var(--body);-webkit-user-select:none;user-select:none;touch-action:none}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;pointer-events:none;font-family:var(--display);text-shadow:0 1px 3px rgba(0,0,0,.7)}
+#tl{top:calc(14px + env(safe-area-inset-top,0px));left:calc(14px + env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:4px}
+#cash{font-size:30px;font-weight:700;color:#9ef0a8;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+#stars{font-size:24px;letter-spacing:3px;color:rgba(255,255,255,.18)}
+#stars b{color:var(--accent);font-weight:400}
+#stars.flash b{animation:fl .5s steps(2) infinite}
+@keyframes fl{50%{color:var(--cop)}}
+#mission{top:calc(14px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 14px;display:flex;gap:12px;align-items:center;max-width:min(560px,calc(100vw - 260px));font-size:15px}
+#mission .lbl{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+#mission .t{font-variant-numeric:tabular-nums;font-size:20px;font-weight:700}
+#arrow{width:26px;height:26px;flex:none}
+#mapwrap{top:calc(14px + env(safe-area-inset-top,0px));right:calc(14px + env(safe-area-inset-right,0px));width:180px;height:180px;border-radius:50%;overflow:hidden;border:2px solid rgba(255,255,255,.35);box-shadow:0 4px 18px rgba(0,0,0,.45)}
+#bl{bottom:calc(16px + env(safe-area-inset-bottom,0px));left:calc(16px + env(safe-area-inset-left,0px))}
+#speed{font-size:44px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+#speed small{font-size:14px;color:var(--muted);margin-left:4px}
+#loc{font-size:15px;color:var(--fg);margin-top:6px;letter-spacing:.04em}
+#coords{font-size:11px;color:var(--muted);letter-spacing:.08em;margin-top:2px;font-variant-numeric:tabular-nums}
+#hint{bottom:calc(22px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);padding:7px 14px;border-radius:6px;font-size:14px;white-space:nowrap}
+#hint:empty{display:none}
+kbd{font-family:var(--display);background:var(--fg);color:var(--ink);border-radius:3px;padding:0 6px;font-weight:700}
+#big{top:38%;left:50%;transform:translate(-50%,-50%);font-size:clamp(34px,7vw,72px);font-weight:700;letter-spacing:.06em;text-align:center;opacity:0;transition:opacity .25s}
+#big.on{opacity:1}
+#big small{display:block;font-size:.32em;letter-spacing:.1em;color:var(--fg);margin-top:6px}
+#attr{bottom:calc(4px + env(safe-area-inset-bottom,0px));right:calc(8px + env(safe-area-inset-right,0px));font-family:var(--body);font-size:11px;color:rgba(255,255,255,.7);pointer-events:auto}
+#attr a{color:inherit}
+#help{bottom:calc(20px + env(safe-area-inset-bottom,0px));right:calc(14px + env(safe-area-inset-right,0px));background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 12px;font-family:var(--body);font-size:12px;line-height:1.7;color:var(--muted)}
+#help b{color:var(--fg);font-family:var(--display);font-weight:500}
+#start{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,rgba(11,18,22,.45),rgba(11,18,22,.9));padding:16px;z-index:5}
+.card{max-width:440px;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:28px 26px;display:flex;flex-direction:column;gap:14px;backdrop-filter:blur(6px)}
+.card h1{font-family:var(--display);font-size:44px;line-height:1;margin:0;letter-spacing:.03em;text-wrap:balance}
+.card h1 span{color:var(--accent)}
+.card .sub{font-family:var(--display);font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.card p{margin:0;line-height:1.55;color:#c9d5d8;font-size:14px}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13px;color:#c9d5d8}
+.keys b{font-family:var(--display);color:var(--fg);font-weight:500;white-space:nowrap}
+#go{font-family:var(--display);font-size:18px;font-weight:700;letter-spacing:.08em;background:var(--accent);color:#1b1300;border:0;border-radius:6px;padding:13px;cursor:pointer}
+#go:disabled{opacity:.5;cursor:wait}
+#goW{font-family:var(--display);font-size:15px;font-weight:700;letter-spacing:.06em;background:transparent;color:var(--accent);border:1.5px solid var(--accent);border-radius:6px;padding:10px;margin-top:8px;cursor:pointer}
+#goW:disabled{opacity:.5;cursor:wait}
+#goW:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#go:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#touch{position:fixed;inset:0;pointer-events:none;display:none}
+#touch.on{display:block}
+#stick{position:absolute;left:calc(24px + env(safe-area-inset-left,0px));bottom:calc(30px + env(safe-area-inset-bottom,0px));width:130px;height:130px;border-radius:50%;border:2px solid rgba(255,255,255,.3);background:rgba(0,0,0,.2);pointer-events:auto}
+#knob{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.45)}
+.tb{position:absolute;right:calc(24px + env(safe-area-inset-right,0px));width:66px;height:66px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(0,0,0,.3);color:#fff;font-family:var(--display);font-weight:700;font-size:16px;pointer-events:auto;display:grid;place-items:center}
+#tbE{bottom:calc(120px + env(safe-area-inset-bottom,0px))}
+#tbB{bottom:calc(36px + env(safe-area-inset-bottom,0px));right:calc(100px + env(safe-area-inset-right,0px))}
+#photo{position:fixed;top:calc(70px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);width:min(640px,calc(100vw - 32px));background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.5);z-index:4}
+#photo img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#000}
+#photo .cap{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 12px;font-size:12px;color:#c9d5d8;flex-wrap:wrap}
+#photo .cap b{font-family:var(--display);color:var(--accent);font-weight:500;letter-spacing:.08em;text-transform:uppercase;font-size:11px}
+#photo a{color:inherit}
+#photo button{background:none;border:1px solid var(--line);color:var(--fg);border-radius:4px;padding:3px 9px;font:inherit;cursor:pointer}
+#tbV{bottom:calc(204px + env(safe-area-inset-bottom,0px))}
+@media (max-width:640px){
+  #mapwrap{width:120px;height:120px}
+  #mission{top:auto;bottom:calc(180px + env(safe-area-inset-bottom,0px));max-width:calc(100vw - 32px);font-size:13px}
+  #help{display:none}
+  #speed{font-size:32px}
+  #bl{left:auto;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(200px + env(safe-area-inset-bottom,0px));text-align:right}
+  .card h1{font-size:34px}
+}
+@media (prefers-reduced-motion:reduce){#stars.flash b{animation:none}#big{transition:none}}
+</style>
+</head><body>
+<canvas id="gl"></canvas>
+<div class="hud" id="tl"><div id="cash">$0</div><div id="stars"></div></div>
+<div class="hud" id="mission" hidden><svg id="arrow" viewBox="-13 -13 26 26"><path d="M0-11 9 9 0 4-9 9z" fill="#ffb020"/></svg><div><div class="lbl">Courier job</div><div id="mtext"></div></div><div class="t" id="mtime"></div></div>
+<div class="hud" id="mapwrap"><canvas id="mini" width="360" height="360" style="width:100%;height:100%"></canvas></div>
+<div class="hud" id="bl"><div id="speed"></div><div id="loc">Westminster</div><div id="coords"></div></div>
+<div class="hud" id="hint"></div>
+<div class="hud" id="big"></div>
+<div class="hud" id="help"><b>WASD</b> move · <b>Mouse</b> look<br><b>E</b> enter / exit car · <b>Space</b> handbrake · <b>Q</b> horn<br><b>Shift</b> sprint · <b>N</b> day / night · <b>R</b> rain · <b>M</b> sound<br><b>J</b> Whitehall · <b>T</b> style · <b>G</b> graphics: <span id="q">high</span> · <b>H</b> hide this</div>
+<div class="hud" id="attr">Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · Heights &amp; trees: Environment Agency LiDAR (<a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">OGL v3</a>) · People: Microsoft Rocketbox (<a href="https://github.com/microsoft/Microsoft-Rocketbox/blob/master/LICENSE.md" target="_blank" rel="noopener">MIT</a>, © Microsoft) · Cars: <a href="https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5" target="_blank" rel="noopener">Comrade1280</a> · Bus: <a href="https://vasylpavlyuchok.com" target="_blank" rel="noopener">Vasyl Pavlyuchok</a> (both <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modified)</div>
+<div id="photo" hidden><img id="pimg" alt="Street-level photo near your position"><div class="cap"><span><b id="ptag">Real photo</b> <span id="pinfo"></span></span><span><a id="plink" target="_blank" rel="noopener"></a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a> <button type="button" id="pclose">Close</button></span></div></div>
+<div id="touch"><div id="stick"><div id="knob"></div></div><div class="tb" id="tbV">V</div><div class="tb" id="tbE">E</div><div class="tb" id="tbB">BRK</div></div>
+<div id="start"><div class="card">
+  <div class="sub">London SW1 · 51.5013° N, 0.1308° W</div>
+  <h1>Grand Theft <span>London</span></h1>
+  <p>Free-roam central London, built 1:1 from open data: OpenStreetMap streets, parks and the Thames from Hyde Park to St Paul's and Southwark, with every building's height and setbacks measured by Environment Agency laser survey, and trees where real ones stand. Take courier jobs, borrow black cabs and double-deckers, and keep the police off your back.</p>
+  <div class="keys">
+    <b>W A S D</b><span>walk or drive</span>
+    <b>Mouse</b><span>look around (click to lock)</span>
+    <b>E</b><span>get in or out of the nearest car</span>
+    <b>Space</b><span>handbrake</span>
+    <b>Q</b><span>horn</span>
+    <b>T</b><span>switch art style</span>
+    <b>J</b><span>jump to Whitehall</span>
+    <b>N / R / M / G</b><span>night / rain / sound / graphics quality</span>
+  </div>
+  <button id="go" disabled>Loading…</button>
+  <button id="goW" disabled>Start on Whitehall</button>
+</div></div>
+
+%%SCRIPTS%%
+</body></html>

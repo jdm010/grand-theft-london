@@ -1,0 +1,4 @@
+Changes made for this game (both works are CC BY 4.0, https://creativecommons.org/licenses/by/4.0/):
+- cars: separated, turned and rescaled; paint areas turned grey so they can be recoloured; glass made opaque;
+  one car repainted as a police car.
+- bus: parts merged and wheels separated; the maker's advert, logo and route sign replaced.
