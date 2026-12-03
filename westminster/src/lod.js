@@ -1,0 +1,97 @@
+// Detail levels for small repeated pieces (railings, balusters, window mouldings...): beyond a set distance they are drawn
+// with a thinned copy of their shape. The copy reuses the original corners and only lists fewer triangles between them.
+// The original mesh is left as it was; while it is thinned it draws nothing itself, and its children draw in its place.
+import * as THREE from 'three';
+
+// merge corners that fall in the same cell of a coarse grid over the shape (keeping differently facing sides apart)
+function thin(g, cells) {
+  const pos = g.attributes.position, nor = g.attributes.normal, bb = g.boundingBox, lo = [bb.min.x, bb.min.y, bb.min.z];
+  const size = [bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z], big = Math.max(...size);
+  const n = size.map(s => Math.max(1, Math.min(cells, Math.round(s / big * cells)))), first = new Map(), to = new Uint32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) {
+    let key = '';
+    for (let a = 0; a < 3; a++) key += Math.round((pos.getComponent(i, a) - lo[a]) / (size[a] || 1) * n[a]) + ',';
+    if (nor) { let m = 0; for (let a = 1; a < 3; a++) if (Math.abs(nor.getComponent(i, a)) > Math.abs(nor.getComponent(i, m))) m = a; key += m + (nor.getComponent(i, m) > 0 ? '+' : '-'); }
+    let r = first.get(key); if (r === undefined) first.set(key, r = i); to[i] = r;
+  }
+  const idx = g.index ? g.index.array : null, count = idx ? idx.length : pos.count, out = [], seen = new Set();
+  for (let i = 0; i + 2 < count; i += 3) {
+    const a = to[idx ? idx[i] : i], b = to[idx ? idx[i + 1] : i + 1], c = to[idx ? idx[i + 2] : i + 2];
+    if (a === b || b === c || a === c) continue;
+    const key = [a, b, c].sort((x, y) => x - y).join(); if (seen.has(key)) continue; seen.add(key); out.push(a, b, c);
+  }
+  if (out.length < 12 || out.length > count * 0.75) return null;           // nothing worth saving, or nothing left
+  const q = new THREE.BufferGeometry(); for (const name in g.attributes) q.setAttribute(name, g.attributes[name]);
+  q.setIndex(new THREE.BufferAttribute(new Uint32Array(out), 1)); q.boundingBox = bb.clone(); q.boundingSphere = g.boundingSphere.clone();
+  return q;
+}
+
+export function createDetailLevels(scene, { distance = 45, cells = 4, step = 3 } = {}) {
+  const shapes = new WeakMap(), known = new WeakMap(), live = new Set(), at = new THREE.Vector3(1e9, 0, 0), m4 = new THREE.Matrix4(), v = new THREE.Vector3();
+  let on = true, wait = 0;
+  function shapeOf(g) {
+    let s = shapes.get(g); if (s !== undefined) return s;
+    const p = g.attributes.position; s = null;
+    if (p && p.array && (!g.index || g.index.array) && g.drawRange.count === Infinity && g.groups.length < 2 && !Object.values(g.attributes).some(a => a.isInstancedBufferAttribute || !a.array) && (g.index ? g.index.count : p.count) >= 270) {
+      if (!g.boundingBox) g.computeBoundingBox(); if (!g.boundingSphere) g.computeBoundingSphere();
+      const size = g.boundingBox.getSize(v), big = Math.max(size.x, size.y, size.z);
+      if (big <= 3) { const low = thin(g, cells); if (low) { s = { low, big }; g.addEventListener('dispose', () => low.dispose()); } }
+    }
+    shapes.set(g, s); return s;
+  }
+  // where each copy of a mesh's shape stands, worked out once
+  function learn(o) {
+    if (o.count < 8 || !o.frustumCulled || Array.isArray(o.material) || o.morphTexture || o.instanceMatrix.usage !== THREE.StaticDrawUsage) return null;
+    const shape = shapeOf(o.geometry); if (!shape) return null;
+    const total = o.count, mid = new Float32Array(total * 3), centre = o.geometry.boundingBox.getCenter(new THREE.Vector3());
+    for (let i = 0; i < total; i++) { o.getMatrixAt(i, m4); if (shape.big * m4.getMaxScaleOnAxis() > 4) return null; v.copy(centre).applyMatrix4(m4).applyMatrix4(o.matrixWorld); mid.set([v.x, v.y, v.z], i * 3); }
+    if (!o.boundingSphere) o.computeBoundingSphere();
+    const k = { shape, total, mid, from: new THREE.Vector3(1e9, 0, 0), version: o.instanceMatrix.version, colours: o.instanceColor ? o.instanceColor.version : 0, whole: null, near: null, far: null, split: new Uint8Array(total) };
+    live.add(o);
+    o.addEventListener('dispose', () => { for (const q of [k.whole, k.near, k.far]) if (q) q.dispose(); live.delete(o); });
+    return k;
+  }
+  function stand(o, geometry, room) {
+    const q = new THREE.InstancedMesh(geometry, o.material, room);
+    q.userData.detail = true; q.castShadow = o.castShadow; q.receiveShadow = o.receiveShadow; q.renderOrder = o.renderOrder; q.customDepthMaterial = o.customDepthMaterial; q.onBeforeRender = o.onBeforeRender; q.layers.mask = o.layers.mask;
+    q.matrixAutoUpdate = q.matrixWorldAutoUpdate = false; q.matrixWorld.copy(o.matrixWorld); o.add(q); return q;
+  }
+  function fill(o, k, q, far) {
+    const from = o.instanceMatrix.array, to = q.instanceMatrix.array, c = o.instanceColor;
+    if (c && !q.instanceColor) q.instanceColor = new THREE.InstancedBufferAttribute(new c.array.constructor(k.total * c.itemSize), c.itemSize, c.normalized);
+    let n = 0;
+    for (let i = 0; i < k.total; i++) if (k.split[i] === far) { to.set(from.subarray(i * 16, i * 16 + 16), n * 16); if (c) q.instanceColor.array.set(c.array.subarray(i * c.itemSize, (i + 1) * c.itemSize), n * c.itemSize); n++; }
+    q.count = n; q.instanceMatrix.needsUpdate = true; if (c) q.instanceColor.needsUpdate = true; q.computeBoundingSphere();
+  }
+  const show = (k, mode) => { if (k.whole) k.whole.visible = mode === 'far'; if (k.near) k.near.visible = k.far.visible = mode === 'both'; };
+  function sort(o, k, eye) {
+    const changed = o.instanceMatrix.version !== k.version || (o.instanceColor ? o.instanceColor.version : 0) !== k.colours;
+    if (changed) { o.count = k.total; show(k, 'near'); live.delete(o); known.set(o, null); return; }     // something animates it: leave it alone
+    if (k.from.distanceToSquared(eye) < step * step) return;
+    k.from.copy(eye);
+    let far = 0;
+    for (let i = 0; i < k.total; i++) { const dx = k.mid[i * 3] - eye.x, dy = k.mid[i * 3 + 1] - eye.y, dz = k.mid[i * 3 + 2] - eye.z, f = dx * dx + dy * dy + dz * dz > distance * distance ? 1 : 0; far += f; k.split[i] = f; }
+    if (!far) { o.count = k.total; show(k, 'near'); return; }
+    o.count = 0;
+    if (far === k.total) {
+      if (!k.whole) { k.whole = stand(o, k.shape.low, 1); k.whole.instanceMatrix = o.instanceMatrix; k.whole.instanceColor = o.instanceColor; k.whole.count = k.total; k.whole.boundingSphere = o.boundingSphere; }
+      show(k, 'far'); return;
+    }
+    if (!k.near) { k.near = stand(o, o.geometry, k.total); k.far = stand(o, k.shape.low, k.total); }
+    fill(o, k, k.near, 0); fill(o, k, k.far, 1); show(k, 'both');
+  }
+  const look = o => { if (!o.isInstancedMesh || o.userData.detail) return; let k = known.get(o); if (k === undefined) known.set(o, k = learn(o)); if (k) sort(o, k, at); };
+  return {
+    // call before drawing; looks again when the eye has moved a little, or now and then for newly built pieces
+    update(eye) {
+      if (!on || (--wait > 0 && at.distanceToSquared(eye) < 1)) return;
+      wait = 12; at.copy(eye); scene.traverse(look);
+    },
+    set on(v) {
+      if (v === on) return; on = v; wait = 0; at.set(1e9, 0, 0);
+      if (!v) for (const o of live) { const k = known.get(o); o.count = k.total; k.from.set(1e9, 0, 0); show(k, 'near'); }
+    },
+    get on() { return on; },
+    get tracked() { return live.size; },
+  };
+}

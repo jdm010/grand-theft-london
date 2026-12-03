@@ -10,7 +10,8 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { N8AOPass } from 'n8ao';
-import { SmoothPass } from './taa.js';
+import { SmoothPass, UpscalePass } from './taa.js';
+import { createDetailLevels } from './lod.js';
 import { loadPeople, createPeopleKit } from './people.js';
 import { loadVehicles, createVehicleKit } from './vehicles.js';
 import { createDetailKit } from './detail.js';
@@ -114,6 +115,9 @@ const tilt = new ShaderPass({ uniforms: { uTrue: { value: 0 }, uSoft: { value: 0
       float v = smoothstep(0.95, 0.35, length(vUv - 0.5)); c *= mix(0.93, 1.03, v);
       gl_FragColor = vec4(c, 1.0); }` });
 composer.addPass(tilt); composer.addPass(smaa);
+// smart upscaling takes the place of the smoothing, grade and edge passes: see UpscalePass in taa.js
+const upscale = new UpscalePass(camera, () => ao.beautyRenderTarget.depthTexture, tilt.material); upscale.enabled = false; composer.addPass(upscale);
+const levels = createDetailLevels(scene); levels.on = false;
 let HIGH = true;
 function resize() { tilt.uniforms.uPx.value.set(1 / innerWidth, 1 / innerHeight); renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight); if (PHONE) ao.setSize(innerWidth, innerHeight); /* elsewhere the scene is drawn at the full pixel ratio */ camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
@@ -546,6 +550,20 @@ function mergeMeshes(parent, meshes, cell = 0) {
     const first = g[0][0], mesh = new THREE.Mesh(out, first.material); mesh.castShadow = first.castShadow; mesh.receiveShadow = first.receiveShadow; mesh.renderOrder = first.renderOrder;
     for (const [m] of g) m.removeFromParent(); parts.forEach(q => q.dispose()); parent.add(mesh); mesh.updateMatrixWorld(true); }
 }
+// a mesh that spans the whole map is always partly in view, so all of it is always drawn. Cut it into tiles that share
+// its vertices: the picture is the same, and tiles out of sight (or outside a shadow's reach) are skipped
+function splitWide(parent, meshes, cell = 400) {
+  for (const m of meshes) { const g = m.geometry, pos = g.attributes.position; if (m.parent !== parent || !pos || !pos.array || Array.isArray(m.material) || m.children.length || g.groups.length > 1 || g.drawRange.count !== Infinity || g.morphAttributes.position) continue;
+    const idx = g.index ? g.index.array : null, n = idx ? idx.length : pos.count; if (n < 60000) continue;
+    if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere.radius < cell * 1.5) continue;
+    const tiles = new Map(), v = new THREE.Vector3();
+    for (let i = 0; i + 2 < n; i += 3) { const a = idx ? idx[i] : i, b = idx ? idx[i + 1] : i + 1, c = idx ? idx[i + 2] : i + 2, k = Math.floor((pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3 / cell) + ',' + Math.floor((pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3 / cell);
+      let t = tiles.get(k); if (!t) tiles.set(k, t = []); t.push(a, b, c); }
+    for (const list of tiles.values()) { const q = new THREE.BufferGeometry(); for (const name in g.attributes) q.setAttribute(name, g.attributes[name]); q.setIndex(new THREE.BufferAttribute(new Uint32Array(list), 1));
+      const box = new THREE.Box3(); for (const i of list) box.expandByPoint(v.fromBufferAttribute(pos, i)); q.boundingBox = box; q.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); q.boundingSphere.radius += 2; /* the river reflections ripple a little */ q.userData.freed = g.userData.freed;
+      const part = m.clone(false); part.geometry = q; part.onBeforeRender = m.onBeforeRender; part.customDepthMaterial = m.customDepthMaterial; parent.add(part); part.updateMatrixWorld(true); }
+    m.removeFromParent(); }
+}
 function optimiseScene() {
   scene.updateMatrixWorld(true);
   const moving = new Set([sky, water, marker, headlight, headlight.target, sun, sun.target, sunFar, sunFar.target, ...cars.map(c => c.m), ...peds.map(q => q.m), player.m, ...boats.map(b => b.m)]);
@@ -554,6 +572,7 @@ function optimiseScene() {
   const still = [], walk = o => { if (moving.has(o) || o === eyeWheel || !o.visible) return; if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh) still.push(o); for (const ch of o.children) walk(ch); };
   for (const o of scene.children) walk(o);
   mergeMeshes(scene, still, 400);
+  { const wide = []; for (const o of scene.children) if (!moving.has(o)) o.traverse(q => { if (q.isMesh && !q.isInstancedMesh && !q.isSkinnedMesh && q.visible && q !== eyeWheel) wide.push(q); }); for (const q of wide) splitWide(q.parent, [q]); }
   for (const b of boats) { const list = []; b.m.traverse(o => { if (o.isMesh && o !== b.m.userData.wake && o.visible) list.push(o); }); mergeMeshes(b.m, list); }
   const culled = new Set(culls.map(c => c.o));
   culled.forEach(freeze);
@@ -2899,7 +2918,21 @@ function applyAtmosphere() {
   setWet(r);
 }
 function setStyle(v) { styleU.value = v ? 1 : 0; for (const m of softNormals) if (m.normalMap) m.normalScale.setScalar(v ? 0.22 : 1); applyAtmosphere(); }
-function setQuality(h) { HIGH = h; $('q').textContent = h ? 'high' : 'low'; ao.enabled = h; plainPass.enabled = !h; smooth.enabled = h && !PHONE; renderer.setPixelRatio(h || PHONE ? PR : 1); composer.setPixelRatio(h || PHONE ? PR : 1); resize(); }
+// ---------- graphics. "smart" draws the town at three quarters of the screen's sharpness, rebuilds the full picture from
+// successive frames (taa.js) and thins small pieces far away (lod.js). G steps through: smart, full, low
+let GFX = PHONE ? 'full' : 'smart';
+const SHARE = 0.75, count = { sum: 0, n: 0 };
+// ms is how long the last frame took
+function showRate(ms) {
+  if (ms <= 0 || ms > 1000) return;                       // a pause, or the tab was in the background
+  count.sum += ms; count.n++; if (count.sum > 500) { $('fps').textContent = Math.round(1000 * count.n / count.sum) + ' fps'; count.sum = count.n = 0; }
+}
+function setQuality(h) {
+  HIGH = h; const smart = h && GFX === 'smart' && !PHONE; $('q').textContent = h ? GFX : 'low';
+  ao.enabled = h; plainPass.enabled = !h; smooth.enabled = h && !PHONE && !smart; tilt.enabled = smaa.enabled = !smart; upscale.enabled = smart; levels.on = !PHONE && (smart || !h);
+  const screen = h || PHONE ? PR : 1; renderer.setPixelRatio(screen); composer.setPixelRatio(smart ? screen * SHARE : screen); resize();
+}
+setQuality(true);
 setNight(false);
 if (new URLSearchParams(location.search).get('style') === 'soft') setStyle(true);
 
@@ -2930,7 +2963,7 @@ $('pimg').addEventListener('error', () => { if (photoOpen) $('pinfo').textConten
 // ---------- input ----------
 const keys = {}, isTouch = PHONE;
 addEventListener('keydown', e => { if (go.disabled) return;   /* the city is still being built */ if (e.repeat) { keys[e.code] = true; return; } keys[e.code] = true;
-  if (e.code === 'KeyE' || e.code === 'KeyF') toggleCar(); if (e.code === 'KeyQ') horn(); if (e.code === 'KeyJ' && started) toWhitehall(); if (e.code === 'KeyT') { setStyle(!styleU.value); big(styleU.value ? 'Soft style' : 'Original style', 'T to switch', '#ffb020'); } if (e.code === 'KeyN') setNight(!night); if (e.code === 'KeyR') setRain(!raining); if (e.code === 'KeyM') toggleSound(); if (e.code === 'KeyG') setQuality(!HIGH);
+  if (e.code === 'KeyE' || e.code === 'KeyF') toggleCar(); if (e.code === 'KeyQ') horn(); if (e.code === 'KeyJ' && started) toWhitehall(); if (e.code === 'KeyT') { setStyle(!styleU.value); big(styleU.value ? 'Soft style' : 'Original style', 'T to switch', '#ffb020'); } if (e.code === 'KeyN') setNight(!night); if (e.code === 'KeyR') setRain(!raining); if (e.code === 'KeyM') toggleSound(); if (e.code === 'KeyG') { if (!HIGH) { GFX = PHONE ? 'full' : 'smart'; setQuality(true); } else if (GFX === 'smart') { GFX = 'full'; setQuality(true); } else setQuality(false); }
   if (e.code === 'KeyV' && started) showPhoto(); if (e.code === 'Escape' && photoOpen) closePhoto(); if (e.code === 'KeyH') { showHelp = !showHelp; $('help').hidden = !showHelp; }
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; });
@@ -3303,9 +3336,10 @@ function render(dt) {
     if (++farAge > 20 || Math.hypot(sx - farX, sz - farZ) > 40) { farAge = 0; farX = sx; farZ = sz; aimShadow(sunFar, sx, sy, sz, FARH, SHF); sunFar.shadow.needsUpdate = true; } }
   tilt.uniforms.uAmt.value = styleU.value ? 0.16 + 0.84 * clamp((camera.position.y - hAt(camera.position.x, camera.position.z) - 6) / 30, 0, 1) : 0;
   { const k = clamp(1 - (camera.position.y - hAt(camera.position.x, camera.position.z) - 14) / 50, 0, 1); tilt.uniforms.uTrue.value = styleU.value ? k : 1; tilt.uniforms.uAmt.value *= 1 - 0.9 * k; const r = styleU.value ? 3.4 - 2.3 * k : 2.2 - 0.9 * k; if (Math.abs(ao.configuration.aoRadius - r) > 0.05) { ao.configuration.aoRadius = r; ao.configuration.intensity = styleU.value ? 2.5 + 0.6 * k : 3.4; } }
-  smooth.nudge();
+  levels.update(camera.position);
+  smooth.nudge(); upscale.nudge();
   composer.render(dt);
-  smooth.release();
+  smooth.release(); upscale.release();
 }
 const stars = $('stars'); let lastHud = '';
 function hud(dt) {
@@ -3352,14 +3386,14 @@ function between(a) { const undo = [];
 function restore(undo) { for (const k of undo) { const o = k.o; o.x = k.x; o.z = k.z; o.h = k.h; o.sy = k.sy; o.gy = k.gy; if (k.m) { o.m.position.copy(k.m); o.m.rotation.y = k.ry; } } }
 function tick(dt) {
   if (touchMode) touchMode();
-  dt = Math.min(0.1, Math.max(0, dt));
+  dt = Math.min(0.25, Math.max(0, dt));
   if (!started) { now += dt; for (const p of peds) if (p.m.visible) animPerson(p.m, 0, dt, true); render(dt); hud(dt); return; }
   owed += dt; while (owed >= STEP - 1e-5) { remember(); now += STEP; update(STEP); owed -= STEP; }
   const undo = between(clamp(owed / STEP, 0, 1)); render(dt); hud(dt); restore(undo);
 }
 function frame(t) {
   requestAnimationFrame(frame);
-  const dt = (t - last) / 1000; last = t; tick(dt);
+  const dt = (t - last) / 1000; last = t; showRate(dt * 1000); tick(dt);
 }
 // straight to the detailed stretch: on foot to the pavement facing the Banqueting House, or car and all onto the road beside it
 function toWhitehall() {
@@ -3380,11 +3414,29 @@ optimiseScene();
 data.hg.b = null;
 canvas.addEventListener('webglcontextrestored', () => location.reload());   // the freed copies can't be re-sent, so start afresh
 await breathe(98, 'Final touches');
+// ---------- trial: real building fronts, flattened from street photos by tools/photo_walls.py ----------
+// ?walls=<folder> lays them over the generated fronts; where no photo saw the wall, the generated one shows through
+const photoWalls = new THREE.Group(); scene.add(photoWalls);
+{ const folder = new URLSearchParams(location.search).get('walls');
+  if (folder && /^[\w-]+$/.test(folder)) fetch(folder + '/index.json').then(r => r.json()).then(list => { const tl = new THREE.TextureLoader();
+    for (const w of list) { if (!/^wall\d+\.webp$/.test(w.file)) continue;
+      const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], len = Math.hypot(dx, dz), t = tl.load(folder + '/' + w.file); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(len, w.y1 - w.y0), new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, roughness: 0.9 }));
+      m.position.set((w.a[0] + w.b[0]) / 2 - dz / len * 0.18, (w.y0 + w.y1) / 2, (w.a[1] + w.b[1]) / 2 + dx / len * 0.18); m.rotation.y = Math.atan2(-dz, dx); m.receiveShadow = true; photoWalls.add(m); }
+  }).catch(e => console.warn('photo walls not loaded', e)); }
+// every wall near a box, for tools/photo_walls.py: a to b as seen from the street, heights in the game's own metres
+function listWalls(x0, z0, x1, z1) { const out = [];
+  for (const b of buildings) { if (b.bb[2] < x0 - 60 || b.bb[0] > x1 + 60 || b.bb[3] < z0 - 60 || b.bb[1] > z1 + 60) continue;
+    for (const [p, from, to] of (b.prisms || [[b.p, 0, b.h]])) { let area = 0; for (let i = 0; i < p.length; i++) { const a = p[i], c = p[(i + 1) % p.length]; area += a[0] * c[1] - c[0] * a[1]; }
+      for (let i = 0; i < p.length; i++) { let a = p[i], c = p[(i + 1) % p.length]; if (area > 0) [a, c] = [c, a]; const mx = (a[0] + c[0]) / 2, mz = (a[1] + c[1]) / 2;
+        if (Math.hypot(c[0] - a[0], c[1] - a[1]) < 1 || to - from < 2) continue;
+        out.push({ name: b.n || '', a: [a[0], a[1]], b: [c[0], c[1]], y0: +(b.base + from).toFixed(2), y1: +(b.base + to).toFixed(2), wanted: mx >= x0 && mx <= x1 && mz >= z0 && mz <= z1 }); } } }
+  return out; }
 stream(player.x, player.z, 1e9);
 window.__game = { step(dt) { started = true; $('start').hidden = true; tick(dt); }, camera, keys, update, collide, buildingAt, inWaterRaw, onRoad, carNet, toggleCar, addWanted, busted, newMission, mission, cells: { eGrid, tGrid, wallGrid, GW, ci }, SPAWN,
   // advance the simulation without waiting for the screen, for testing
   sim(seconds, each) { started = true; $('start').hidden = true; const dt = 1 / 60; for (let t = 0; t < seconds; t += dt) { now += dt; if (each && each(t) === false) break; update(dt); } },
-  get state() { return { wanted, cash, bustT, wantedCalm, seen: chase.seen }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
+  get state() { return { wanted, cash, bustT, wantedCalm, seen: chase.seen }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
   get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, arches, info() { return renderer.info.render; } };
 requestAnimationFrame(frame);
 progress(100, 'Ready'); $('prog').hidden = true; go.disabled = false; $('goW').disabled = false; go.textContent = 'Start'; go.focus();
