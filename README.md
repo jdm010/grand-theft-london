@@ -2,6 +2,19 @@
 
 An open-world driving and walking game set in central London, running in the browser. A hobby project, not for sale.
 
+## Controls
+
+| Key | Action |
+| --- | --- |
+| WASD or arrows, mouse | Move, drive and look |
+| E | Get in or out of cars, use doors and the Tube |
+| Click or F | Attack |
+| 1, 2, 3 | Fists, cricket bat, pistol |
+| M | Map: drag, zoom, click to set a waypoint |
+| P | Phone: jobs, taxi, car drop-off |
+| Space | Handbrake or jump |
+| U | Sound |
+
 ## Build
 
     npm i three@0.179.0 n8ao@2.0.1 postprocessing@6.37.0 esbuild@0.24.0

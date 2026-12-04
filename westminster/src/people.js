@@ -79,8 +79,25 @@ export function createPeopleKit(D) {
       B.set(A); rootB.copy(rootA); A.set(keep); rootA.copy(kr); mixInto(u.blend);
     }
     // an open umbrella needs a hand under it
-    solve(kind, u.brolly && u.brolly.visible ? (kind.holding || (kind.holding = arm(kind, 1, [0.04, -1, 0.14], [-0.3, 0.4, 0.8]))) : null);
+    let turn = u.brolly && u.brolly.visible ? (kind.holding || (kind.holding = arm(kind, 1, [0.04, -1, 0.14], [-0.3, 0.4, 0.8]))) : null;
+    if (u.act) turn = { ...turn, ...swing(kind, u.act) };
+    solve(kind, turn);
     for (let b = 0; b < N; b++) { const bone = u.bones[b]; bone.quaternion.copy(R[b]); bone.position.copy(kind.joint[b]).applyQuaternion(R[b]).negate().add(P[b]); }
+  }
+
+  // the right arm through a punch, a swing of the bat or a shot
+  const between = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  function swing(kind, act) {
+    const f = Math.min(1, act.t / act.len);
+    if (act.kind === 'punch') { const k = Math.sin(Math.PI * f); return arm(kind, -1, between([0.3, -1, -0.15], [0.02, -0.1, 1], k), between([-0.15, 0.45, 0.9], [-0.12, 0.02, 1], k)); }
+    if (act.kind === 'bat') { const back = [[0.75, 0.45, -0.35], [0.25, 0.9, -0.45]], low = [[-0.3, -0.35, 0.9], [-0.75, -0.2, 0.65]], rest = [[0.25, -1, 0.05], [0.05, -0.6, 0.8]];
+      const [a, b, t] = f < 0.3 ? [rest, back, f / 0.3] : f < 0.62 ? [back, low, (f - 0.3) / 0.32] : [low, rest, (f - 0.62) / 0.38]; return arm(kind, -1, between(a[0], b[0], t), between(a[1], b[1], t)); }
+    const kick = Math.max(0, 1 - f * 2.4); return arm(kind, -1, [-0.1, -0.06 + kick * 0.12, 1], [-0.14, 0.02 + kick * 0.35, 1]);
+  }
+  // something carried in the right hand, built pointing down the forearm
+  function hold(m, thing) {
+    const u = m.userData, kind = u.real, h = at.R_Hand, f = at.R_Forearm;
+    thing.position.copy(kind.joint[h]); thing.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), kind.joint[h].clone().sub(kind.joint[f]).normalize()); u.bones[h].add(thing);
   }
 
   // people who stay put: one frame of standing, re-posed, then baked into a still shape shared by everyone alike
@@ -110,5 +127,5 @@ export function createPeopleKit(D) {
   }
   function place(k, pose, x, y, z, h, tall) { const m = new THREE.Mesh(still(k, pose), kinds[k].mat); m.position.set(x, y, z); m.rotation.y = h; m.scale.setScalar(tall); m.castShadow = m.receiveShadow = true; return m; }
 
-  return { count: kinds.length, make, animate, place };
+  return { count: kinds.length, make, animate, place, hold };
 }

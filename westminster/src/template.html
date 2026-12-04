@@ -21,6 +21,34 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--ink);color:var(-
 #stars{font-size:24px;letter-spacing:3px;color:rgba(255,255,255,.18)}
 #stars b{color:var(--accent);font-weight:400}
 #stars.flash b{animation:fl .5s steps(2) infinite}
+#health{width:150px;height:9px;border-radius:3px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.3);overflow:hidden;margin-top:2px}
+#hp{display:block;height:100%;width:100%;background:#5fe07a}
+#health.low #hp{background:var(--danger)}
+#weapon{font-size:13px;letter-spacing:.06em;color:#dfe8ea}
+#cross{top:50%;left:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.6)}
+#red{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at 50% 50%,rgba(150,0,0,0) 45%,rgba(150,0,0,.85) 100%)}
+#note{top:calc(70px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);font-size:15px;opacity:0;transition:opacity .2s;white-space:nowrap}
+#note.on{opacity:1}
+#fade{position:fixed;inset:0;z-index:7;display:grid;place-items:center;background:#04070a;color:var(--fg);font-family:var(--display);font-size:26px;letter-spacing:.08em;opacity:0;pointer-events:none;transition:opacity .6s}
+#fade.on{opacity:1;pointer-events:auto}
+#menu{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));width:min(340px,calc(100vw - 36px));max-height:min(540px,calc(100vh - 36px));display:flex;flex-direction:column;background:rgba(9,16,21,.93);border:1px solid rgba(255,255,255,.22);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.55);z-index:4;overflow:hidden}
+#menu header{display:flex;justify-content:space-between;align-items:center;padding:12px 14px 0;gap:10px}
+#menu h2{margin:0;font-family:var(--display);font-size:19px;letter-spacing:.04em}
+#menu p{margin:2px 0 8px;padding:0 14px;font-size:12px;color:var(--muted)}
+#menu ol{list-style:none;margin:0;padding:0 8px 10px;overflow-y:auto;touch-action:pan-y}
+#menu ol button{display:grid;grid-template-columns:16px 1fr auto;gap:9px;align-items:center;width:100%;text-align:left;background:none;border:1px solid transparent;border-radius:7px;color:var(--fg);font:13px var(--body);padding:8px 7px;cursor:pointer}
+#menu ol button.at,#menu ol button:hover{background:rgba(255,255,255,.09);border-color:var(--line)}
+#menu ol button:disabled{opacity:.42;cursor:default}
+#menu i{font:700 11px var(--display);font-style:normal;color:var(--accent)}
+#menu em{font-style:normal;font-size:11px;color:var(--muted);text-align:right;max-width:140px}
+#menu .x,#bigmap button{background:rgba(9,16,21,.8);border:1px solid var(--line);color:var(--fg);border-radius:6px;padding:6px 11px;font:500 13px var(--display);cursor:pointer}
+#bigmap{position:fixed;inset:0;z-index:6;background:var(--ink)}
+body:has(#menu:not([hidden])) #help{visibility:hidden}
+#bigmap canvas{display:block;width:100%;height:100%;cursor:crosshair;touch-action:none}
+#bigmap .bar{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:12px;display:flex;gap:7px}
+#bigmap .info,#bigmap .how{position:absolute;left:12px;background:rgba(9,16,21,.84);border:1px solid var(--line);border-radius:6px;padding:8px 12px;font-size:13px;pointer-events:none}
+#bigmap .info{top:calc(12px + env(safe-area-inset-top,0px));font-family:var(--display);font-size:15px}
+#bigmap .how{bottom:calc(12px + env(safe-area-inset-bottom,0px));color:var(--muted);font-size:12px;max-width:calc(100vw - 48px)}
 @keyframes fl{50%{color:var(--cop)}}
 #mission{top:calc(14px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 14px;display:flex;gap:12px;align-items:center;max-width:min(560px,calc(100vw - 260px));font-size:15px}
 #mission .lbl{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
@@ -132,22 +160,28 @@ kbd{font-family:var(--display);background:var(--fg);color:var(--ink);border-radi
 </style>
 </head><body>
 <canvas id="gl"></canvas>
-<div class="hud" id="tl"><div id="cash">$0</div><div id="stars"></div></div>
+<div id="red"></div>
+<div class="hud" id="tl"><div id="cash">$250</div><div id="stars"></div><div id="health" role="img" aria-label="Health"><i id="hp"></i></div><div id="weapon">Fists</div></div>
+<div class="hud" id="cross" hidden></div>
+<div class="hud" id="note"></div>
 <div class="hud" id="mission" hidden><svg id="arrow" viewBox="-13 -13 26 26"><path d="M0-11 9 9 0 4-9 9z" fill="#ffb020"/></svg><div><div class="lbl">Courier job</div><div id="mtext"></div></div><div class="t" id="mtime"></div></div>
 <div class="hud" id="mapwrap"><canvas id="mini" width="360" height="360" style="width:100%;height:100%"></canvas></div>
 <div class="hud" id="bl"><div id="speed"></div><div id="loc">Westminster</div><div id="coords"></div></div>
 <div class="hud" id="hint"></div>
 <div class="hud" id="big"></div>
-<div class="hud" id="help"><b>WASD</b> move · <b>Mouse</b> look<br><b>E</b> enter / exit car · <b>Space</b> handbrake / jump · <b>Q</b> horn<br><b>Shift</b> sprint · <b>N</b> day / night · <b>R</b> rain · <b>M</b> sound<br><b>J</b> Whitehall · <b>T</b> style · <b>G</b> graphics: <span id="q">smart</span> · <span id="fps"></span> · <b>H</b> hide this</div>
+<div class="hud" id="help"><b>WASD</b> move · <b>Mouse</b> look<br><b>E</b> car, door or Tube · <b>Space</b> handbrake / jump · <b>Q</b> horn<br><b>Click</b> / <b>F</b> attack · <b>1 2 3</b> fists, bat, pistol<br><b>M</b> map · <b>P</b> phone<br><b>Shift</b> sprint · <b>N</b> day / night · <b>R</b> rain · <b>U</b> sound<br><b>J</b> Whitehall · <b>T</b> style · <b>G</b> graphics: <span id="q">smart</span> · <span id="fps"></span> · <b>H</b> hide this</div>
 <div class="hud" id="attr">Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · Heights &amp; trees: Environment Agency LiDAR (<a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">OGL v3</a>) · Tree records: © GLA / GiGL (OGL v3) · Textures and skies: Poly Haven, ambientCG (CC0) · People: Microsoft Rocketbox (<a href="https://github.com/microsoft/Microsoft-Rocketbox/blob/master/LICENSE.md" target="_blank" rel="noopener">MIT</a>, © Microsoft) · Cars: <a href="https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5" target="_blank" rel="noopener">Comrade1280</a> · Bus: <a href="https://vasylpavlyuchok.com" target="_blank" rel="noopener">Vasyl Pavlyuchok</a> (both <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modified)</div>
 <div id="photo" hidden><img id="pimg" alt="Street-level photo near your position"><div class="cap"><span><b id="ptag">Real photo</b> <span id="pinfo"></span></span><span><a id="plink" target="_blank" rel="noopener"></a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a> <button type="button" id="pclose">Close</button></span></div></div>
+<div id="menu" hidden><header><h2></h2><button type="button" class="x">Close</button></header><p></p><ol></ol></div>
+<div id="bigmap" hidden><canvas aria-label="Map of central London"></canvas><div class="info"></div><div class="bar"><button type="button" data-map="in" aria-label="Zoom in">+</button><button type="button" data-map="out" aria-label="Zoom out">−</button><button type="button" data-map="me">Find me</button><button type="button" data-map="clear">Clear waypoint</button><button type="button" data-map="close">Close</button></div><div class="how">Click to set a waypoint · drag to move · scroll to zoom · right-click clears · M or Esc closes</div></div>
+<div id="fade"></div>
 <div id="touch">
   <div id="stick"><div id="knob"></div></div>
   <div class="tb drive" id="tbL" data-hold="KeyA" aria-label="Steer left">◀</div><div class="tb drive" id="tbR" data-hold="KeyD" aria-label="Steer right">▶</div>
   <div class="tb drive" id="tbGo" data-hold="KeyW">Go</div><div class="tb drive" id="tbS" data-hold="KeyS">Brake<br>Reverse</div><div class="tb drive" id="tbB" data-hold="Space">Hand<br>brake</div><div class="tb drive" id="tbH" data-hold="KeyQ">Horn</div>
   <div class="tb" id="tbE">Get in</div>
   <button id="tbM" aria-label="Menu">☰</button>
-  <div id="tmenu" hidden><button data-tap="KeyJ">Go to Whitehall</button><button data-tap="KeyN">Day / night</button><button data-tap="KeyR">Rain</button><button data-tap="KeyM">Sound on / off</button></div>
+  <div id="tmenu" hidden><button data-tap="KeyM">Map</button><button data-tap="KeyP">Phone</button><button data-tap="KeyF">Punch</button><button data-tap="KeyJ">Go to Whitehall</button><button data-tap="KeyN">Day / night</button><button data-tap="KeyR">Rain</button><button data-tap="KeyU">Sound on / off</button></div>
   <button id="credits">Credits</button>
 </div>
 <div id="start"><div class="card">
@@ -158,12 +192,14 @@ kbd{font-family:var(--display);background:var(--fg);color:var(--ink);border-radi
   <div class="keys">
     <b>W A S D</b><span>walk or drive</span>
     <b>Mouse</b><span>look around (click to lock)</span>
-    <b>E</b><span>get in or out of the nearest car</span>
-    <b>Space</b><span>handbrake</span>
+    <b>E</b><span>cars, doors and Tube stations</span>
+    <b>Click / F</b><span>punch, swing or shoot (1, 2, 3 to change)</span>
+    <b>M / P</b><span>map and waypoint / phone</span>
+    <b>Space</b><span>handbrake / jump</span>
     <b>Q</b><span>horn</span>
     <b>T</b><span>switch art style</span>
     <b>J</b><span>jump to Whitehall</span>
-    <b>N / R / M / G</b><span>night / rain / sound / graphics quality</span>
+    <b>N / R / U / G</b><span>night / rain / sound / graphics quality</span>
   </div>
   <div id="prog" aria-hidden="true"><i id="bar"></i></div>
   <button id="go" disabled>Loading…</button>
