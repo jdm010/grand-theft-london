@@ -30,6 +30,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--ink);color:var(-
 #bl{bottom:calc(50px + env(safe-area-inset-bottom,0px));left:calc(16px + env(safe-area-inset-left,0px))}
 #speed{font-size:44px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 #speed small{font-size:14px;color:var(--muted);margin-left:4px}
+#speed small.dmg{margin-left:10px;color:#ff9a55}
 #loc{font-size:15px;color:var(--fg);margin-top:6px;letter-spacing:.04em}
 #coords{font-size:11px;color:var(--muted);letter-spacing:.08em;margin-top:2px;font-variant-numeric:tabular-nums}
 #hint{bottom:calc(22px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);padding:7px 14px;border-radius:6px;font-size:14px;white-space:nowrap}
@@ -137,7 +138,7 @@ kbd{font-family:var(--display);background:var(--fg);color:var(--ink);border-radi
 <div class="hud" id="bl"><div id="speed"></div><div id="loc">Westminster</div><div id="coords"></div></div>
 <div class="hud" id="hint"></div>
 <div class="hud" id="big"></div>
-<div class="hud" id="help"><b>WASD</b> move · <b>Mouse</b> look<br><b>E</b> enter / exit car · <b>Space</b> handbrake · <b>Q</b> horn<br><b>Shift</b> sprint · <b>N</b> day / night · <b>R</b> rain · <b>M</b> sound<br><b>J</b> Whitehall · <b>T</b> style · <b>G</b> graphics: <span id="q">smart</span> · <span id="fps"></span> · <b>H</b> hide this</div>
+<div class="hud" id="help"><b>WASD</b> move · <b>Mouse</b> look<br><b>E</b> enter / exit car · <b>Space</b> handbrake / jump · <b>Q</b> horn<br><b>Shift</b> sprint · <b>N</b> day / night · <b>R</b> rain · <b>M</b> sound<br><b>J</b> Whitehall · <b>T</b> style · <b>G</b> graphics: <span id="q">smart</span> · <span id="fps"></span> · <b>H</b> hide this</div>
 <div class="hud" id="attr">Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · Heights &amp; trees: Environment Agency LiDAR (<a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">OGL v3</a>) · Tree records: © GLA / GiGL (OGL v3) · Textures and skies: Poly Haven, ambientCG (CC0) · People: Microsoft Rocketbox (<a href="https://github.com/microsoft/Microsoft-Rocketbox/blob/master/LICENSE.md" target="_blank" rel="noopener">MIT</a>, © Microsoft) · Cars: <a href="https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5" target="_blank" rel="noopener">Comrade1280</a> · Bus: <a href="https://vasylpavlyuchok.com" target="_blank" rel="noopener">Vasyl Pavlyuchok</a> (both <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modified)</div>
 <div id="photo" hidden><img id="pimg" alt="Street-level photo near your position"><div class="cap"><span><b id="ptag">Real photo</b> <span id="pinfo"></span></span><span><a id="plink" target="_blank" rel="noopener"></a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a> <button type="button" id="pclose">Close</button></span></div></div>
 <div id="touch">
