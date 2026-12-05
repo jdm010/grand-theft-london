@@ -58,7 +58,7 @@ export function createCity(G) {
     if (!G.spend(5)) return;
     const [x, z] = openSpot(to.x - 1.2, to.z + 0.4, 0.5); journey('Tube to ' + to.name, x, z, Math.atan2(to.x - x, to.z - z) + PI);
   }
-  const tubeMenu = from => menu.show('tube', () => ({ title: from.name + ' station', sub: 'Single fare $5', rows: stations.filter(s => s !== from).map(s => ({ s, d: Math.hypot(s.x - from.x, s.z - from.z) })).sort((a, b) => a.d - b.d).map(({ s, d }) => ({ label: s.name, note: (d / 1000).toFixed(1) + ' km', off: G.cash < 5, act: () => ride(from, s) })) }));
+  const tubeMenu = from => menu.show('tube', () => ({ title: from.name + ' station', sub: 'Single fare £5', rows: stations.filter(s => s !== from).map(s => ({ s, d: Math.hypot(s.x - from.x, s.z - from.z) })).sort((a, b) => a.d - b.d).map(({ s, d }) => ({ label: s.name, note: (d / 1000).toFixed(1) + ' km', off: G.cash < 5, act: () => ride(from, s) })) }));
 
   // ---- doors of real shops, pubs and cafés ----
   const shops = new Map(), all = [];
@@ -163,9 +163,9 @@ export function createCity(G) {
     G.place(d.x, d.z, Math.atan2(d.nx, d.nz)); if (!quiet) G.burst(260, 0.8, 0.14, 0.14);
   }
   const counter = () => menu.show('shop', () => { const P = PLACES[inside.door.kind];
-    const rows = P.menu.map(([label, price, heals]) => ({ label, note: '$' + price + (heals >= 100 ? ' · full health' : ' · +' + heals + ' health'), off: G.cash < price || G.health >= 100, act: () => { if (G.spend(price)) { G.heal(heals); G.burst(1400, 1.5, 0.05, 0.1); } } }));
-    if (P.bat) rows.push({ label: 'Cricket bat', note: G.arms.have.bat ? 'yours' : '$' + P.bat, off: !!G.arms.have.bat || G.cash < P.bat, act: () => { if (G.spend(P.bat)) G.give('bat'); } });
-    return { title: inside.door.name, sub: 'Cash $' + G.cash + ' · Health ' + Math.round(G.health), rows }; });
+    const rows = P.menu.map(([label, price, heals]) => ({ label, note: '£' + price + (heals >= 100 ? ' · full health' : ' · +' + heals + ' health'), off: G.cash < price || G.health >= 100, act: () => { if (G.spend(price)) { G.heal(heals); G.burst(1400, 1.5, 0.05, 0.1); } } }));
+    if (P.bat) rows.push({ label: 'Cricket bat', note: G.arms.have.bat ? 'yours' : '£' + P.bat, off: !!G.arms.have.bat || G.cash < P.bat, act: () => { if (G.spend(P.bat)) G.give('bat'); } });
+    return { title: inside.door.name, sub: 'Cash £' + G.cash + ' · Health ' + Math.round(G.health), rows }; });
   function stepInside(dt) {
     const K = G.K;
     let f = (K('KeyW') || K('ArrowUp') ? 1 : 0) - (K('KeyS') || K('ArrowDown') ? 1 : 0), s = (K('KeyD') || K('ArrowRight') ? 1 : 0) - (K('KeyA') || K('ArrowLeft') ? 1 : 0);
@@ -193,14 +193,14 @@ export function createCity(G) {
   const fare = () => G.map.nav.point ? 8 + Math.round(Math.hypot(G.map.nav.point.x - player.x, G.map.nav.point.z - player.z) / 90) : 0;
   function phone() {
     if (inside) return G.note('No signal in here');
-    menu.show('phone', () => ({ title: 'Phone', sub: 'Cash $' + G.cash, rows: [
+    menu.show('phone', () => ({ title: 'Phone', sub: 'Cash £' + G.cash, rows: [
       { label: 'Map', note: 'M', act: () => { menu.close(); G.map.show(); } },
       G.mission.on ? { label: 'Cancel courier job', note: G.mission.name, act: () => G.cancelJob() } : { label: 'Courier job', note: 'send me one', act: () => { G.newJob(); menu.close(); } },
-      { label: 'Taxi to waypoint', note: G.map.nav.point ? (G.state.wanted ? 'not with police after you' : '$' + fare()) : 'set one on the map', off: !G.map.nav.point || !!G.state.wanted || !!player.car || G.cash < fare(), act: () => { const p = G.map.nav.point; if (!G.spend(fare())) return; const [x, z] = openSpot(p.x, p.z, 0.5); G.map.clearPoint(); journey('Taxi', x, z, player.h); } },
-      { label: 'Hail a black cab', note: '$15', off: G.cash < 15, act: () => carHere('taxi', 15) },
-      { label: 'Have a car dropped off', note: '$60', off: G.cash < 60, act: () => carHere('sedan-sports', 60) },
-      G.arms.have.bat ? { label: WEAPONS.bat.name, note: 'yours', off: true, act() {} } : { label: 'Courier a cricket bat', note: '$80', off: G.cash < 80, act: () => { if (G.spend(80)) G.give('bat'); } },
-      G.arms.have.pistol ? { label: '24 rounds', note: '$60', off: G.cash < 60, act: () => { if (G.spend(60)) G.give('pistol', 24); } } : { label: 'A pistol from a man you know', note: '$350 · 24 rounds', off: G.cash < 350, act: () => { if (G.spend(350)) G.give('pistol', 24); } },
+      { label: 'Taxi to waypoint', note: G.map.nav.point ? (G.state.wanted ? 'not with police after you' : '£' + fare()) : 'set one on the map', off: !G.map.nav.point || !!G.state.wanted || !!player.car || G.cash < fare(), act: () => { const p = G.map.nav.point; if (!G.spend(fare())) return; const [x, z] = openSpot(p.x, p.z, 0.5); G.map.clearPoint(); journey('Taxi', x, z, player.h); } },
+      { label: 'Hail a black cab', note: '£15', off: G.cash < 15, act: () => carHere('taxi', 15) },
+      { label: 'Have a car dropped off', note: '£60', off: G.cash < 60, act: () => carHere('sedan-sports', 60) },
+      G.arms.have.bat ? { label: WEAPONS.bat.name, note: 'yours', off: true, act() {} } : { label: 'Courier a cricket bat', note: '£80', off: G.cash < 80, act: () => { if (G.spend(80)) G.give('bat'); } },
+      G.arms.have.pistol ? { label: '24 rounds', note: '£60', off: G.cash < 60, act: () => { if (G.spend(60)) G.give('pistol', 24); } } : { label: 'A pistol from a man you know', note: '£350 · 24 rounds', off: G.cash < 350, act: () => { if (G.spend(350)) G.give('pistol', 24); } },
       { label: 'Day / night', note: 'N', act: () => G.toggle('night') },
       { label: 'Rain', note: 'R', act: () => G.toggle('rain') }
     ] }));

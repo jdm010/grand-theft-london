@@ -20,7 +20,7 @@ export function createCityMap(G) {
   function plan() {
     const t = target(), p = G.player; if (!t) { nav.path = null; nav.to = null; return; }
     let path = G.route(p.x, p.z, t.x, t.z);
-    nav.path = path && path.length ? [...path, [t.x, t.z]] : [[t.x, t.z]]; nav.to = [t.x, t.z]; nav.wait = 4; dirty = true;
+    nav.path = path && path.length ? [...path, [t.x, t.z]] : [[t.x, t.z]]; nav.to = [t.x, t.z]; nav.driving = !!p.car; nav.wait = 4; dirty = true;
   }
   function setPoint(x, z) { nav.point = { x, z }; beam.position.set(x, G.groundAt(x, z) + 60, z); beam.visible = true; plan(); }
   function clearPoint() { nav.point = null; beam.visible = false; plan(); dirty = true; }
@@ -29,7 +29,7 @@ export function createCityMap(G) {
     if (nav.point && Math.hypot(nav.point.x - p.x, nav.point.z - p.z) < 12) { clearPoint(); G.big('Arrived', 'Waypoint reached', '#d58bff'); return; }
     if (!t) { nav.path = null; nav.to = null; return; }
     nav.wait -= dt;
-    if (!nav.to || nav.to[0] !== t.x || nav.to[1] !== t.z) return plan();
+    if (!nav.to || nav.to[0] !== t.x || nav.to[1] !== t.z || nav.driving !== !!p.car) return plan();
     const q = nav.path; let near = 0, best = 1e9;
     for (let i = 0; i < Math.min(q.length, 30); i++) { const d = Math.hypot(q[i][0] - p.x, q[i][1] - p.z); if (d < best) { best = d; near = i; } }
     if (near > 0) q.splice(0, near);

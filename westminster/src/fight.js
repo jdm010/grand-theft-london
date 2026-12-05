@@ -55,7 +55,7 @@ export function createFighting(G) {
     if (p.hp <= 0 || how === 'bat' || how === 'aim') {
       p.angry = p.hp > 0 && how === 'bat' && rand() < 0.3;
       p.vx = dx * shove; p.vz = dz * shove; p.vy = 2.2; p.y = 0.1; p.mode = 'down'; p.t = 2.6;
-      if (p.hp <= 0) { const found = 5 + (rand() * 60 | 0); G.pay(found); G.note('+$' + found + ' dropped'); }
+      if (p.hp <= 0) { const found = 5 + (rand() * 60 | 0); G.pay(found); G.note('+£' + found + ' dropped'); }
     } else {
       G.nudge(p, dx * 0.35, dz * 0.35);
       if (p.mode !== 'angry') { if (rand() < (p.police ? 1 : 0.4)) { p.mode = 'angry'; p.t = 18; p.wait = 0.7; } else { p.mode = 'flee'; p.t = 8; p.h = Math.atan2(dx, dz); } }
@@ -127,9 +127,9 @@ export function createFighting(G) {
       const rx = player.x - c.x, rz = player.z - c.z, sh = Math.sin(c.h), ch = Math.cos(c.h), f = rx * sh + rz * ch, lat = rx * ch - rz * sh;
       if (Math.abs(f) < G.reach(c) + 1.5 && Math.abs(lat) < 1.45 && (c.vx * rx + c.vz * rz) > 0) { damage((v - 3) * 4.5); me.down = 1.1; player.vx = c.vx * 0.8 + (lat > 0 ? 3 : -3) * ch; player.vz = c.vz * 0.8 - (lat > 0 ? 3 : -3) * sh; if (c.mode === 'ai') c.spd *= 0.4; break; }
     }
-    // armed police open fire once you have three stars
+    // only an armed response unit carries guns, and it is called out at three stars
     if (G.state.wanted >= 3) for (const c of cars) {
-      if (c.kind !== 'police' || c.mode !== 'police' || c.sink) continue;
+      if (!c.armed || c.mode !== 'police' || c.sink) continue;
       const d = Math.hypot(c.x - player.x, c.z - player.z); c.gun = (c.gun === undefined ? 1.5 : c.gun) - dt; if (c.gun > 0 || d > 30 || !G.clearLine(c.x, c.z, player.x, player.z)) continue;
       c.gun = 1.9 - G.state.wanted * 0.2 + rand() * 0.8;
       const hit = rand() < 0.55 - d / 90, y = (player.gy || 0) + 1.2, wide = hit ? 0 : 1.4;
