@@ -1,8 +1,8 @@
 // Photo surfaces and leaf bunches (Poly Haven and ambientCG, both CC0), made by tools/surface_textures.py.
 import * as THREE from 'three';
+import { loadImage as getImage } from './retry.js';
 import { shrink } from './shrink.js';
 
-const getImage = src => new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('image ' + src.slice(0, 40))); i.src = src; });
 const LEAVES = ['leaf_plane', 'leaf_lime', 'leaf_small'];
 const names = meta => [...Object.keys(meta).filter(k => k !== 'tex').flatMap(k => [k, k + '_n']), ...LEAVES];
 

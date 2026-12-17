@@ -1,7 +1,23 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Grand Theft London</title>
+<title>Grand Theft London — free-roam London in your browser</title>
+<meta name="description" content="A free open-world driving and walking game set in central London, built from OpenStreetMap and Environment Agency lidar data. Runs in your browser.">
+<meta name="theme-color" content="#0b1216">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230b1216'/%3E%3Ctext x='32' y='44' font-family='Arial,Helvetica,sans-serif' font-size='30' font-weight='900' text-anchor='middle' fill='%23ffb020'%3EGL%3C/text%3E%3C/svg%3E">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Grand Theft London">
+<meta property="og:title" content="Grand Theft London — free-roam central London in your browser">
+<meta property="og:description" content="Drive black cabs and double-deckers, walk Whitehall, take courier jobs and lose the Met in a browser game built from open London data.">
+<meta property="og:url" content="https://jdm010.github.io/grand-theft-london/">
+<meta property="og:image" content="https://jdm010.github.io/grand-theft-london/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Grand Theft London gameplay: Whitehall's government buildings, plane trees and a red double-decker bus">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Grand Theft London — free-roam central London in your browser">
+<meta name="twitter:description" content="Drive black cabs and double-deckers, walk Whitehall, take courier jobs and lose the Met in a browser game built from open London data.">
+<meta name="twitter:image" content="https://jdm010.github.io/grand-theft-london/og.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Inter:wght@400;600&display=swap">
 <style>
@@ -71,8 +87,8 @@ kbd{font-family:var(--display);background:var(--fg);color:var(--ink);border-radi
 #attr a{color:inherit}
 #help{bottom:calc(20px + env(safe-area-inset-bottom,0px));right:calc(14px + env(safe-area-inset-right,0px));background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 12px;font-family:var(--body);font-size:12px;line-height:1.7;color:var(--muted)}
 #help b{color:var(--fg);font-family:var(--display);font-weight:500}
-#start{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,rgba(11,18,22,.45),rgba(11,18,22,.9));padding:16px;z-index:5}
-.card{max-width:440px;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:28px 26px;display:flex;flex-direction:column;gap:14px;backdrop-filter:blur(6px)}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;background:radial-gradient(ellipse at 50% 40%,rgba(11,18,22,.45),rgba(11,18,22,.9));padding:16px;z-index:5;overflow-y:auto;overscroll-behavior:contain}
+.card{max-width:440px;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:28px 26px;display:flex;flex-direction:column;gap:14px;backdrop-filter:blur(6px);margin:auto}
 .card h1{font-family:var(--display);font-size:44px;line-height:1;margin:0;letter-spacing:.03em;text-wrap:balance}
 .card h1 span{color:var(--accent)}
 .card .sub{font-family:var(--display);font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
@@ -80,6 +96,7 @@ kbd{font-family:var(--display);background:var(--fg);color:var(--ink);border-radi
 .keys{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13px;color:#c9d5d8}
 .keys b{font-family:var(--display);color:var(--fg);font-weight:500;white-space:nowrap}
 #go{font-family:var(--display);font-size:18px;font-weight:700;letter-spacing:.08em;background:var(--accent);color:#1b1300;border:0;border-radius:6px;padding:13px;cursor:pointer}
+#err{margin:0;font-size:13px;line-height:1.45;color:#ffb3ba}
 #prog{height:6px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden;margin-bottom:10px}
 #prog[hidden]{display:none}
 #bar{display:block;height:100%;width:0;background:var(--accent);transition:width .25s linear}
@@ -135,7 +152,7 @@ kbd{font-family:var(--display);background:var(--fg);color:var(--ink);border-radi
 .phone #tl{top:calc(8px + env(safe-area-inset-top,0px));left:calc(10px + env(safe-area-inset-left,0px));gap:0}
 .phone #cash{font-size:20px}
 .phone #stars{font-size:16px;letter-spacing:1px}
-.phone #bl{left:calc(10px + env(safe-area-inset-left,0px));right:auto;top:calc(56px + env(safe-area-inset-top,0px));bottom:auto;text-align:left;font-size:12px;max-width:45vw}
+.phone #bl{left:calc(10px + env(safe-area-inset-left,0px));right:auto;top:calc(98px + env(safe-area-inset-top,0px));bottom:auto;text-align:left;font-size:12px;max-width:45vw}
 .phone #speed{font-size:26px}
 .phone #coords{display:none}
 .phone #mission{top:calc(128px + env(safe-area-inset-top,0px));bottom:auto;max-width:calc(100vw - 24px);font-size:12px;padding:5px 10px;white-space:nowrap}
@@ -202,6 +219,7 @@ kbd{font-family:var(--display);background:var(--fg);color:var(--ink);border-radi
     <b>N / R / U / G</b><span>night / rain / sound / graphics quality</span>
   </div>
   <div id="prog" aria-hidden="true"><i id="bar"></i></div>
+  <p id="err" role="alert" hidden></p>
   <button id="go" disabled>Loading…</button>
   <button id="goW" disabled>Start on Whitehall</button>
 </div></div>

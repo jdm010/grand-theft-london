@@ -22,6 +22,7 @@ import { createMenu } from './menu.js';
 import { createCityMap } from './citymap.js';
 import { createFighting } from './fight.js';
 import { createCity } from './city.js';
+import { withRetry } from './retry.js';
 
 const $ = id => document.getElementById(id);
 const PI = Math.PI, TAU = PI * 2;
@@ -38,7 +39,13 @@ let WORLD = 1100, LAT0 = 51.5013, LON0 = -0.1308;
 const asked = new URLSearchParams(location.search).get('phone');
 const PHONE = asked ? asked === '1' : matchMedia('(pointer:coarse)').matches;
 document.documentElement.classList.toggle('phone', PHONE);
-const getJSON = f => fetch(f).then(r => { if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); });
+// retries temporary failures (network errors, timeouts, 5xx/408/429) so one hiccup does not leave the loading screen stuck
+const getJSON = f => withRetry(async attempt => {
+  const url = attempt === 0 ? f : f + (f.includes('?') ? '&' : '?') + 'retry=' + attempt;
+  const r = await fetch(url, { cache: 'no-store' });
+  if (!r.ok) { const err = new Error(f + ' ' + r.status); if (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) err.permanent = true; throw err; }
+  return r.json();
+});
 const loadData = window.MAP_DATA ? Promise.resolve(window.MAP_DATA) : getJSON(PHONE ? 'phone.json' : 'world.json').then(async m => {   // a manifest plus the map split into parts
   for (const part of await Promise.all((m.parts || []).map(getJSON))) for (const [k, v] of Object.entries(part)) {
     if (k === 'hgb') m.hg.b = (m.hg.b || '') + v; else if (Array.isArray(v)) m[k] = (m[k] || []).concat(v); else m[k] = Object.assign(m[k] || {}, v); }
@@ -55,7 +62,10 @@ async function breathe(pct, what) { progress(pct, what); if (performance.now() -
 progress(2, 'Downloading');
 
 Promise.all([loadData, loadAssets()]).then(async ([data, A]) => { if (data.c) { LAT0 = data.c.lat; LON0 = data.c.lon; WORLD = data.c.half - 10; } await breathe(20, 'Surveying streets'); await init(data, A); })
-  .catch(e => { console.error(e); go.textContent = 'Failed to load: ' + e.message; });
+  .catch(e => { console.error(e); $('prog').hidden = true;
+    const err = $('err'); if (err) { err.hidden = false; err.textContent = 'The game could not load: ' + (e && e.message ? e.message : 'network error') + '. Check your connection, then try again.'; }
+    go.disabled = false; go.textContent = 'Try again'; $('goW').disabled = true;
+    go.onclick = () => location.reload(); });
 
 async function loadAssets() { const [people, vehicles, surfaces, skies] = await Promise.all([loadPeople(getJSON, PHONE ? 512 : 0), loadVehicles(getJSON), loadSurfaces(getJSON, PHONE ? 512 : 0), loadSkies(getJSON, PHONE ? 1024 : 0)]); return { people, vehicles, surfaces, skies }; }
 
@@ -3711,5 +3721,5 @@ window.__game = { get fight() { return fight; }, get town() { return town; }, ge
   get state() { return { wanted, cash, bustT, wantedCalm, seen: chase.seen }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
   get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, arches, info() { return renderer.info.render; } };
 requestAnimationFrame(frame);
-progress(100, 'Ready'); $('prog').hidden = true; go.disabled = false; $('goW').disabled = false; go.textContent = 'Start'; go.focus();
+progress(100, 'Ready'); $('prog').hidden = true; go.disabled = false; $('goW').disabled = false; go.textContent = 'Start'; try { go.focus({ preventScroll: true }); } catch (e) { go.focus(); }
 }

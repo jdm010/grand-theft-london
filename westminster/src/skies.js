@@ -1,8 +1,8 @@
 // Photographed skies (Poly Haven, CC0), made by tools/sky_photos.py. Each lights the city as well as filling the sky.
 import * as THREE from 'three';
+import { loadImage as getImage } from './retry.js';
 import { shrink } from './shrink.js';
 
-const getImage = src => new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('sky ' + src.slice(0, 40))); i.src = src; });
 
 export async function loadSkies(getJSON, max = 0) {
   const meta = window.SKY_DATA || await getJSON('skies.json'), images = {};

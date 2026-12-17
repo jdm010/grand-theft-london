@@ -1,11 +1,11 @@
 // Lifelike people: Microsoft Rocketbox avatars (MIT licence), converted by tools/convert_people.mjs.
 import { shrink } from './shrink.js';
 import * as THREE from 'three';
+import { loadImage as getImage } from './retry.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const typed = (s, T) => new T(bytes(s).buffer);
-const getImage = src => new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('image ' + src.slice(0, 40))); i.src = src; });
 
 export async function loadPeople(getJSON, max = 0) {
   try {

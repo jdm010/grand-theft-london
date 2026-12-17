@@ -1,6 +1,24 @@
 # Grand Theft London
 
-An open-world driving and walking game set in central London, running in the browser. A hobby project, not for sale.
+**Play now:** https://jdm010.github.io/grand-theft-london/
+
+![Grand Theft London gameplay in Whitehall](og.jpg)
+
+An open-world driving and walking game set in central London, running entirely in the browser. A hobby project, not for sale.
+
+Built from open data rather than invented streets: OpenStreetMap roads, parks, buildings and the Thames from Hyde Park to St Paul's and Southwark, building heights and setbacks from Environment Agency lidar, trees from the GLA/GiGL tree records, with photo-textured surfaces, photographed skies, skeletal people, black cabs, double-deckers, working traffic lights, one-way streets, fighting, the Tube, courier jobs and a phone.
+
+## Features
+
+- **1:1 central London** — real road layout, building footprints and heights, parks, the Thames and its bridges, named streets and places.
+- **Driving and walking** — enter almost any vehicle, including black cabs, police cars and double-deckers, or explore on foot. Third-person camera, sprinting and jumping.
+- **Traffic** — cars keep left, obey one-way streets and cycle through working traffic lights. Parked cars face the right way.
+- **Police** — a wanted system with responding units, armed response at higher stars, and escape by breaking line of sight.
+- **Fighting** — fists, a cricket bat and a pistol, with health, panicking crowds and people who hit back.
+- **The city** — full map with pan and zoom, waypoints and routes, Tube travel, walk-in interiors, a phone with jobs, taxis and deliveries.
+- **Atmosphere** — day/night cycle, rain, photographic skies, two quality modes (`G` switches graphics quality, `T` switches art style).
+- **Phone version** — the central 2 km is playable on phones and tablets with on-screen touch controls.
+- **Synthesised audio** — generated engine, traffic, tyres, wind, footsteps and the Westminster Quarters; no audio files.
 
 ## Controls
 
@@ -13,25 +31,66 @@ An open-world driving and walking game set in central London, running in the bro
 | M | Map: drag, zoom, click to set a waypoint |
 | P | Phone: jobs, taxi, car drop-off |
 | Space | Handbrake or jump |
-| U | Sound |
+| Q | Horn |
+| Shift | Sprint |
+| N / R / U | Day–night / rain / sound |
+| J | Jump to Whitehall |
+| G / T | Graphics quality / art style |
+| V | Street-level photo near you |
+| H | Hide the help panel |
 
-## Build
+## Running locally
 
-    npm i three@0.179.0 n8ao@2.0.1 postprocessing@6.37.0 esbuild@0.24.0
-    node tools/build_game.mjs node_modules westminster
+Requires Node.js 18+ and Python 3 (any static file server will do).
 
-## Credits and licences
+```sh
+npm install
+npm run build
+npm run serve        # http://localhost:8765/
+```
 
-| What | Source | Licence |
-| --- | --- | --- |
-| Streets, buildings, water, names | © OpenStreetMap contributors | [ODbL](https://opendatacommons.org/licenses/odbl/); the map files here are derived from it and shared under the same licence |
-| Ground and building heights, trees | Environment Agency LiDAR. Contains public sector information | [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/) |
-| Tree species and extra trees | London Public Realm Trees, Greater London Authority / GiGL | [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/) |
-| Surface textures | [Poly Haven](https://polyhaven.com) | CC0, see `westminster/surfaces/CREDITS.txt` |
-| Leaf photos | [ambientCG](https://ambientcg.com) (cut out and recoloured) | CC0 |
-| People | Microsoft Rocketbox avatars, © 2020 Microsoft (converted) | MIT, see `westminster/people/LICENSE.txt` |
-| Cars | "[Generic passenger car pack](https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5)" by Comrade1280 (modified) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), see `westminster/vehicles/` |
-| Bus | "[London Bus 3D](https://github.com/vasyl-pavlyuchok/london-bus-3d)" by Vasyl Pavlyuchok (modified) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| Rendering libraries | three.js, N8AO, postprocessing | see `licences/` |
+The game is served at http://localhost:8765/westminster/game.html. `npm run build` compiles `westminster/src/` into `westminster/game.html`, splits the map into `world-*.json` parts and writes the phone map `phone.json`.
 
-Sky photos: Poly Haven (CC0): kloofendal_48d_partly_cloudy_puresky, overcast_soil_puresky, qwantani_night_puresky.
+### Tests
+
+```sh
+npm run build
+npm test
+```
+
+`npm test` launches a local server and headless Chrome, loads the game, checks that it starts without console or page errors, and checks the loading retry path. It needs Google Chrome installed (`CHROME_PATH` overrides the binary).
+
+## Project layout
+
+```
+index.html              redirects to the game, carries social preview metadata
+og.jpg                  social preview image
+westminster/
+  game.html             built desktop/offline page
+  src/                  game source (ES modules, three.js)
+    main.js             engine, world building, vehicles, HUD, audio
+    city.js citymap.js  phone, interiors, Tube, full map and routing
+    fight.js            combat, health, weapons
+    detail.js landmarks.js people.js vehicles.js surfaces.js skies.js lod.js taa.js
+    template.html       page shell and HUD markup/CSS
+    retry.js            download retry helpers
+  map.json phone.json world-*.json   map data (OSM/lidar derived)
+  people/ vehicles/ surfaces/ skies/  assets
+tools/                  build script and data-conversion scripts
+```
+
+## How it is made
+
+- **Streets, buildings, water, names:** © OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/). Map data in `westminster/map.json`, `phone.json` and `world-*.json` is derived from it and shared under the same licence.
+- **Ground and building heights, trees:** Environment Agency lidar, [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
+- **Tree species and extra trees:** London Public Realm Trees, Greater London Authority / GiGL, OGL v3.
+- **Surface textures:** [Poly Haven](https://polyhaven.com), CC0. Leaf photos from [ambientCG](https://ambientcg.com), CC0.
+- **People:** Microsoft Rocketbox avatars, © Microsoft, MIT.
+- **Cars:** ["Generic passenger car pack"](https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5) by Comrade1280, CC BY 4.0, modified.
+- **Bus:** ["London Bus 3D"](https://github.com/vasyl-pavlyuchok/london-bus-3d) by Vasyl Pavlyuchok, CC BY 4.0, modified.
+- **Sky photos:** Poly Haven, CC0.
+- **Rendering:** three.js, N8AO.
+
+## Licence
+
+The game source code (`westminster/src/`, `tools/`) is released under the MIT licence — see [LICENSE](LICENSE). The map data derived from OpenStreetMap stays under ODbL, and the third-party assets above remain under their own licences.

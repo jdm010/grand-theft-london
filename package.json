@@ -1,0 +1,17 @@
+{
+  "name": "grand-theft-london",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser driving and walking game set in central London, built from open map data.",
+  "scripts": {
+    "build": "node tools/build_game.mjs node_modules westminster",
+    "serve": "python3 -m http.server 8765",
+    "test": "node tools/smoke_test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.24.0",
+    "n8ao": "2.0.1",
+    "playwright-core": "^1.66.0",
+    "three": "0.179.0"
+  }
+}

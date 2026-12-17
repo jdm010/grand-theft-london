@@ -1,10 +1,10 @@
 // Ready-made vehicles, converted by tools/convert_vehicles.mjs. Both works are CC BY 4.0 and modified here:
 // "Generic passenger car pack" by Comrade1280, and "London Bus 3D" by Vasyl Pavlyuchok.
 import * as THREE from 'three';
+import { loadImage as getImage } from './retry.js';
 
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const typed = (s, T) => new T(bytes(s).buffer);
-const getImage = src => new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('image ' + src.slice(0, 40))); i.src = src; });
 
 export async function loadVehicles(getJSON) {
   try {
