@@ -1135,31 +1135,42 @@ const soup = (O, mat) => { const g = new THREE.BufferGeometry(); g.setAttribute(
   const groups = new Map(); const grp = hex => { let o = groups.get(hex); if (!o) groups.set(hex, o = { p: [], u: [], c: [] }); return o; };
   const stone = { p: [], u: [], c: [] };
   const list = decks.map(d => ({ pr: d.pr, w: d.w + (d.w >= 5 ? 5 : 0.8), d, rail: false })).concat((data.rb || []).map(([pr, w]) => ({ pr, w, d: null, rail: true })));
-  for (const B of list) { let run = 0; const pr = B.pr, hw = B.w / 2;
+  for (const B of list) { let run = 0; const pr = B.pr, hw = B.w / 2, subs = [];
     for (let i = 0; i < pr.length - 1; i++) { const a = pr[i], b = pr[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.2) continue;
       const k = Math.ceil(L / 3), tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L, nx = -tz, nz = tx;
       for (let s = 0; s < k; s++) { const t0 = s / k, t1 = (s + 1) / k, P = t => [a[0] + (b[0] - a[0]) * t, a[2] + (b[2] - a[2]) * t, a[1] + (b[1] - a[1]) * t];
         const p = P(t0), q = P(t1), cx = (p[0] + q[0]) / 2, cz = (p[2] + q[2]) / 2, over = inWaterRaw(cx, cz), hy = (p[1] + q[1]) / 2, g = over ? waterY(cx, cz) : hAt(cx, cz), clear = hy - g;
-        const r0 = run, r1 = run + L / k; run = r1;
-        if (clear < 0.45) continue;
-        const col = B.rail ? 0x6d6f72 : over && Math.abs(cz - 49) < 90 && cx > 430 ? 0x5e8e6c : over && cz > 600 ? 0xa4463c : over ? 0xb6b2a6 : 0xa9a291;
-        const O = grp(col), SPAN = 34;
-        const depth = r => !over ? clear + 0.5 : Math.min(clear - 0.35, 0.8 + (clear - 1.1) * Math.pow(Math.abs(((r / SPAN) % 1) * 2 - 1), 4));
-        const V = (v, off, dy) => [v[0] + nx * off, v[1] + dy, v[2] + nz * off];
-        quadPush(stone, V(p, hw, 0.02), V(q, hw, 0.02), V(p, -hw, 0.02), V(q, -hw, 0.02), [r0 / 5, 0], [r1 / 5, 0], [r0 / 5, B.w / 5], [r1 / 5, B.w / 5], B.rail ? 0.55 : 0.95);
-        for (const side of [1, -1]) { const ex = cx + nx * side * (hw + 0.2), ez = cz + nz * side * (hw + 0.2);
-          if (!B.rail && deckAt(ex, ez, B.d.w >= 5 ? 0.6 : 1.6, B.d) !== null) continue;   // an inner edge shared with the next carriageway
-          quadPush(O, V(p, side * hw, -depth(r0)), V(q, side * hw, -depth(r1)), V(p, side * hw, 0.15), V(q, side * hw, 0.15), [0, 0], [1, 0], [0, 1], [1, 1], 1);
-          const rail = clear > 1.2 ? 1.05 : 0;
-          if (!B.rail) bridgeEdges.push({ p: [p[0] + nx * side * hw, p[1], p[2] + nz * side * hw], q: [q[0] + nx * side * hw, q[1], q[2] + nz * side * hw], nx: nx * side, nz: nz * side, d0: depth(r0), d1: depth(r1), col, over, rail: rail > 0, pier: over && Math.floor(r0 / SPAN) !== Math.floor(r1 / SPAN) });
-          if (rail) { quadPush(O, V(p, side * hw, 0.85), V(q, side * hw, 0.85), V(p, side * hw, rail + 0.12), V(q, side * hw, rail + 0.12), [0, 0], [1, 0], [0, 1], [1, 1], 1.15);
-            quadPush(O, V(p, side * hw, 0.15), V([p[0] + tx * 0.22, p[1], p[2] + tz * 0.22], side * hw, 0.15), V(p, side * hw, 0.9), V([p[0] + tx * 0.22, p[1], p[2] + tz * 0.22], side * hw, 0.9), [0, 0], [1, 0], [0, 1], [1, 1], 0.9);
-            quadPush(O, V([p[0] + tx * 1.5, p[1], p[2] + tz * 1.5], side * hw, 0.15), V([p[0] + tx * 1.72, p[1], p[2] + tz * 1.72], side * hw, 0.15), V([p[0] + tx * 1.5, p[1], p[2] + tz * 1.5], side * hw, 0.9), V([p[0] + tx * 1.72, p[1], p[2] + tz * 1.72], side * hw, 0.9), [0, 0], [1, 0], [0, 1], [1, 1], 0.9); } }
-        if (over && Math.floor(r0 / SPAN) !== Math.floor(r1 / SPAN)) {       // pier with a pointed cutwater
-          const y0 = g - 2, y1 = p[1] - 0.9, w2 = hw + 0.3, T = 1.9, c4 = (o, f) => [p[0] + nx * o + tx * f, p[2] + nz * o + tz * f];
-          const ring = [c4(-w2, -T), c4(w2, -T), c4(w2 + 2.2, 0), c4(w2, T), c4(-w2, T), c4(-w2 - 2.2, 0)];
-          ring.forEach((c, j) => { const d = ring[(j + 1) % 6]; quadPush(stone, [c[0], y0, c[1]], [d[0], y0, d[1]], [c[0], y1, c[1]], [d[0], y1, d[1]], [0, y0 / 2], [1, y0 / 2], [0, y1 / 2], [1, y1 / 2], 0.85); }); }
-      } } }
+        const r0 = run, r1 = run + L / k; run = r1; subs.push({ p, q, cx, cz, over, g, clear, r0, r1, tx, tz, nx, nz }); } }
+    let first = -1, last = -1; for (let i = 0; i < subs.length; i++) if (subs[i].clear >= 0.45) { if (first < 0) first = i; last = i; }
+    if (first < 0) continue;
+    const SPAN = 34;
+    for (let i = first; i <= last; i++) { const { p, q, cx, cz, over, g, clear, r0, r1, tx, tz, nx, nz } = subs[i];
+      if (clear < 0.3 && i !== first && i !== last && Math.floor(r0 / SPAN) === Math.floor(r1 / SPAN)) continue;
+      const col = B.rail ? 0x6d6f72 : over && Math.abs(cz - 49) < 90 && cx > 430 ? 0x5e8e6c : over && cz > 600 ? 0xa4463c : over ? 0xb6b2a6 : 0xa9a291;
+      const O = groups.get(col) || (groups.set(col, { p: [], u: [], c: [] }), groups.get(col));
+      const depth = r => Math.max(0.35, !over ? clear + 0.5 : Math.min(Math.max(clear - 0.35, 0.4), 0.8 + (Math.max(clear, 1.1) - 1.1) * Math.pow(Math.abs(((r / SPAN) % 1) * 2 - 1), 4)));
+      const V = (v, off, dy) => [v[0] + nx * off, v[1] + dy, v[2] + nz * off];
+      quadPush(stone, V(p, hw, 0.02), V(q, hw, 0.02), V(p, -hw, 0.02), V(q, -hw, 0.02), [r0 / 5, 0], [r1 / 5, 0], [r0 / 5, B.w / 5], [r1 / 5, B.w / 5], B.rail ? 0.55 : 0.95);
+      for (const side of [1, -1]) { const ex = cx + nx * side * (hw + 0.2), ez = cz + nz * side * (hw + 0.2);
+        if (!B.rail && deckAt(ex, ez, B.d.w >= 5 ? 0.6 : 1.6, B.d) !== null) continue;   // an inner edge shared with the next carriageway
+        quadPush(O, V(p, side * hw, -depth(r0)), V(q, side * hw, -depth(r1)), V(p, side * hw, 0.15), V(q, side * hw, 0.15), [0, 0], [1, 0], [0, 1], [1, 1], 1);
+        const rail = clear > 1.2 ? 1.05 : 0;
+        if (!B.rail) bridgeEdges.push({ p: [p[0] + nx * side * hw, p[1], p[2] + nz * side * hw], q: [q[0] + nx * side * hw, q[1], q[2] + nz * side * hw], nx: nx * side, nz: nz * side, d0: depth(r0), d1: depth(r1), col, over, rail: rail > 0, pier: over && Math.floor(r0 / SPAN) !== Math.floor(r1 / SPAN) });
+        if (rail) { quadPush(O, V(p, side * hw, 0.85), V(q, side * hw, 0.85), V(p, side * hw, rail + 0.12), V(q, side * hw, rail + 0.12), [0, 0], [1, 0], [0, 1], [1, 1], 1.15);
+          quadPush(O, V(p, side * hw, 0.15), V([p[0] + tx * 0.22, p[1], p[2] + tz * 0.22], side * hw, 0.15), V(p, side * hw, 0.9), V([p[0] + tx * 0.22, p[1], p[2] + tz * 0.22], side * hw, 0.9), [0, 0], [1, 0], [0, 1], [1, 1], 0.9);
+          quadPush(O, V([p[0] + tx * 1.5, p[1], p[2] + tz * 1.5], side * hw, 0.15), V([p[0] + tx * 1.72, p[1], p[2] + tz * 1.72], side * hw, 0.15), V([p[0] + tx * 1.5, p[1], p[2] + tz * 1.5], side * hw, 0.9), V([p[0] + tx * 1.72, p[1], p[2] + tz * 1.72], side * hw, 0.9), [0, 0], [1, 0], [0, 1], [1, 1], 0.9); } }
+      if (over && Math.floor(r0 / SPAN) !== Math.floor(r1 / SPAN)) {       // pier with a pointed cutwater
+        const y0 = g - 2, y1 = p[1] - 0.9, w2 = hw + 0.3, T = 1.9, c4 = (o, f) => [p[0] + nx * o + tx * f, p[2] + nz * o + tz * f];
+        const ring = [c4(-w2, -T), c4(w2, -T), c4(w2 + 2.2, 0), c4(w2, T), c4(-w2, T), c4(-w2 - 2.2, 0)];
+        ring.forEach((c, j) => { const d = ring[(j + 1) % 6]; quadPush(stone, [c[0], y0, c[1]], [d[0], y0, d[1]], [c[0], y1, c[1]], [d[0], y1, d[1]], [0, y0 / 2], [1, y0 / 2], [0, y1 / 2], [1, y1 / 2], 0.85); }); }
+    }
+    // closed abutment ends so the bridge body meets the ground cleanly, with a short wing wall either side
+    for (const [fi, dir] of [[first, -1], [last, 1]]) { const { p, q, over, clear, nx, nz, tx, tz } = subs[fi], v = dir < 0 ? p : q, d = Math.max(0.4, !over ? clear + 0.5 : 0.8);
+      quadPush(stone, [v[0] + nx * hw, v[1] - d, v[2] + nz * hw], [v[0] - nx * hw, v[1] - d, v[2] - nz * hw], [v[0] + nx * hw, v[1] + 0.12, v[2] + nz * hw], [v[0] - nx * hw, v[1] + 0.12, v[2] - nz * hw], [0, 0], [B.w / 5, 0], [0, d / 5], [B.w / 5, d / 5], 0.9);
+      const O = groups.get(0xa9a291) || (groups.set(0xa9a291, { p: [], u: [], c: [] }), groups.get(0xa9a291));
+      for (const side of [1, -1]) { const a = [v[0] + nx * side * hw, v[1], v[2] + nz * side * hw], b = [a[0] + tx * dir * 2.8, v[1] - 0.05, a[2] + tz * dir * 2.8], gEnd = hAt(b[0], b[2]);
+        quadPush(O, [a[0], gEnd - 0.2, a[2]], [b[0], gEnd - 0.2, b[2]], [a[0], a[1] + 0.9, a[2]], [b[0], a[1] - 0.05, b[2]], [0, 0], [1, 0], [0, 1], [1, 1], 0.82); } }
+  }
   mirror(soup(stone, riverStone()));
   groups.forEach((O, hex) => mirror(soup(O, new THREE.MeshStandardMaterial({ color: hex, vertexColors: true, roughness: 0.65, side: THREE.DoubleSide }))));
   // lamp standards along both parapets of the road bridges
@@ -1235,9 +1246,10 @@ const soup = (O, mat) => { const g = new THREE.BufferGeometry(); g.setAttribute(
   const crossing = (x, z, dx, dz) => { for (const s of gGet(rGrid, x, z)) { if (s[4] < 5) continue; const sx = s[2] - s[0], sz = s[3] - s[1], l = Math.hypot(sx, sz) || 1; if (Math.abs(sx * dx + sz * dz) / l > 0.93) continue; const c = closestOnSeg(s[0], s[1], s[2], s[3], x, z); if (Math.hypot(c[0] - x, c[1] - z) < s[4] / 2 + 0.25) return true; } return false; };
   const parkLine = (p, off) => { for (let i = 0; i < p.length - 1; i++) { const a = p[i], b = p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < .5) continue; const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, ox = dz * off, oz = -dx * off, n = Math.max(1, Math.round(l / 1.5));
     for (let k = 0; k < n; k++) { const s0 = l * k / n, s1 = l * (k + 1) / n, x = a[0] + dx * (s0 + s1) / 2 + ox, z = a[1] + dz * (s0 + s1) / 2 + oz; if (!crossing(x, z, dx, dz)) quad(Py, a[0] + dx * s0 + ox, a[1] + dz * s0 + oz, a[0] + dx * s1 + ox, a[1] + dz * s1 + oz, 0.045, 0.11); } } };
-  const kerb = (p, off) => { for (let i = 0; i < p.length - 1; i++) { const a = p[i], b = p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 3) continue; const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, nx = dz * Math.sign(off), nz = -dx * Math.sign(off);
-    const o = Math.abs(off), pt = (s, w) => [a[0] + dx * s + nx * (o + w), a[1] + dz * s + nz * (o + w)], m = Math.max(1, Math.ceil((l - 3) / 0.95));
-    for (let k = 0; k < m; k++) { const s0 = 1.5 + (l - 3) * k / m, s1 = 1.5 + (l - 3) * (k + 1) / m - 0.02, mid = pt((s0 + s1) / 2, 0.2); if (crossing(mid[0], mid[1], dx, dz) || crossing(a[0] + dx * s0 + nx * o, a[1] + dz * s0 + nz * o, dx, dz) || crossing(a[0] + dx * s1 + nx * o, a[1] + dz * s1 + nz * o, dx, dz)) continue;
+  const kerb = (p, off, cutStart, cutEnd) => { for (let i = 0; i < p.length - 1; i++) { const a = p[i], b = p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.6) continue; const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, nx = dz * Math.sign(off), nz = -dx * Math.sign(off);
+    const o = Math.abs(off), pt = (s, w) => [a[0] + dx * s + nx * (o + w), a[1] + dz * s + nz * (o + w)];
+    const sA = i === 0 && cutStart ? 0.03 : 1.5, sB = l - (i === p.length - 2 && cutEnd ? 0.03 : 1.5), span = sB - sA; if (span < 0.5) continue; const m = Math.max(1, Math.ceil(span / 0.95));
+    for (let k = 0; k < m; k++) { const s0 = sA + span * k / m, s1 = sA + span * (k + 1) / m - 0.02, mid = pt((s0 + s1) / 2, 0.2); if (crossing(mid[0], mid[1], dx, dz) || crossing(a[0] + dx * s0 + nx * o, a[1] + dz * s0 + nz * o, dx, dz) || crossing(a[0] + dx * s1 + nx * o, a[1] + dz * s1 + nz * o, dx, dz)) continue;
       const p0 = pt(s0, 0), p1 = pt(s1, 0), q0 = pt(s0, 0.3), q1 = pt(s1, 0.3), t = 0.27 + hashAt(p0[0], p0[1]) * 0.12;
       const V = (v, y) => [v[0], surf(v[0], v[1]) + y, v[1]], tri = (vs, n, f) => { for (const v of vs) { K.push(...v); KN.push(...n); KC.push(t * f * 1.03, t * f, t * f * 0.95); } };
       tri([V(p0, .17), V(q0, .17), V(p1, .17), V(p1, .17), V(q0, .17), V(q1, .17)], [0, 1, 0], 1.2);
@@ -1263,9 +1275,9 @@ const soup = (O, mat) => { const g = new THREE.BufferGeometry(); g.setAttribute(
         for (const m of [1, -1]) for (let c = -A - B + 1.1; c < A + B; c += 2.2) { const u0 = Math.max(-A, c - B), u1 = Math.min(A, c + B); if (u1 - u0 > 0.5) line(u0, (u0 - c) * m, u1, (u1 - c) * m, 0.055); } } }
     if (r.w >= 9) for (let i = 0; i < p.length - 1; i++) { const a = p[i], b = p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < .5) continue; const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l; for (let t = 2; t + 3 < l; t += 9) { const x = a[0] + dx * t, z = a[1] + dz * t; if (!crossing(x + dx * 1.5, z + dz * 1.5, dx, dz)) quad(Pw, x, z, x + dx * 3, z + dz * 3, 0.08, 0.115); } }
     if (r.w >= 7 && !r.br) { for (const s of [-1, 1]) { parkLine(p, s * (hw - 0.42)); parkLine(p, s * (hw - 0.6)); } }
-    if (r.w >= 5 && !r.br) for (const s of [-1, 1]) kerb(p, s * hw);
+    if (r.w >= 5 && !r.br) for (const s of [-1, 1]) kerb(p, s * hw, r.cutStart, r.cutEnd);
     // zebra crossings near the ends of long main-road segments
-    if (r.w >= 9 && !r.br && p.length >= 2) { const a = p[0], b = p[1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > 25) { const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, cx = a[0] + dx * 9, cz = a[1] + dz * 9;
+    if (r.zebra && r.w >= 9 && !r.br && p.length >= 2) { const a = p[0], b = p[1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > 25) { const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, cx = a[0] + dx * 9, cz = a[1] + dz * 9;
       for (let k = -hw + 0.6; k < hw - 0.4; k += 1.0) { const x = cx + dz * k, z = cz - dx * k; quad(Z, x - dx * 1.6, z - dz * 1.6, x + dx * 1.6, z + dz * 1.6, 0.25, 0.115); } } }
   }
   const mk = (arr, uv, mat, nrm, extra) => { if (!arr.length) return null;
@@ -1278,7 +1290,93 @@ const soup = (O, mat) => { const g = new THREE.BufferGeometry(); g.setAttribute(
   mk(Pp, null, mats.path); const rd = mk(P, U, mats.road, null, Ac); if (rd) rd.geometry.setAttribute('aAcross', new THREE.Float32BufferAttribute(Ac, 2)); mk(Gt, GtU, mats.gutter); mk(Pw, null, mats.white); mk(Z, null, mats.white); mk(Py, null, mats.yellow); const k = mk(K, null, mats.kerb, KN); if (k) { k.castShadow = true; k.geometry.setAttribute('color', new THREE.Float32BufferAttribute(KC, 3)); }
   return out;
   }
-  for (const c of cellMap(roads, r => r.p[r.p.length >> 1], 300)) addLazy(c.x, c.z, 150, 520, () => buildCell(c.list));
+  // long ways are split into <=110 m drawing chunks so every stretch streams in on its own instead of waiting for the way's midpoint
+  const drawRoads = [], boundary = data.c ? data.c.half : 3000;
+  const extendEnd = (pts, atStart) => {
+    const ex = atStart ? pts[0] : pts[pts.length - 1];
+    if (Math.max(Math.abs(ex[0]), Math.abs(ex[1])) < boundary - 8) return pts;
+    const pv = atStart ? pts[1] : pts[pts.length - 2], dx = ex[0] - pv[0], dz = ex[1] - pv[1], l = Math.hypot(dx, dz); if (l < 0.1) return pts;
+    const out = pts.slice();
+    for (const d of [30, 70, 120, 180, 250, 330, 420]) { const q = [ex[0] + dx / l * d, ex[1] + dz / l * d]; atStart ? out.unshift(q) : out.push(q); }
+    return out;
+  };
+  for (const r of roads) {
+    const p = r.p, z0 = p.length > 1 && Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]) > 25;
+    const chunks = []; let cur = [p[0]], curLen = 0, cutStart = false;
+    for (let i = 0; i < p.length - 1; i++) {
+      const a = p[i], b = p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 1e-6) continue;
+      let pos = 0;
+      while (pos < l - 1e-9) {
+        const step = Math.min(110 - curLen, l - pos), t = (pos + step) / l;
+        const ep = t >= 1 - 1e-9 ? b : [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        cur.push(ep); curLen += step; pos += step;
+        const last = i === p.length - 2 && pos >= l - 1e-9;
+        if (curLen >= 109.999 || last) { chunks.push({ p: cur.slice(), cs: cutStart, ce: !last }); cur = [ep]; curLen = 0; cutStart = true; }
+      }
+    }
+    if (!chunks.length) chunks.push({ p: p.slice(), cs: false, ce: false });
+    chunks.forEach((c, idx) => {
+      let pts = c.p.slice(); if (idx === 0) pts = extendEnd(pts, true); if (idx === chunks.length - 1) pts = extendEnd(pts, false);
+      const nbr = r.br ? pts.map(q => [q[0], q[1], profileH(r.br, q[0], q[1])]) : null;
+      drawRoads.push({ p: pts, w: r.w, ow: r.ow, br: nbr, cutStart: c.cs, cutEnd: c.ce, zebra: idx === 0 && z0 });
+    });
+  }
+  for (const c of cellMap(drawRoads, r => r.p[r.p.length >> 1], 300)) addLazy(c.x, c.z, 150, 520, () => buildCell(c.list));
+})();
+
+
+// ---------- tunnel portals: real mouths where surface roads enter London's underpasses ----------
+const tunnelPortals = [];
+(function buildTunnels() {
+  const R = data.rt || []; if (!R.length) return;
+  const segDist = (px, pz, s) => { const q = closestOnSeg(s[0], s[1], s[2], s[3], px, pz); return Math.hypot(px - q[0], pz - q[1]); };
+  // is there a surface road next to this tunnel endpoint?
+  const atRoad = (x, z) => { for (const s of gGet(rGrid, x, z)) if (Math.hypot(s[0] - x, s[1] - z) < 16 || Math.hypot(s[2] - x, s[3] - z) < 16 || segDist(x, z, s) < 15) return true; return false; };
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xb4ae9f, roughness: 0.9 }), trimMat = new THREE.MeshStandardMaterial({ color: 0x9e988a, roughness: 0.85 });
+  const asphaltMat = new THREE.MeshStandardMaterial({ color: 0x222426, roughness: 0.95 }), wallMat = new THREE.MeshStandardMaterial({ color: 0x4a4b48, roughness: 0.95, side: THREE.DoubleSide });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1c1d1f, roughness: 0.95, side: THREE.DoubleSide }), blackMat = new THREE.MeshBasicMaterial({ color: 0x030405 }), lightMat = new THREE.MeshBasicMaterial({ color: 0xffefc0 });
+  const signCache = new Map();
+  const signMat = txt => { let m = signCache.get(txt); if (m) return m; const c = document.createElement('canvas'); c.width = 512; c.height = 96; const g = c.getContext('2d'); g.fillStyle = '#14181d'; g.fillRect(0, 0, 512, 96); g.strokeStyle = '#d7d2c4'; g.lineWidth = 4; g.strokeRect(5, 5, 502, 86); g.fillStyle = '#f2efe6'; g.font = '700 46px Arial, Helvetica, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, 256, 51, 462);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; m = new THREE.MeshBasicMaterial({ map: t, fog: false }); signCache.set(txt, m); return m; };
+  const placed = [];
+  for (const [line, w, name, kind, layer] of R) {
+    if (!line || line.length < 2) continue;
+    let L = 0; for (let i = 0; i < line.length - 1; i++) L += Math.hypot(line[i + 1][0] - line[i][0], line[i + 1][1] - line[i][1]);
+    const neg = String(layer == null ? '' : layer).startsWith('-');
+    const show = (name && L >= 34 && neg) || (!name && L >= 95 && neg);
+    if (!show) continue;
+    const ends = [[line[0], line[1]], [line[line.length - 1], line[line.length - 2]]];
+    for (const [q, nxt] of ends) {
+      if (!atRoad(q[0], q[1])) continue;
+      const nmKey = name || ''; if (placed.some(p => p.n === nmKey && Math.hypot(p.x - q[0], p.z - q[1]) < 30)) continue; placed.push({ n: nmKey, x: q[0], z: q[1] });
+      let dx = nxt[0] - q[0], dz = nxt[1] - q[1]; const dl = Math.hypot(dx, dz); if (dl < 0.2) continue; dx /= dl; dz /= dl;
+      const ry = Math.atan2(-dx, -dz);   // local -z points into the tunnel
+      const base = hAt(q[0], q[1]);
+      const g = new THREE.Group(); g.position.set(q[0], base, q[1]); g.rotation.y = ry; scene.add(g);
+      const wo = w + 0.8, hw = wo / 2, topY = Math.max(4.4, 4.2 + w * 0.03), crown = topY + 1.0, W = wo + 3.0, H = crown + 1.0;
+      // portal facade: stone wall with the tunnel opening cut out
+      const shp = new THREE.Shape([new THREE.Vector2(-W / 2, 0), new THREE.Vector2(W / 2, 0), new THREE.Vector2(W / 2, H), new THREE.Vector2(-W / 2, H)]);
+      const hole = new THREE.Path(); hole.moveTo(-hw, 0.02); hole.lineTo(hw, 0.02); hole.lineTo(hw, topY); hole.lineTo(hw - 1.1, crown); hole.lineTo(-hw + 1.1, crown); hole.lineTo(-hw, topY); hole.closePath(); shp.holes.push(hole);
+      const facade = new THREE.Mesh(new THREE.ExtrudeGeometry(shp, { depth: 0.9, bevelEnabled: false }), stoneMat); facade.position.z = -0.35; facade.castShadow = true; facade.receiveShadow = true; g.add(facade);
+      // cornice and plinth band
+      const corn = new THREE.Mesh(new THREE.BoxGeometry(W + 0.5, 0.42, 1.35), trimMat); corn.position.set(0, H + 0.16, 0.05); corn.castShadow = true; g.add(corn);
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(W + 0.2, 0.55, 1.2), trimMat); plinth.position.set(0, 0.275, 0.08); g.add(plinth);
+      // wing walls splayed out on both sides of the mouth
+      for (const s of [-1, 1]) { const wing = new THREE.Mesh(new THREE.BoxGeometry(0.55, 2.35, 4.2), stoneMat); wing.position.set(s * (W / 2 + 1.35), 1.15, 1.2); wing.rotation.y = -s * 0.48; wing.castShadow = true; wing.receiveShadow = true; g.add(wing); }
+      // covered continuation: road, walls, ceiling, far dark cap
+      const depth = Math.min(34, Math.max(16, L * 0.95));
+      const roadP = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.1, depth), asphaltMat); roadP.rotation.x = -PI / 2; roadP.position.set(0, 0.085, -depth / 2 - 0.3); roadP.receiveShadow = true; g.add(roadP);
+      const lineP = new THREE.Mesh(new THREE.PlaneGeometry(0.14, depth * 0.86), new THREE.MeshBasicMaterial({ color: 0xd9d4c5 })); lineP.rotation.x = -PI / 2; lineP.position.set(0, 0.092, -depth / 2 - 0.3); g.add(lineP);
+      for (const s of [-1, 1]) { const wall = new THREE.Mesh(new THREE.PlaneGeometry(depth, topY), wallMat); wall.rotation.y = s * PI / 2; wall.position.set(s * hw, topY / 2, -depth / 2 - 0.3); g.add(wall); }
+      const ceil = new THREE.Mesh(new THREE.PlaneGeometry(wo, depth), darkMat); ceil.rotation.x = PI / 2; ceil.position.set(0, topY, -depth / 2 - 0.3); g.add(ceil);
+      const cap = new THREE.Mesh(new THREE.PlaneGeometry(wo, topY), blackMat); cap.position.set(0, topY / 2, -depth - 0.3); g.add(cap);
+      for (let z = 2.2; z < depth - 1; z += 5.2) { const lamp = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(2.0, w * 0.2), 0.28), lightMat); lamp.rotation.x = PI / 2; lamp.position.set(0, topY - 0.025, -z - 0.3); g.add(lamp); }
+      if (name) { const sg = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(wo * 0.8, 8.4), Math.min(wo * 0.8, 8.4) * 96 / 512), signMat(name)); sg.position.set(0, (crown + H) / 2, 0.565); g.add(sg); }
+      // solid piers so you cannot walk through the portal walls
+      for (const s of [-1, 1]) { const lx = s * (hw + 0.85), wx = q[0] + lx * Math.cos(ry), wz = q[1] - lx * Math.sin(ry); gAdd(tGrid, wx - 1.2, wz - 1.2, wx + 1.2, wz + 1.2, [wx, wz, 0.9]); }
+      tunnelPortals.push({ x: Math.round(q[0]), z: Math.round(q[1]), name: name || '' });
+    }
+  }
 })();
 
 await breathe(66, 'Planting trees');
@@ -3677,7 +3775,7 @@ stream(player.x, player.z, 1e9);
 window.__game = { get town() { return town; }, get cityMap() { return cityMap; }, get menu() { return menu; }, interact, teleport, step(dt) { started = true; $('start').hidden = true; tick(dt); }, camera, keys, update, collide, buildingAt, inWaterRaw, onRoad, carNet, toggleCar, cells: { eGrid, tGrid, wallGrid, GW, ci }, SPAWN,
   // advance the simulation without waiting for the screen, for testing
   sim(seconds, each) { started = true; $('start').hidden = true; const dt = 1 / 60; for (let t = 0; t < seconds; t += dt) { now += dt; if (each && each(t) === false) break; update(dt); } },
-  get state() { return { night, raining }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
+  get state() { return { night, raining }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
   get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, arches, info() { return renderer.info.render; } };
 requestAnimationFrame(frame);
 progress(100, 'Ready'); $('prog').hidden = true; go.disabled = false; $('goW').disabled = false; go.textContent = 'Start'; try { go.focus({ preventScroll: true }); } catch (e) { go.focus(); }

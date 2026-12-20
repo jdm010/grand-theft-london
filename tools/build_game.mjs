@@ -52,7 +52,7 @@ writeFileSync(path.join(root, 'map.json'), mapStr);
     const bridge = (map.br || {})[i], cut = bridge ? p : p.slice(Math.max(0, a - 1), z + 2); if (cut.length < 2) return;
     const j = S.r.length; S.r.push([cut, ...rest]); if ((map.rn || {})[i] !== undefined) S.rn[j] = map.rn[i]; if (bridge) S.br[j] = bridge; if ((map.ow || {})[i]) S.ow[j] = map.ow[i]; });
   S.t = (map.t || []).filter(inside); S.sh = (map.sh || []).filter(inside); S.pts = (map.pts || []).filter(q => Math.abs(q[1]) < H - 20 && Math.abs(q[2]) < H - 20); S.ph = [];
-  S.g = (map.g || []).filter(overlaps);
+  S.g = (map.g || []).filter(overlaps); S.rt = (map.rt || []).filter(e => (e[0] || []).some(q => Math.abs(q[0]) < H && Math.abs(q[1]) < H));
   const wi = []; (map.w || []).forEach((p, i) => { if (overlaps(p)) wi.push(i); }); S.w = wi.map(i => map.w[i]); S.wl = wi.map(i => map.wl[i]);
   S.x = Object.fromEntries(Object.entries(map.x || {}).map(([k, v]) => [k, v.filter(e => Array.isArray(e[0]) ? touches(e) : inside(e))]));
   S.bw = (map.bw || []).filter(e => touches(e.p));

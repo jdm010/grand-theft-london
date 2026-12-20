@@ -35,7 +35,7 @@ catch (e) { console.error('Could not launch Chrome:', e.message.split('\n')[0]);
 
 let failed = 0;
 const ok = (cond, msg) => { console.log((cond ? 'ok   ' : 'FAIL ') + msg); if (!cond) failed++; };
-const ready = (page, timeout = 120000) => page.waitForFunction(() => { const b = document.querySelector('#go'); return b && !b.disabled && b.textContent === 'Start'; }, { timeout });
+const ready = (page, timeout = 120000) => page.waitForFunction(() => { const b = document.querySelector('#go'); return b && !b.disabled && b.textContent === 'Start'; }, undefined, { timeout });
 
 try {
   // 1. clean load, start and walk
@@ -47,6 +47,8 @@ try {
     await page.goto(base + '/westminster/game.html', { waitUntil: 'domcontentloaded', timeout: 60000 });
     await ready(page);
     ok(await page.evaluate(() => !!window.__game), 'game loads and exposes __game');
+    const portalInfo = await page.evaluate(() => ({ n: __game.dbg.tunnelPortals.length, named: __game.dbg.tunnelPortals.filter(p => p.name).length }));
+    ok(portalInfo.n >= 20 && portalInfo.named >= 10, `tunnel portals built (${portalInfo.n} portals, ${portalInfo.named} named)`);
     const before = await page.evaluate(() => [__game.player.x, __game.player.z]);
     await page.click('#go');
     await page.waitForTimeout(2000);

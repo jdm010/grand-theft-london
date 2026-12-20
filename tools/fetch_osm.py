@@ -1,8 +1,8 @@
 """Fetch an OpenStreetMap area and convert it to the game's compact map format (metres, x east, z south).
 
 Usage: python3 tools/fetch_osm.py <lat> <lon> <half_size_m> <out.json>
-Output keys: b buildings [[poly, height, name?]], r roads [[line, width]], w water polys, g green polys,
-             rl elevated light rail lines, pts named landmarks [[name, x, z, kind]], c {lat, lon, half},
+Output keys: b buildings [[poly, height, name?]], r roads [[line, width]], rt road tunnels [[line, width, name, kind, layer]],
+             w water polys, g green polys, rl elevated light rail lines, pts named landmarks [[name, x, z, kind]], c {lat, lon, half},
              wr indices of the water polygons that are the tidal river
 Large areas are fetched as a grid of smaller queries (cached beside the output) and merged.
 Map data (c) OpenStreetMap contributors, ODbL.
@@ -101,7 +101,7 @@ def main(lat0, lon0, half, out, cache=None):
             p = c(p, ins, it)
         return [[round(x, 1), round(z, 1)] for x, z in p]
 
-    out_d = {'b': [], 'r': [], 'w': [], 'wr': [], 'g': [], 'rl': [], 'pts': [], 'c': {'lat': lat0, 'lon': lon0, 'half': half}}
+    out_d = {'b': [], 'r': [], 'w': [], 'wr': [], 'g': [], 'rl': [], 'rt': [], 'pts': [], 'c': {'lat': lat0, 'lon': lon0, 'half': half}}
     inb = lambda p: all(abs(x) < half and abs(z) < half for x, z in p)
     seen_pts = set()
     for el in d['elements']:
@@ -131,9 +131,22 @@ def main(lat0, lon0, half, out, cache=None):
                     if name: row.append(name)
                     out_d['b'].append(row)
         elif 'highway' in t:
-            if t.get('tunnel') == 'yes' or str(t.get('layer', '0')).startswith('-'): continue
             wdt = ROAD_W.get(t['highway'].replace('_link', ''))
             if not wdt: continue
+            tun = t.get('tunnel', '')
+            if tun == 'yes':
+                # vehicular tunnels: recorded separately so the renderer can build real portals instead of cutting the road
+                if wdt < 5: continue
+                p = [q for q in polys[0] if abs(q[0]) < half + 60 and abs(q[1]) < half + 60]
+                if len(p) > 1: out_d['rt'].append([[[round(x, 1), round(z, 1)] for x, z in p], wdt, name, tun, t.get('layer')])
+                continue
+            if tun in ('building_passage', 'covered', 'passage'):
+                # passages under buildings stay surface streets: the game cuts an arch through the building instead
+                if wdt < 5: continue
+                p = [q for q in polys[0] if abs(q[0]) < half + 60 and abs(q[1]) < half + 60]
+                if len(p) > 1: out_d['r'].append([[[round(x, 1), round(z, 1)] for x, z in p], wdt])
+                continue
+            if str(t.get('layer', '0')).startswith('-'): continue
             p = [q for q in polys[0] if abs(q[0]) < half + 60 and abs(q[1]) < half + 60]
             if len(p) > 1: out_d['r'].append([[[round(x), round(z)] for x, z in p], wdt])
         elif t.get('natural') == 'water':

@@ -13,7 +13,7 @@ Built from open data rather than invented streets: OpenStreetMap roads, parks, b
 - **1:1 central London** — real road layout, building footprints and heights, parks, the Thames and its bridges, named streets and places, and hand-modelled landmarks from Big Ben and St Paul's to the London Eye and UCL's Wilkins Building.
 - **Free roam** — no missions or scores. Drive, walk, explore and watch the city go by.
 - **Driving and walking** — get into almost any vehicle on the street, including black cabs, vans and double-deckers, or explore on foot. Third-person camera, sprinting and jumping.
-- **Traffic** — cars keep left, obey one-way streets and cycle through working traffic lights. Parked cars face the right way.
+- **Traffic and streets** — cars keep left, obey one-way streets and cycle through working traffic lights. Parked cars face the right way. Roads stream in short sections so long streets never vanish, bridge decks and parapets meet the banks cleanly, and London's road tunnels (Strand, Piccadilly, Euston underpasses and more) open through proper portal mouths with named signs instead of ending abruptly.
 - **The city** — full map with pan and zoom, waypoints and routes, Tube travel, walk-in pubs, cafés and shops, and a phone for taxis, car drop-off, day/night and rain.
 - **Atmosphere** — day/night, rain, photographic skies, two graphics quality modes (`G`) and two art styles (`T`).
 - **Phone version** — the central 2 km is playable on phones and tablets with on-screen touch controls.
@@ -92,6 +92,8 @@ tools/                  build script, data-conversion scripts and map validation
 ### Keeping the map accurate
 
 OpenStreetMap sometimes maps structures that are not plain blocks: the London Eye is several `building=yes` ways with `attraction=big_wheel` and dozens of 3D parts, and a few OSM buildings sit over the Thames as piers. The build treats the London Eye wheel, boarding base and A-frame as hand-modelled landmarks, carves the terrain floor below the river surface inside water polygons, and uses OSM's `building:part`, `height`, `roof:shape` and lidar tiers elsewhere. UCL's Wilkins Building is given its Portland-stone front, portico and dome by hand, with the Main Quad lawn added to the park data.
+
+Tunnels follow OSM's `tunnel=yes` ways (recorded in `rt` by `fetch_osm.py` / `tools/merge_tunnels.py`) and are rendered as real portals; `tunnel=building_passage` / `covered` ways stay surface streets so streets pass under buildings through arches. Duplicate or hidden OSM footprints are removed with `tools/dedupe_buildings.py`.
 
 To extend this, prefer authoritative attributes over heuristics: OSM `building:part` / `attraction` / `man_made` / `3dmr` tags, OSM heights, EA lidar DSM/DTM for roof steps, and official listed-building/registry data for landmark architecture. `tools/validate_map.py` flags the usual failure modes before publishing.
 

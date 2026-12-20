@@ -117,6 +117,19 @@ def main(path):
         else: print('  ok — water is clearly below the banks')
     else: print('  no bank samples found')
 
+    # 5. road/bridge/tunnel sanity
+    print('Roads, bridges and tunnels:')
+    rt = m.get('rt', [])
+    print(f'  {len(rt)} tunnel ways recorded ({sum(1 for r in rt if r[2])} named), {len(m.get("br", {}))} bridge deck profiles')
+    wide_wet = []
+    for i, (line, w) in enumerate(m.get('r', [])):
+        if w < 9 or str(i) in m.get('br', {}): continue
+        for k in range(len(line) - 1):
+            a, b = line[k], line[k + 1]; mx, mz = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+            if any(bb[0] <= mx <= bb[2] and bb[1] <= mz <= bb[3] and pip(wp, mx, mz) for wp, bb in waters):
+                wide_wet.append(i); break
+    if wide_wet: note('bridge', f'{len(wide_wet)} main roads cross water without a bridge deck profile (e.g. #{wide_wet[:5]})')
+    else: print('  ok — every main road crossing water has a bridge deck profile')
     print(f'\n{issues} thing(s) worth checking')
 
 if __name__ == '__main__':
