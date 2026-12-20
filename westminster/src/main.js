@@ -20,7 +20,6 @@ import { loadSurfaces, createSurfaceKit } from './surfaces.js';
 import { createLandmarkDetail } from './landmarks.js';
 import { createMenu } from './menu.js';
 import { createCityMap } from './citymap.js';
-import { createFighting } from './fight.js';
 import { createCity } from './city.js';
 import { withRetry } from './retry.js';
 
@@ -224,7 +223,25 @@ function closestOnSeg(ax, az, bx, bz, x, z) { const dx = bx - ax, dz = bz - az, 
 const buildings = data.b.map(([p, h, n]) => ({ p, h: Math.max(h, 4), n: n || '', bb: bbox(p), prisms: null }));
 for (const [i, top, prisms] of (data.lb || [])) { const b = buildings[i]; if (!b) continue; b.h = Math.max(top, 3); b.prisms = prisms; }
 const LM = Object.fromEntries((data.pts || []).map(p => [p[0], { x: p[1], z: p[2] }]));
+let EYE = null;
 {
+  // London Eye: OSM maps the wheel, its boarding base and its A-frame as building ways (with many 3D parts).
+  // The wheel itself is modelled by hand below; the base and A-frame become a low plinth, not 12 m blocks or towers.
+  const eye = buildings.find(b => /^London Eye$/i.test(b.n));
+  if (eye) {
+    const p = eye.p; let best = 0, dx = 1, dz = 0;
+    for (let i = 0; i < p.length; i++) { const a = p[i], c = p[(i + 1) % p.length], l = Math.hypot(c[0] - a[0], c[1] - a[1]); if (l > best) { best = l; dx = (c[0] - a[0]) / l; dz = (c[1] - a[1]) / l; } }
+    if (dz > 0) { dx = -dx; dz = -dz; }   // longest edge points north; local +x of the wheel model follows it
+    const x = p.reduce((q, a) => q + a[0], 0) / p.length, z = p.reduce((q, a) => q + a[1], 0) / p.length;
+    EYE = { x, z, angle: Math.atan2(-dz, dx), len: best };
+    const area = poly => { let a = 0; for (let i = 0; i < poly.length; i++) { const u = poly[i], v = poly[(i + 1) % poly.length]; a += u[0] * v[1] - v[0] * u[1]; } return Math.abs(a) / 2; };
+    for (const b of buildings) {
+      if (b === eye) { b.hand = true; b.prisms = null; b.p = []; b.bb = [1e9, 1e9, 1e9, 1e9]; continue; }
+      if (!b.p.length) continue;
+      const cx = b.p.reduce((q, a) => q + a[0], 0) / b.p.length, cz = b.p.reduce((q, a) => q + a[1], 0) / b.p.length;
+      if (Math.hypot(cx - x, cz - z) < 32 && area(b.p) > 150) { b.eyeBase = true; b.prisms = null; b.h = 3.2; }   // Eye base building and A-frame plinth
+    }
+  }
   const ben = buildings.find(b => b.n === 'Elizabeth Tower'); if (ben) ben.hand = true;   // Big Ben is modelled by hand
   const et = LM['Elizabeth Tower'] || LM['Big Ben'];
   if (et) for (const b of buildings) if (!b.hand && b.prisms && Math.hypot((b.bb[0] + b.bb[2]) / 2 - et.x, (b.bb[1] + b.bb[3]) / 2 - et.z) < 40) {
@@ -271,7 +288,7 @@ function partRoof(poly, wt, top, shape, bearing, push, roofHex, wallHex) {
     lifted(pts, q => wt + rise * Math.max(0, 1 - Math.abs(vOf(q) - mv) / hw), (a, b) => Math.abs(vOf(a) - mv) < 0.01 && Math.abs(vOf(b) - mv) < 0.01); }
 }
 let mappedBuildings = 0;
-for (const [i, whole, parts] of (data.bp || [])) { const b = buildings[i]; if (!b || b.hand) continue;
+for (const [i, whole, parts] of (data.bp || [])) { const b = buildings[i]; if (!b || b.hand || b.eyeBase) continue;
   // Whitehall's government fronts are dressed by hand to fit the surveyed shape, so that stretch keeps it
   if (b.bb[2] >= 150 && b.bb[0] <= 460 && b.bb[3] >= -700 && b.bb[1] <= 30) continue;
   const prisms = [], caps = [], soft = hex => { const c = new THREE.Color(hex), h = c.getHSL({}, THREE.SRGBColorSpace); return c.setHSL(h.h, Math.min(h.s, 0.55), clamp(h.l, 0.3, 0.87), THREE.SRGBColorSpace); };
@@ -586,7 +603,7 @@ function splitWide(parent, meshes, cell = 400) {
 }
 function optimiseScene() {
   scene.updateMatrixWorld(true);
-  const moving = new Set([sky, water, marker, headlight, headlight.target, sun, sun.target, sunFar, sunFar.target, ...cars.map(c => c.m), ...peds.map(q => q.m), player.m, ...boats.map(b => b.m)]);
+  const moving = new Set([sky, water, headlight, headlight.target, sun, sun.target, sunFar, sunFar.target, ...cars.map(c => c.m), ...peds.map(q => q.m), player.m, ...boats.map(b => b.m)]);
   for (const l of lazy) { if (l.far) moving.add(l.far); if (l.objs) l.objs.forEach(o => moving.add(o)); }
   for (const c of culls) moving.add(c.o);
   const still = [], walk = o => { if (moving.has(o) || o === eyeWheel || !o.visible) return; if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh) still.push(o); for (const ch of o.children) walk(ch); };
@@ -899,8 +916,8 @@ const sites = { porticos: [], shafts: [], arches: [], abbey: [], domes: [], foun
 })();
 let eyeWheel = null, eyePods = [];
 (function londonEye() {
-  const p = LM['London Eye']; if (!p) return;
-  const R = 60, H = 69, g = new THREE.Group(); g.position.set(p.x + 30, hAt(p.x + 30, p.z), p.z); g.rotation.y = PI / 2 - 0.25;
+  if (!EYE) return;
+  const R = 60, H = 69, g = new THREE.Group(); g.position.set(EYE.x, hAt(EYE.x, EYE.z), EYE.z); g.rotation.y = EYE.angle;
   const wheel = new THREE.Group(); wheel.position.y = H; g.add(wheel);
   const white = std(0xdfe4e8, { roughness: 0.4, metalness: 0.3 });
   wheel.add(new THREE.Mesh(new THREE.TorusGeometry(R, 1.35, 8, 96), white));
@@ -1016,6 +1033,8 @@ const PUDDLE = (xz, mask) => `#include <emissivemap_fragment>
   const mask = new THREE.CanvasTexture(c); mask.flipY = false; mask.anisotropy = 4;
   paveTex.repeat.set(1, 1);
   const mat = new THREE.MeshStandardMaterial({ map: paveTex, normalMap: surf.pic('pave_n'), roughness: 0.95 }); wetMats.push(mat);
+  // the river bed really is lower than the banks: inside water polygons the terrain floor drops below the water surface
+  const floorH = (x, z) => inWaterRaw(x, z) ? Math.min(hAt(x, z), waterY(x, z) - 3.5) : hAt(x, z);
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, { uMask: { value: mask }, uLawn: { value: lawnTex }, uWet: wetU, uSoft: styleU, uPave: { value: surf.pic('pave') }, uGrass: { value: surf.pic('grass') }, uGrassN: { value: surf.pic('grass_n') } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vXZ;').replace('#include <project_vertex>', '#include <project_vertex>\nvXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
@@ -1047,7 +1066,7 @@ const PUDDLE = (xz, mask) => `#include <emissivemap_fragment>
   };
   function chunk(xs, zs) {
     const w = xs.length, h = zs.length, P = [], Nn = [], U = [], I = [];
-    const vert = (x, z, drop) => { P.push(x, hAt(x, z) - drop, z); U.push(x / 4.8, z / 4.8); const nx = hAt(x - 4, z) - hAt(x + 4, z), nz = hAt(x, z - 4) - hAt(x, z + 4), l = Math.hypot(nx, 8, nz); Nn.push(nx / l, 8 / l, nz / l); };
+    const vert = (x, z, drop) => { P.push(x, floorH(x, z) - drop, z); U.push(x / 4.8, z / 4.8); const nx = floorH(x - 4, z) - floorH(x + 4, z), nz = floorH(x, z - 4) - floorH(x, z + 4), l = Math.hypot(nx, 8, nz); Nn.push(nx / l, 8 / l, nz / l); };
     for (const z of zs) for (const x of xs) vert(x, z, 0);
     for (let j = 0; j < h - 1; j++) for (let i = 0; i < w - 1; i++) { const a = j * w + i; I.push(a, a + w, a + 1, a + 1, a + w, a + w + 1); }
     const edge = (pts, flip) => { const first = P.length / 3; for (const [x, z] of pts) vert(x, z, 0), vert(x, z, 2.5); for (let i = 0; i < pts.length - 1; i++) { const a = first + i * 2; flip ? I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3) : I.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } };   // skirts hide seams
@@ -1505,6 +1524,9 @@ await breathe(78, 'Carving stonework');
     add(g, new THREE.CylinderGeometry(3.4, 3.8, 7, 8), pale, 0, 37.5, 0); add(g, new THREE.CylinderGeometry(2.4, 2.8, 6, 8), pale, 0, 44, 0); spire(g, 2.4, 14, pale, 0, 47, 0); add(g, new THREE.SphereGeometry(0.55, 10, 8), M_GOLD, 0, 61.5, 0); } }
   // British Museum: the great colonnaded south front
   { const b = find('British Museum'); if (b) { stone(b); const c = [(b.bb[0] + b.bb[2]) / 2, b.bb[3] + 60]; portico(b, c[0], c[1], 44, 13, 12, { base: 3, depth: 5 }); } }
+  // UCL Wilkins Building: Portland stone front, portico and dome looking over the Main Quad
+  { const b = find('Wilkins Building'); if (b) { stone(b, '#e6dfcc'); const P = portico(b, -225, -2560, 28, 12, 10, { base: 4, depth: 5 });
+      if (P) { add(P.g, new THREE.CylinderGeometry(6.2, 6.6, 6, 20), pale, 0, P.top + 0.5, -7); add(P.g, new THREE.SphereGeometry(6.3, 24, 12, 0, TAU, 0, PI / 2), lead, 0, P.top + 3.5, -7).scale.y = 1.1; box(P.g, 0.7, 3.5, 0.7, pale, 0, P.top + 11, -7); sites.domes.push({ x: P.g.position.x - 7 * Math.sin(P.g.rotation.y), y: P.g.position.y, z: P.g.position.z - 7 * Math.cos(P.g.rotation.y), r: 6.3, drum0: P.top - 2.5, drum1: P.top + 3.5, tall: 1.1 }); } } }
   // Methodist Central Hall dome
   { const b = find('Methodist Central Hall'); if (b) { stone(b); const g = group(49, 143); g.position.y = b.base; sites.domes.push({ x: 49, y: b.base, z: 143, r: 12.6, drum0: 39, drum1: 47, tall: 0.95 }); add(g, new THREE.CylinderGeometry(12.5, 13, 8, 32), pale, 0, 43, 0); add(g, new THREE.SphereGeometry(12.6, 32, 14, 0, TAU, 0, PI / 2), lead, 0, 47, 0).scale.y = 0.95; add(g, new THREE.CylinderGeometry(1.6, 1.8, 5, 12), pale, 0, 60.5, 0); add(g, new THREE.SphereGeometry(1.2, 12, 8), M_GOLD, 0, 64, 0); } }
   // Tate Modern: the square brick chimney, full height
@@ -2884,17 +2906,8 @@ const TRAFFIC = PHONE ? 12 : 26;
 for (let i = 0; i < TRAFFIC; i++) { const c = newCar('civ'); if (!placeAiCar(c)) removeCar(c); }
 for (let i = 0; i < (PHONE ? 32 : 78); i++) { const p = newPed(); if (!placePed(p, 4)) p.m.visible = false; }
 
-// ---------- missions ----------
-const named = buildings.filter(b => b.n && b.h > 8).map(b => { let x = 0, z = 0; for (const q of b.p) { x += q[0]; z += q[1]; } return { n: b.n, x: x / b.p.length, z: z / b.p.length }; });
-const beam = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 140, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xffb020, transparent: true, opacity: .3, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }));
-const ring = new THREE.Mesh(new THREE.RingGeometry(3.2, 4.2, 32).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: 0xffb020, transparent: true, opacity: .85, side: THREE.DoubleSide }));
-const marker = new THREE.Group(); beam.position.y = 70; ring.position.y = 0.2; marker.add(beam, ring); scene.add(marker); marker.visible = false;
-const mission = { on: false, x: 0, z: 0, name: '', t: 0, cool: 2 };
-function newMission() {
-  const c = named.filter(b => { const d = Math.hypot(b.x - player.x, b.z - player.z); return d > 250 && d < 800; }); if (!c.length) return;
-  const b = pick(c), q = nearestNetPoint(carNet, b.x, b.z); Object.assign(mission, { on: true, x: q[0], z: q[1], name: b.n, t: Math.round(Math.hypot(q[0] - player.x, q[1] - player.z) / 9 + 25) });
-  marker.position.set(q[0], groundAt(q[0], q[1]), q[1]); marker.visible = true; $('mission').hidden = false; $('mtext').textContent = 'Deliver to ' + b.n;
-}
+// ---------- named places for the location display ----------
+const named = buildings.filter(b => b.n && b.h > 8 && b.p.length).map(b => { let x = 0, z = 0; for (const q of b.p) { x += q[0]; z += q[1]; } return { n: b.n, x: x / b.p.length, z: z / b.p.length }; }); if (EYE) named.push({ n: 'London Eye', x: EYE.x, z: EYE.z });
 
 // ---------- life and weather: pigeons, gulls over the river, rain, and the sound of it ----------
 const rainU = { uTime: { value: 0 }, uCam: { value: new THREE.Vector3() } };
@@ -2953,10 +2966,9 @@ function lifeUpdate(dt) {
 }
 
 // ---------- state / HUD helpers ----------
-let fight = null, town = null, cityMap = null, menu = null, noteT = 0;
-let cash = 250, wanted = 0, wantedCalm = 0, bustT = 0, night = false, raining = false, showHelp = true, bigT = 0, mapZoom = 1.4;
+let town = null, cityMap = null, menu = null, noteT = 0;
+let night = false, raining = false, showHelp = true, bigT = 0, mapZoom = 1.4;
 function big(txt, sub, color) { $('big').innerHTML = txt + (sub ? '<small>' + sub + '</small>' : ''); $('big').style.color = color || '#fff'; $('big').classList.add('on'); bigT = 2.6; }
-function addWanted(n) { if (wanted === 0) { wantedCalm = 0; chase.met = false; } chase.x = player.x; chase.z = player.z; wanted = Math.min(5, wanted + n); wantedCalm = 0; }
 const headlight = new THREE.SpotLight(0xfff2d0, 0, 80, 0.5, 0.55, 1.2); scene.add(headlight, headlight.target);
 function setNight(v) { night = v; applyAtmosphere(); }
 function setRain(v) { raining = v; applyAtmosphere(); }
@@ -3032,7 +3044,7 @@ addEventListener('keydown', e => { if (go.disabled) return;   /* the city is sti
   if (menu.open && menu.key(e.code)) { e.preventDefault(); return; }
   if (cityMap.open) { e.preventDefault(); if (!e.repeat || e.code.startsWith('Arrow') || /^Key[WASD]$/.test(e.code)) cityMap.key(e.code); return; }
   if (e.repeat) { keys[e.code] = true; return; } keys[e.code] = true;
-  if (started) { fight.key(e.code); if (e.code === 'KeyM') { letGo(); menu.close(); cityMap.show(); } if (e.code === 'KeyP') town.phone(); }
+  if (started) { if (e.code === 'KeyM') { letGo(); menu.close(); cityMap.show(); } if (e.code === 'KeyP') town.phone(); }
   if (e.code === 'KeyE') interact(); if (e.code === 'KeyQ') horn(); if (e.code === 'KeyJ' && started && !town.inside) toWhitehall(); if (e.code === 'KeyT') { setStyle(!styleU.value); big(styleU.value ? 'Soft style' : 'Original style', 'T to switch', '#ffb020'); } if (e.code === 'KeyN') setNight(!night); if (e.code === 'KeyR') setRain(!raining); if (e.code === 'KeyU') toggleSound(); if (e.code === 'KeyG') { if (!HIGH) { GFX = PHONE ? 'full' : 'smart'; setQuality(true); } else if (GFX === 'smart') { GFX = 'full'; setQuality(true); } else setQuality(false); }
   if (e.code === 'KeyV' && started && !town.inside) showPhoto(); if (e.code === 'Escape' && photoOpen) closePhoto(); if (e.code === 'KeyH') { showHelp = !showHelp; $('help').hidden = !showHelp; }
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault(); });
@@ -3040,7 +3052,7 @@ addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 canvas.addEventListener('click', () => { if (started && !isTouch && document.pointerLockElement !== canvas) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } });
 let drag = null;
-canvas.addEventListener('mousedown', e => { if (document.pointerLockElement !== canvas) drag = [e.clientX, e.clientY]; else if (started && e.button === 0 && !menu.open) fight.attack(); });
+canvas.addEventListener('mousedown', e => { if (document.pointerLockElement !== canvas) drag = [e.clientX, e.clientY]; });
 addEventListener('mouseup', () => drag = null);
 addEventListener('mousemove', e => { let mx = 0, my = 0; if (document.pointerLockElement === canvas) { mx = e.movementX; my = e.movementY; } else if (drag) { mx = e.clientX - drag[0]; my = e.clientY - drag[1]; drag = [e.clientX, e.clientY]; } else return;
   camYaw -= mx * 0.0032; camPitch = clamp(camPitch + my * 0.0025, -0.15, 1.1); lastLook = now; });
@@ -3085,8 +3097,7 @@ function startAudio() { try { AC = new (window.AudioContext || window.webkitAudi
   const bed = (type, f, q) => { const g = gain(), n = filt(type, f, q, g), src = AC.createBufferSource(); src.buffer = noise; src.loop = true; src.connect(n); src.start(0, Math.random() * 2); return { g, f: n }; };
   const engG = gain(), engF = filt('lowpass', 500, 2.5, engG), mix = v => gain(v, engF);
   snd = { out, noise, gain, filt, osc, engG, engF, e1: osc('sawtooth', 40, mix(0.55)), e2: osc('square', 20, mix(0.4)), e3: osc('sawtooth', 80.5, mix(0.18)),
-    sirG: gain(), tyre: bed('bandpass', 1150, 7), wind: bed('lowpass', 520, 0.4), hum: bed('lowpass', 190, 0.3), traffic: bed('bandpass', 380, 0.6), water: bed('bandpass', 620, 0.8), step: 0, bird: 3, gear: 0, quarter: -1, welcome: 5 };
-  snd.sir = osc('triangle', 700, snd.sirG);
+    tyre: bed('bandpass', 1150, 7), wind: bed('lowpass', 520, 0.4), hum: bed('lowpass', 190, 0.3), traffic: bed('bandpass', 380, 0.6), water: bed('bandpass', 620, 0.8), step: 0, bird: 3, gear: 0, quarter: -1, welcome: 5 };
 } catch (e) { AC = null; snd = null; } }
 function toggleSound() { sound = !sound; if (AC) (sound ? AC.resume() : AC.suspend()).catch(() => {}); }
 // a short burst of filtered noise: footsteps, knocks, wingbeats
@@ -3100,7 +3111,7 @@ function horn() { if (!started) return; const c = player.car; if (!c) return; co
 const BELL = { g: 415.3, f: 370, e: 329.6, b: 246.9 }, CHANGES = ['gfeb', 'egfb', 'efge', 'gefb', 'bfge'];
 function strike(f, delay, level, len) { for (const [m, a, d] of [[0.5, 0.35, 1.3], [1, 1, 1], [1.19, 0.4, 0.7], [2, 0.45, 0.55], [2.74, 0.22, 0.35], [4.07, 0.12, 0.2]]) tone('sine', f * m, f * m * 0.998, level * a, len * d, delay, 0.008); }
 function chime(quarter, hour, level) { const set = [[0], [1, 2], [3, 4, 0], [1, 2, 3, 4]][quarter]; let t = 0.1; for (const i of set) { [...CHANGES[i]].forEach((n, k) => { strike(BELL[n], t, level, k === 3 ? 3.2 : 2.2); t += k === 3 ? 1.5 : 0.62; }); t += 0.35; } if (quarter === 3) for (let k = 0; k < hour; k++) strike(164.8, t + 1.4 + k * 2.6, level * 1.5, 4.5); }
-function soundUpdate(dt, near, cops) {
+function soundUpdate(dt) {
   if (!snd || !sound) return; const t = AC.currentTime, pc = player.car, to = (p, v, k = 0.1) => p.setTargetAtTime(v, t, k);
   const v = pc ? Math.abs(pc.spd) : 0, gas = pc ? (K('KeyW') || K('ArrowUp') || joy.y < -0.2 ? 1 : 0) : 0;
   const GEARS = [0, 8.5, 15, 22.5, 31, 60]; let gear = 0; while (v > GEARS[gear + 1] && gear < 4) gear++;
@@ -3113,7 +3124,6 @@ function soundUpdate(dt, near, cops) {
   let busy = 0; for (const c of cars) { if (c === pc || c.sink) continue; const d = Math.hypot(c.x - player.x, c.z - player.z); if (d < 70) busy += Math.min(1, Math.abs(c.spd) / 10) * (1 - d / 70) ** 2; }
   to(snd.traffic.g.gain, Math.min(0.16, busy * 0.1), 0.3); to(snd.hum.g.gain, night ? 0.025 : 0.055, 1);
   const wet = river ? clamp(1 - (Math.hypot(river[0] - player.x, river[1] - player.z) - 40) / 110, 0, 1) : 0; to(snd.water.g.gain, wet * (0.028 + 0.022 * Math.sin(now * 1.7) * Math.sin(now * 0.63)), 0.2);
-  to(snd.sir.frequency, now % 1 < 0.5 ? 700 : 960, 0.02); to(snd.sirG.gain, (cops && near < 250 ? 1 - near / 250 : 0) * 0.045);
   if (!pc && player.spd > 0 && !player.swim) { const s = Math.floor(player.m.userData.phase / PI); if (s !== snd.step) { snd.step = s; burst(wetU.value ? 2400 : 900 + rand() * 300, 0.8, player.spd > 4 ? 0.16 : 0.085, 0.09); } }
   if (!pc && player.swim && rand() < dt * 3) burst(700 + rand() * 700, 0.8, 0.1, 0.3, 'bandpass');
   snd.bird -= dt; if (snd.bird < 0) { snd.bird = 1.2 + rand() * 5; if (!night && !raining && v < 12 && gGet(tGrid, player.x, player.z).length > 2) { const base = 3000 + rand() * 1800, n = 2 + (rand() * 4 | 0); for (let i = 0; i < n; i++) tone('sine', base * (1 + rand() * 0.18), base * (0.82 + rand() * 0.4), 0.014, 0.07 + rand() * 0.06, i * 0.13); } }
@@ -3132,8 +3142,7 @@ function toggleCar() {
     player.car = null; c.mode = 'loose'; c.driver = false; player.gy = c.gy; player.sy = player.q = player.px = undefined; const k = doorSide(c, 2.1); player.x = c.x - Math.cos(c.h) * 2.1 * k; player.z = c.z + Math.sin(c.h) * 2.1 * k; collide(player, 0.4); player.m.visible = true; player.h = c.h; return; }
   let best = null, bd = 5; for (const c of cars) { if (c.sink) continue; const d = Math.hypot(c.x - player.x, c.z - player.z); if (d < bd) { bd = d; best = c; } }
   if (!best || player.swim) return;
-  if (best.driver) { const p = peds.find(q => !q.m.visible) || newPed(); p.m.visible = true; p.gy = best.gy; p.px = undefined; const k = doorSide(best, 2.2); p.x = best.x - Math.cos(best.h) * 2.2 * k; p.z = best.z + Math.sin(best.h) * 2.2 * k; p.y = 0; p.mode = 'flee'; p.t = 6; p.m.rotation.set(0, 0, 0);
-    if (best.kind === 'police') { addWanted(2); big('Cop car stolen', '+2 wanted', '#ff4d5e'); } }
+  if (best.driver) { const p = peds.find(q => !q.m.visible) || newPed(); p.m.visible = true; p.gy = best.gy; p.px = undefined; const k = doorSide(best, 2.2); p.x = best.x - Math.cos(best.h) * 2.2 * k; p.z = best.z + Math.sin(best.h) * 2.2 * k; p.y = 0; p.mode = 'wander'; p.t = 0; p.m.rotation.set(0, 0, 0); }
   if (best.mode === 'ai') { const o = railPos(carNet, best.rail, 0, {}); best.vx = o.dx * best.spd; best.vz = o.dz * best.spd; best.pitch = undefined; }
   if (best.over) right(best);
   best.mode = 'player'; best.driver = true; player.car = best; player.m.visible = false;
@@ -3202,7 +3211,7 @@ function collideCar(c) {
   c.h += clamp(turn, -0.07, 0.07);
   const l = Math.hypot(nx, nz); return l > 1e-6 ? [nx / l, nz / l] : null;
 }
-const hurt = (c, n) => { c.dmg = Math.min(100, (c.dmg || 0) + n); if (fight && c === player.car && n > 3) fight.damage((n - 3) * 0.7, true); };
+const hurt = (c, n) => { c.dmg = Math.min(100, (c.dmg || 0) + n); };
 const health = c => 1 - 0.65 * clamp(((c.dmg || 0) - 25) / 75, 0, 1);   // how much of its engine a damaged car still has
 const heft = c => c.type === 'bus' ? 4.5 : c.type === 'truck' || c.type === 'garbage-truck' ? 3 : c.type === 'van' || c.type === 'delivery' || c.type === 'ambulance' || c.type === 'minivan' || c.type === 'pickup' ? 1.4 : 1;
 const FEEL = { bus: [0.55, 0.62, 1.5], truck: [0.62, 0.68, 1.35], 'garbage-truck': [0.55, 0.66, 1.35], delivery: [0.72, 0.8, 1.25], ambulance: [0.9, 0.84, 1.15], van: [0.82, 0.85, 1.2], taxi: [0.92, 1.12, 1], 'sedan-sports': [1.2, 1.08, 0.65], 'hatchback-sports': [1.15, 1.12, 0.75], suv: [0.95, 0.92, 1.2], compact: [0.88, 1.15, 0.9], wagon: [1, 0.98, 1], minivan: [0.85, 0.86, 1.2], pickup: [0.95, 0.85, 1.2], sports: [1.3, 1.15, 0.55], 'suv-luxury': [1, 0.9, 1.15], police: [1.1, 1.02, 0.85], sedan: [1, 1, 1] };
@@ -3294,7 +3303,7 @@ function smoke(dt) {
   for (const q of puffs) { if (!q.m.visible) continue; q.age += dt; if (q.age > 2.2) { q.m.visible = false; continue; } q.m.position.y += dt * 1.3; q.m.position.x += dt * 0.35; q.m.scale.setScalar(0.5 + q.age * 1.3); q.m.material.opacity = 0.9 * (1 - q.age / 2.2) * Math.min(1, q.age * 8); }
 }
 
-// ---------- police route finding: A* over the road network ----------
+// ---------- route finding: A* over the road network ----------
 function netVertex(net, x, z) { let best = null, bd = 1e9; for (let r = 0; r <= 4 && !(best && r > 1); r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; for (const [li, k] of gGet(net.sg, x + i * CELL, z + j * CELL)) for (const v of [k, k + 1]) { const q = net.lines[li].p[v], d = Math.hypot(q[0] - x, q[1] - z); if (d < bd) { bd = d; best = [li, v]; } } } return best; }
 function route(net, x, z, tx, tz, tries = 2500, lawful = false) {
   const a = netVertex(net, x, z), b = netVertex(net, tx, tz); if (!a || !b) return null;
@@ -3309,18 +3318,6 @@ function route(net, x, z, tx, tz, tries = 2500, lawful = false) {
   const out = []; for (let e = near; e; e = e.up) out.push(pt(e.n)); return out.reverse();
 }
 function clearLine(x, z, tx, tz) { const d = Math.hypot(tx - x, tz - z), n = Math.ceil(d / 2.5); for (let i = 1; i < n; i++) { const px = x + (tx - x) * i / n, pz = z + (tz - z) * i / n; if (buildingAt(px, pz) && roadGap(px, pz)[0] > 0) return false; if (inWaterRaw(px, pz) && deckAt(px, pz) === null) return false; } return true; }
-const chase = { x: 0, z: 0, seen: false, met: false, look: 0 };
-// where a police car should point: straight at you when nothing is in the way, otherwise along the streets
-function chaseAim(c, dt) {
-  const d = Math.hypot(player.x - c.x, player.z - c.z), goal = chase.seen ? player : chase;
-  c.think = (c.think || 0) - dt;
-  if (c.think <= 0) { c.think = 0.7 + rand() * 0.4; c.direct = chase.seen && d < 45 && clearLine(c.x, c.z, player.x, player.z); c.path = c.direct ? null : route(carNet, c.x, c.z, goal.x, goal.z); }
-  if (c.direct || !c.path || !c.path.length) return [goal.x, goal.z, d, true];
-  while (c.path.length > 1 && (Math.hypot(c.path[0][0] - c.x, c.path[0][1] - c.z) < 8 || Math.hypot(c.path[1][0] - c.x, c.path[1][1] - c.z) < Math.hypot(c.path[1][0] - c.path[0][0], c.path[1][1] - c.path[0][1]))) c.path.shift();
-  const q = c.path[0]; if (c.path.length === 1 && Math.hypot(q[0] - c.x, q[1] - c.z) < 8) return [goal.x, goal.z, d, true];
-  return [q[0], q[1], d, false, c.path[1]];
-}
-
 // ---------- following a lane ----------
 // The rail position steps sideways wherever lanes meet, so whoever follows it keeps the difference as an
 // offset and walks or steers it away over the next moment.
@@ -3371,7 +3368,7 @@ function update(dt) {
   town.update(dt);
   if (town.inside) return updateIndoors(dt);
   cityMap.update(dt);
-  const pc = player.car, held = fight.busy || town.travelling;
+  const pc = player.car, held = town.travelling;
   if (pc) {
     player.wasDriving = true;
     let thr = (K('KeyW') || K('ArrowUp') ? 1 : 0) - (K('KeyS') || K('ArrowDown') ? 1 : 0), st = (K('KeyA') || K('ArrowLeft') ? 1 : 0) - (K('KeyD') || K('ArrowRight') ? 1 : 0), hb = K('Space') || joy.brake;
@@ -3387,8 +3384,8 @@ function update(dt) {
     if (held) f = s = 0;
     const fx = Math.sin(camYaw), fz = Math.cos(camYaw); let mx = fx * f - fz * s, mz = fz * f + fx * s; const l = Math.hypot(mx, mz);
     player.swim = inWater(player.x, player.z, player.swim ? -99 : player.gy);
-    const striking = !!player.m.userData.act, spd = (player.swim ? 2.6 : (K('ShiftLeft') || K('ShiftRight') || (isTouch && l > 0.95)) ? 6.5 : 1.7) * (striking ? 0.35 : 1);
-    if (l > 0.05) { mx /= Math.max(1, l); mz /= Math.max(1, l); if (!striking) player.h += angDiff(player.h, Math.atan2(mx, mz)) * Math.min(1, dt * 10); } else mx = mz = 0;
+    const spd = (player.swim ? 2.6 : (K('ShiftLeft') || K('ShiftRight') || (isTouch && l > 0.95)) ? 6.5 : 1.7);
+    if (l > 0.05) { mx /= Math.max(1, l); mz /= Math.max(1, l); player.h += angDiff(player.h, Math.atan2(mx, mz)) * Math.min(1, dt * 10); } else mx = mz = 0;
     const gain = Math.min(1, dt * (player.jump > 0 ? 1.5 : l > 0.05 ? 9 : 14));
     player.vx = (player.vx || 0) + (mx * spd - (player.vx || 0)) * gain; player.vz = (player.vz || 0) + (mz * spd - (player.vz || 0)) * gain;
     player.x += player.vx * dt; player.z += player.vz * dt; player.spd = Math.hypot(player.vx, player.vz); if (player.spd < 0.15) player.spd = 0;
@@ -3399,7 +3396,7 @@ function update(dt) {
     for (const p of peds) { if (!p.m.visible || p.mode === 'down') continue; const dx = player.x - p.x, dz = player.z - p.z; if (Math.abs(dx) > 0.7 || Math.abs(dz) > 0.7) continue; const d = Math.hypot(dx, dz); if (d >= 0.62 || d < 0.001) continue;
       const push = (0.62 - d) / d, theirs = player.spd > 4 ? 0.75 : 0.45; nudge(player, dx * push * (1 - theirs), dz * push * (1 - theirs)); nudge(p, -dx * push * theirs, -dz * push * theirs); }
     for (const q of gGet(standGrid, player.x, player.z)) { const dx = player.x - q[0], dz = player.z - q[1], d = Math.hypot(dx, dz); if (d < 0.62 && d > 0.001) nudge(player, dx / d * (0.62 - d), dz / d * (0.62 - d)); }
-    const py = ride(player, dt); player.m.position.set(player.x, player.swim ? py - 1.25 : py + (player.jump || 0), player.z); player.m.rotation.order = 'YXZ'; player.m.rotation.y = player.h; player.m.rotation.x += ((fight.busy ? -PI / 2 : 0) - player.m.rotation.x) * Math.min(1, dt * 8); animPerson(player.m, fight.busy ? 0 : player.jump > 0 ? 0.6 : player.spd, dt, false);
+    const py = ride(player, dt); player.m.position.set(player.x, player.swim ? py - 1.25 : py + (player.jump || 0), player.z); player.m.rotation.order = 'YXZ'; player.m.rotation.y = player.h; player.m.rotation.x += (0 - player.m.rotation.x) * Math.min(1, dt * 8); animPerson(player.m, player.jump > 0 ? 0.6 : player.spd, dt, false);
   }
   for (const c of cars.slice()) {
     if (c.sink) { c.sink += dt; c.y -= dt * 1.6; c.vx *= 0.95; c.vz *= 0.95; c.x += c.vx * dt; c.z += c.vz * dt;
@@ -3426,18 +3423,6 @@ function update(dt) {
       const aim = followRail(c, net, lane, c.spd * dt, dt), swing = angDiff(c.h, aim) * Math.min(1, dt * 5), most = (0.04 + c.spd * 0.34) * dt;
       c.h += clamp(swing, -most, most); c.vx = Math.sin(c.h) * c.spd; c.vz = Math.cos(c.h) * c.spd;
       const far = Math.hypot(c.x - player.x, c.z - player.z); if (far > 280 || (c.rail.lost && far > 60)) placeAiCar(c);
-    } else if (c.mode === 'police') { c.held = null;
-      const [ax, az, d, direct, then] = chaseAim(c, dt), turn = angDiff(c.h, Math.atan2(ax - c.x, az - c.z));
-      // slow down before corners
-      let top = 30; if (!direct) { const bend = Math.max(Math.abs(turn), then ? Math.abs(angDiff(Math.atan2(ax - c.x, az - c.z), Math.atan2(then[0] - ax, then[1] - az))) * clamp(1.6 - Math.hypot(ax - c.x, az - c.z) / 30, 0, 1) : 0); top = bend > 1.1 ? 7 : bend > 0.5 ? 12 : 30; }
-      // one star is a car you can outrun; more stars drive harder
-      top = Math.min(top, 16 + wanted * 3);
-      let st = clamp(turn * 2.4, -1, 1), thr = direct ? (c.spd > top ? 0 : d > 14 ? 1 : d > 6 ? 0.35 : -0.6) : c.spd < top ? 1 : c.spd > top + 3 ? -0.7 : 0;
-      if (c.rev > 0) { c.rev -= dt; thr = -1; st = -st; } else if (Math.abs(c.spd) < 1.2 && d > 10) { c.stuck += dt; if (c.stuck > 1.4) { c.rev = 1.1; c.stuck = 0; c.think = 0; } } else c.stuck = 0;
-      c.far = d > 150 && Math.abs(c.spd) < 3 ? (c.far || 0) + dt : 0; if (c.far > 6) c.mode = 'gone';   // hopelessly stuck: send another
-      drive(c, thr, st, false, dt);
-      if (wet(c)) { c.sink = 0.01; c.y = c.gy; }
-      if (d > 420) c.mode = 'gone';
     } else if (c.mode === 'loose') { drive(c, 0, 0, true, dt); if (wet(c)) { c.sink = 0.01; c.y = c.gy; }
       // after a knock, a car with someone in it collects itself and pulls back into its lane
       else if (c.driver && c.kind === 'civ' && !c.over && (c.dmg || 0) < 80) { c.calm = Math.hypot(c.vx, c.vz) < 1 ? (c.calm || 0) + dt : 0; if (c.calm > 2.5) rejoin(c); } }
@@ -3451,7 +3436,7 @@ function update(dt) {
     let d = 1e9, dx = 0, dz = 0, ia = 0, ib = 0; for (const i of hull(a)) for (const j of hull(b)) { const ex = b.x + Math.sin(b.h) * j - a.x - Math.sin(a.h) * i, ez = b.z + Math.cos(b.h) * j - a.z - Math.cos(a.h) * i, e = Math.hypot(ex, ez); if (e < d) { d = e; dx = ex; dz = ez; ia = i / reach(a); ib = j / reach(b); } }
     if (d > 2.3 || d < 0.01) continue;
     const nx = dx / d, nz = dz / d, ov = 2.3 - d, rv = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
-    if ((a.ghost > 0 && (!a.pass || a.pass === b)) || (b.ghost > 0 && (!b.pass || b.pass === a))) { if (a.mode !== 'player' && b.mode !== 'player' && a.mode !== 'police' && b.mode !== 'police') continue; }
+    if ((a.ghost > 0 && (!a.pass || a.pass === b)) || (b.ghost > 0 && (!b.pass || b.pass === a))) { if (a.mode !== 'player' && b.mode !== 'player') continue; }
     for (const c of [a, b]) if (c.mode === 'ai' && (rv < -1 || ov > 0.3)) { c.mode = 'loose'; c.driver = true; c.calm = 0; }
     const am = a.mode === 'ai' ? 0 : 1 / heft(a), bm = b.mode === 'ai' ? 0 : 1 / heft(b), tot = am + bm || 1, push = ov * 0.7;
     a.x -= nx * push * am / tot; a.z -= nz * push * am / tot; b.x += nx * push * bm / tot; b.z += nz * push * bm / tot;
@@ -3459,70 +3444,39 @@ function update(dt) {
       // a knock near one end swings that car round
       for (const [c, end, sign, m] of [[a, ia, -1, am], [b, ib, 1, bm]]) if (m && end) c.h += clamp(sign * (nx * Math.cos(c.h) - nz * Math.sin(c.h)) * end * j2 * m * 0.025, -0.12, 0.12);
       if (-rv > 6) for (const [c, sign] of [[a, -1], [b, 1]]) { hurt(c, (-rv - 6) * 1.1 / heft(c)); if (-rv > 9) rock(c, nx * sign, nz * sign, -rv - 7); }
-      if (-rv > 10 && (a === pc || b === pc)) { shake = Math.min(1, -rv / 25); const o = a === pc ? b : a; if (o.kind === 'police' && o.mode !== 'player') addWanted(1); } }
+      if (-rv > 10 && (a === pc || b === pc)) shake = Math.min(1, -rv / 25); }
   }
   if (player.car) { player.x = player.car.x; player.z = player.car.z; }
-  fight.step(dt);
   for (const p of peds) {
     if (!p.m.visible) { if (rand() < 0.02) p.m.visible = placePed(p, 70); continue; }
     let sp = 0;
-    const before = p.mode === 'down' || p.mode === 'out' ? null : { x: p.x, z: p.z, ox: p.ox, oz: p.oz, off: p.off, h: p.h, rail: p.rail && { ...p.rail } };
+    const before = { x: p.x, z: p.z, ox: p.ox, oz: p.oz, off: p.off, h: p.h, rail: p.rail && { ...p.rail } };
     if (p.mode === 'rail') { const li = p.rail.li, dir = p.rail.dir; railPos(pedNet, p.rail, p.off, tmp); const ax = tmp.dx, az = tmp.dz, probe = { ...p.rail };
       railAdvance(pedNet, probe, p.spd * dt); railPos(pedNet, probe, p.off, tmp);
       let off = p.off; if (probe.li !== li || probe.dir !== dir) { // turning a corner or turning back: stay on the same side of the walk
         const n = ax * tmp.dx + az * tmp.dz; if (n < -0.45) off = -off; }
       const aim = followRail(p, pedNet, () => p.rail.li === li && p.rail.dir === dir ? p.off : off, p.spd * dt, dt, probe); p.off = off; p.h += angDiff(p.h, aim) * Math.min(1, dt * 6); sp = p.spd; }
-    else if (p.mode === 'down') { p.vy -= 22 * dt; p.y += p.vy * dt; p.x += p.vx * dt; p.z += p.vz * dt; collide(p, 0.4); if (p.y <= 0) { p.y = 0; p.vy = 0; p.vx *= Math.exp(-6 * dt); p.vz *= Math.exp(-6 * dt); }
-      p.m.rotation.x += ((-PI / 2) - p.m.rotation.x) * Math.min(1, dt * 6); p.t -= dt; if (p.t < 0) { if (p.hp <= 0) fight.knockOut(p); else { p.mode = p.angry ? 'angry' : 'flee'; p.t = p.angry ? 14 : 5; p.wait = 0.5; p.angry = false; p.m.rotation.x = 0; } } }
-    else if (p.mode === 'out') { p.t -= dt; p.m.rotation.x += ((-PI / 2) - p.m.rotation.x) * Math.min(1, dt * 6); if (p.y > 0) { p.vy -= 22 * dt; p.y = Math.max(0, p.y + p.vy * dt); p.x += p.vx * dt; p.z += p.vz * dt; collide(p, 0.4); }
-      if (p.t < 0 && (p.t < -9 || Math.hypot(p.x - player.x, p.z - player.z) > 22)) { p.m.visible = false; p.m.rotation.x = 0; p.mode = 'rail'; continue; } }
-    else if (p.mode === 'angry') sp = fight.angry(p, dt);
     else { const away = Math.atan2(p.x - player.x, p.z - player.z); sp = p.mode === 'flee' ? 5.5 : 1.3; if (p.mode === 'flee') p.h += angDiff(p.h, away) * Math.min(1, dt * 4);
       p.x += Math.sin(p.h) * sp * dt; p.z += Math.cos(p.h) * sp * dt; if (collide(p, 0.35)) p.h += 1.2; p.t -= dt; if (p.t < 0) p.mode = 'wander'; }
-    if (before && sp > 0 && stepsOut(before.x, before.z, p.x, p.z)) { Object.assign(p, before); sp = 0; }   // wait for it to pass
-    if (p.mode !== 'down' && p.mode !== 'out') for (const c of cars) { if (c.sink || Math.abs(c.x - p.x) > 8 || Math.abs(c.z - p.z) > 8) continue; const sp3 = Math.hypot(c.vx, c.vz); if (sp3 < 1) offCar(p, c, c.type === 'bus' || c.type === 'truck' || c.type === 'garbage-truck' ? 1.6 : 1.25); if (sp3 < 4) continue; const rx = p.x - c.x, rz = p.z - c.z, sh = Math.sin(c.h), ch = Math.cos(c.h), f = rx * sh + rz * ch, lat = rx * ch - rz * sh;
+    if (sp > 0 && stepsOut(before.x, before.z, p.x, p.z)) { Object.assign(p, before); sp = 0; }   // wait for it to pass
+    for (const c of cars) { if (c.sink || Math.abs(c.x - p.x) > 8 || Math.abs(c.z - p.z) > 8) continue; const sp3 = Math.hypot(c.vx, c.vz); if (sp3 < 1) offCar(p, c, c.type === 'bus' || c.type === 'truck' || c.type === 'garbage-truck' ? 1.6 : 1.25); if (sp3 < 4) continue; const rx = p.x - c.x, rz = p.z - c.z, sh = Math.sin(c.h), ch = Math.cos(c.h), f = rx * sh + rz * ch, lat = rx * ch - rz * sh;
       if (c.mode === 'ai' && f < reach(c) - 0.2) { offCar(p, c, 1.25); continue; }   // walked into its side, or the tail swung round
-      if (Math.abs(f) < reach(c) + 1.35 && Math.abs(lat) < (c.mode === 'ai' ? 1.05 : 1.3)) { if (c.mode === 'ai') c.spd *= 0.5; p.mode = 'down'; p.t = 3.5; p.vx = c.vx * 0.7 + (lat > 0 ? 1 : -1) * ch * 3; p.vz = c.vz * 0.7 - (lat > 0 ? 1 : -1) * sh * 3; p.vy = Math.min(9, 2 + sp3 * 0.25); p.y = 0.1; p.hp = (p.hp === undefined ? 100 : p.hp) - sp3 * 5.5; p.angry = false; if (c === pc) { addWanted(1); c.vx *= 0.92; c.vz *= 0.92; } break; } }
+      if (Math.abs(f) < reach(c) + 1.35 && Math.abs(lat) < (c.mode === 'ai' ? 1.05 : 1.3)) { if (c.mode === 'ai') c.spd *= 0.5; const side = lat >= 0 ? 1 : -1; p.x += ch * side * 0.9; p.z -= sh * side * 0.9; p.mode = 'flee'; p.t = 2.5; p.h = Math.atan2(Math.sin(p.h) + ch * side, Math.cos(p.h) - sh * side); if (c === pc) { c.vx *= 0.9; c.vz *= 0.9; } break; } }
     const dist = Math.hypot(p.x - player.x, p.z - player.z);
     if (dist > 160) p.m.visible = placePed(p, 70);
-    const base = ride(p, dt); p.m.position.set(p.x, base + (p.mode === 'down' || p.mode === 'out' ? p.y + (p.mode === 'out' ? 0.08 : 0) : 0), p.z); p.m.rotation.y = p.h; p.m.children[0].visible = dist < 90; animPerson(p.m, p.mode === 'down' || p.mode === 'out' ? 0 : sp, dt, dist > 90);
+    const base = ride(p, dt); p.m.position.set(p.x, base, p.z); p.m.rotation.y = p.h; p.m.children[0].visible = dist < 90; animPerson(p.m, sp, dt, dist > 90);
   }
-  const cops = cars.filter(c => c.kind === 'police' && c.mode === 'police');
-  const want = wanted ? Math.min(5, wanted + (wanted > 2 ? 1 : 0)) : 0;
-  spawnT -= dt; if (cops.length < want && spawnT < 0 && (chase.seen || !chase.met)) { spawnT = 4; const st = spawnOnNet(carNet, player.x, player.z, 110, 200); if (st) { const c = newCar('police'); c.mode = 'police'; const o = railPos(carNet, st, 0, {}); c.x = o.x; c.z = o.z; c.h = Math.atan2(player.x - c.x, player.z - c.z); collide(c, 2); if (wanted >= 3 && cops.filter(q => q.armed).length < (wanted >= 5 ? 2 : 1)) arm(c); } }
-  let near = 1e9; for (const c of cops) near = Math.min(near, Math.hypot(c.x - player.x, c.z - player.z));
-  chase.look -= dt; if (chase.look < 0) { chase.look = 0.4; chase.seen = wanted > 0 && cops.some(c => { const d = Math.hypot(c.x - player.x, c.z - player.z); return d < 18 || (d < 75 && clearLine(c.x, c.z, player.x, player.z)); }); }
-  if (chase.seen) { chase.met = true; chase.x = player.x; chase.z = player.z; }
-  // get out of sight and away from where they last had you, and stay that way
-  if (wanted) { if (chase.seen || Math.hypot(player.x - chase.x, player.z - chase.z) < 60) wantedCalm = Math.max(0, wantedCalm - dt * 2); else wantedCalm += dt;
-    if (wantedCalm > 9 + wanted * 3) { wanted = 0; wantedCalm = 0; big('Lost them', 'Wanted level cleared', '#9ef0a8'); for (const c of cops) { c.mode = 'loose'; c.driver = true; } } }
-  const pspd = pc ? Math.hypot(pc.vx, pc.vz) : 0;
-  if (wanted && near < 8 && pspd < 2.5 && !player.swim && !fight.me.dead) { bustT += dt; if (bustT > 2.2) busted(); } else bustT = Math.max(0, bustT - dt);
-  if (!mission.on) { mission.cool -= dt; if (mission.cool < 0) newMission(); }
-  else { mission.t -= dt; const d = Math.hypot(mission.x - player.x, mission.z - player.z);
-    if (d < 7) { const pay = 150 + Math.round(Math.max(0, mission.t) * 12); cash += pay; big('Delivered', '+£' + pay + ' · ' + mission.name, '#9ef0a8'); endMission(3); }
-    else if (mission.t <= 0) { big('Too slow', 'Job cancelled', '#ff4d5e'); endMission(3); } }
   if (cars.filter(c => c.kind === 'civ').length < TRAFFIC && rand() < 0.05) { const c = newCar('civ'); if (!placeAiCar(c)) removeCar(c); }
   for (const c of cars.slice()) if (c.mode === 'loose' && c !== pc && Math.hypot(c.x - player.x, c.z - player.z) > 350) removeCar(c);
   moveLoose(dt); smoke(dt);
-  soundUpdate(dt, near, cops.length);
+  soundUpdate(dt);
 }
-function endMission(cool) { mission.on = false; mission.cool = cool; marker.visible = false; $('mission').hidden = true; }
-// while you are indoors the street waits for you; stay long enough and the police give up
+// while you are indoors the street waits for you
+// while you are indoors the street waits for you
 function updateIndoors(dt) {
-  town.stepInside(dt); fight.rest(dt);
-  if (wanted) { wantedCalm += dt; if (wantedCalm > 9 + wanted * 3) { wanted = 0; wantedCalm = 0; bustT = 0; big('Lost them', 'Wanted level cleared', '#9ef0a8'); for (const c of cars) if (c.kind === 'police' && c.mode === 'police') { c.mode = 'loose'; c.driver = true; } } }
-  if (mission.on) { mission.t -= dt; if (mission.t <= 0) { big('Too slow', 'Job cancelled', '#ff4d5e'); endMission(3); } }
-  soundUpdate(dt, 1e9, 0);
+  town.stepInside(dt);
+  soundUpdate(dt);
 }
-// the police and the ambulance both end your afternoon somewhere else
-function carryOff(x, z) { bustT = 0; wanted = 0; menu.close(); cityMap.clearPoint(); chase.seen = chase.met = false;
-  for (const c of cars.slice()) if (c.kind === 'police' && c !== player.car) removeCar(c);
-  if (player.car) { player.car.mode = 'loose'; player.car.driver = false; player.car = null; }
-  for (const p of peds) if (p.mode === 'angry') { p.mode = 'flee'; p.t = 2; }
-  player.m.visible = true; player.m.userData.act = null; teleport(x, z, camYaw); endMission(2); }
-function busted() { const loss = Math.round(cash * 0.25); cash -= loss; big('Busted', loss ? '-£' + loss + ' fine' : 'Back to Parliament Square', '#4da3ff'); fight.arms.have = { fists: true }; fight.arms.ammo = 0; fight.equip('fists'); carryOff(SPAWN.x, SPAWN.z); }
-function wasted() { const loss = Math.round(cash * 0.15); cash -= loss; carryOff(town.hospital.x, town.hospital.z); big(town.hospital.name, loss ? 'Treatment: -£' + loss : 'Patched up', '#fff'); }
 function place(x, z, h) { Object.assign(player, { x, z, h, gy: undefined, px: undefined, sy: undefined, q: undefined, swim: false, vx: 0, vz: 0, jump: 0, spd: 0 }); collide(player, 0.4); player.m.position.set(player.x, settle(player), player.z); player.m.rotation.set(0, h, 0); camYaw = h; camPitch = 0.16; camInit = false; lastLook = now; }
 function teleport(x, z, h) { place(x, z, h); stream(player.x, player.z, VIEW(1e9, 900)); }
 
@@ -3530,7 +3484,6 @@ function teleport(x, z, h) { place(x, z, h); stream(player.x, player.z, VIEW(1e9
 const camPos = new THREE.Vector3(), camT = new THREE.Vector3(), camOff = new THREE.Vector3(), camFocus = new THREE.Vector3(), focusNow = new THREE.Vector3(); let camInit = false, debugCam = null, camCar = null, camFloor = 0, camReach = 4;
 { const qc = new URLSearchParams(location.search).get('cam'); if (qc) debugCam = qc.split(',').map(Number); }
 function render(dt) {
-  fight.draw(dt);
   if (town.inside && !debugCam) return town.render();
   town.spin(now); cityMap.spin(dt);
   const pc = player.car;
@@ -3547,7 +3500,6 @@ function render(dt) {
     if (c.m.userData.pips) { const on = (now * 4 | 0) % 2; c.m.userData.pips[0].material = on ? M.blue : M.off; c.m.userData.pips[1].material = on ? M.off : M.blue; } }
   showLights();
   if (eyeWheel) { eyeWheel.rotation.z = now * 0.012; for (const h of eyePods) h.rotation.z = -eyeWheel.rotation.z; }
-  if (marker.visible) { ring.rotation.y += dt; beam.material.opacity = 0.22 + Math.sin(now * 4) * 0.08; }
   waterNormals.offset.set(now * 0.006, now * 0.004); waterU.value = now;
   if (pc && now - lastLook > 1.3 && pc.spd > -1) camYaw += angDiff(camYaw, pc.h) * (1 - Math.exp(-3 * dt));
   const tx = player.x, tz = player.z, under = player.gy === undefined ? hAt(tx, tz) : player.gy;
@@ -3588,13 +3540,10 @@ function render(dt) {
   composer.render(dt);
   smooth.release(); upscale.release();
 }
-const stars = $('stars'); let lastHud = '';
 function hud(dt) {
   const pc = player.car, indoors = town.inside;
-  fight.hud(); if (noteT > 0 && (noteT -= dt) <= 0) $('note').classList.remove('on');
+  if (noteT > 0 && (noteT -= dt) <= 0) $('note').classList.remove('on');
   $('mapwrap').hidden = indoors;
-  const s = '£' + cash.toLocaleString('en-GB') + '|' + wanted; if (s !== lastHud) { lastHud = s; $('cash').textContent = '£' + cash.toLocaleString('en-GB'); stars.innerHTML = '<b>' + '★'.repeat(wanted) + '</b>' + '★'.repeat(5 - wanted); }
-  stars.classList.toggle('flash', wanted > 0 && wantedCalm < 1);
   $('speed').innerHTML = pc ? Math.round(Math.abs(pc.spd) * 2.237) + '<small>mph</small>' + ((pc.dmg || 0) >= 5 ? '<small class="dmg">' + Math.round(pc.dmg) + '% damaged</small>' : '') : '';
   let nm = 'Westminster', bd = 75; for (const b of named) { const d = Math.hypot(b.x - player.x, b.z - player.z); if (d < bd) { bd = d; nm = b.n; } }
   let street = '', sd = 16; for (const q of gGet(nameGrid, player.x, player.z)) { const k = closestOnSeg(q[0], q[1], q[2], q[3], player.x, player.z), d = Math.hypot(k[0] - player.x, k[1] - player.z) - q[5] / 2; if (d < sd) { sd = d; street = q[4]; } }
@@ -3603,12 +3552,11 @@ function hud(dt) {
   $('coords').textContent = indoors ? '' : lat.toFixed(4) + '° N  ' + Math.abs(lon).toFixed(4) + '° W';
   let hint = '';
   if (started && indoors) hint = town.hint(); else if (started) { if (pc) { if (pc.over) hint = isTouch ? 'Press Go to flip back over' : '<kbd>W</kbd> flip back over'; else if (Math.hypot(pc.vx, pc.vz) < 9 && !isTouch) hint = '<kbd>E</kbd> get out'; } else if (!player.swim) { let nearC = null; for (const c of cars) { if (!c.sink && Math.hypot(c.x - player.x, c.z - player.z) < 5) { nearC = c; break; } }
-    if (nearC) hint = (isTouch ? 'Tap Get in:' : '<kbd>E</kbd>') + (nearC.driver ? (nearC.kind === 'police' ? ' steal police car' : ' carjack') : (isTouch ? ' car' : ' get in')); const there = town.hint(); if (there) hint = there; }
+    if (nearC) hint = isTouch ? 'Tap Get in' : '<kbd>E</kbd> get in'; const there = town.hint(); if (there) hint = there; }
     if (!hint && !photoOpen && photos.length && !isTouch) { for (const p of photos) if (Math.hypot(p[0] - player.x, p[1] - player.z) < 20) { hint = '<kbd>V</kbd> real street photo here'; break; } }
     if (photoOpen && Math.hypot(photoOpen[0] - player.x, photoOpen[1] - player.z) > 70) closePhoto();
-    if (bustT > 0.2) hint = 'Police closing in. Move!'; }
+    }
   if ($('hint').innerHTML !== hint) $('hint').innerHTML = hint;
-  if (mission.on) { $('mtime').textContent = Math.max(0, Math.ceil(mission.t)) + 's'; $('arrow').style.transform = 'rotate(' + (-angDiff(camYaw, Math.atan2(mission.x - player.x, mission.z - player.z))) + 'rad)'; }
   if (bigT > 0) { bigT -= dt; if (bigT <= 0) $('big').classList.remove('on'); }
   const W = 360, R = W / 2, z = mapZoom; mini.save(); mini.clearRect(0, 0, W, W); mini.fillStyle = '#5d6461'; mini.fillRect(0, 0, W, W);
   const phi = Math.atan2(Math.cos(camYaw), Math.sin(camYaw)), th = -PI / 2 - phi;
@@ -3616,12 +3564,9 @@ function hud(dt) {
   mini.drawImage(mapImg, 0, 0);
   cityMap.mini(mini, z);
   for (const t of town.stations) { mini.fillStyle = '#e1251b'; mini.beginPath(); mini.arc((t.x + MAPH) * MS, (t.z + MAPH) * MS, 6 / z, 0, TAU); mini.fill(); mini.fillStyle = '#1c3f94'; mini.fillRect((t.x + MAPH) * MS - 8 / z, (t.z + MAPH) * MS - 1.8 / z, 16 / z, 3.6 / z); }
-  for (const c of cars) if (c.kind === 'police' && c.mode === 'police') { mini.fillStyle = (now * 4 | 0) % 2 ? '#ff3040' : '#3a7bff'; mini.beginPath(); mini.arc((c.x + MAPH) * MS, (c.z + MAPH) * MS, 5 / z, 0, TAU); mini.fill(); }
   mini.restore();
-  for (const [t, colour] of [[cityMap.nav.point, '#c64bff'], [town.hospital, '#ffffff']]) { if (!t) continue; const dx = (t.x - player.x) * MS * z, dz = (t.z - player.z) * MS * z, c = Math.cos(th), s2 = Math.sin(th); let x = dx * c - dz * s2, y = dx * s2 + dz * c; const l = Math.hypot(x, y); if (l > R - 12) { if (t === town.hospital) continue; x *= (R - 12) / l; y *= (R - 12) / l; }
-    mini.fillStyle = colour; mini.strokeStyle = '#1b1300'; mini.lineWidth = 3; mini.beginPath(); mini.arc(R + x, R + y, 9, 0, TAU); mini.fill(); mini.stroke(); if (t === town.hospital) { mini.fillStyle = '#d8232a'; mini.fillRect(R + x - 5, R + y - 1.8, 10, 3.6); mini.fillRect(R + x - 1.8, R + y - 5, 3.6, 10); } }
-  if (mission.on) { const dx = (mission.x - player.x) * MS * z, dz = (mission.z - player.z) * MS * z, c = Math.cos(th), s2 = Math.sin(th); let x = dx * c - dz * s2, y = dx * s2 + dz * c; const l = Math.hypot(x, y); if (l > R - 12) { x *= (R - 12) / l; y *= (R - 12) / l; }
-    mini.fillStyle = '#ffb020'; mini.strokeStyle = '#1b1300'; mini.lineWidth = 3; mini.beginPath(); mini.arc(R + x, R + y, 9, 0, TAU); mini.fill(); mini.stroke(); }
+  { const t = cityMap.nav.point; if (t) { const dx = (t.x - player.x) * MS * z, dz = (t.z - player.z) * MS * z, c = Math.cos(th), s2 = Math.sin(th); let x = dx * c - dz * s2, y = dx * s2 + dz * c; const l = Math.hypot(x, y); if (l > R - 12) { x *= (R - 12) / l; y *= (R - 12) / l; }
+    mini.fillStyle = '#c64bff'; mini.strokeStyle = '#1b1300'; mini.lineWidth = 3; mini.beginPath(); mini.arc(R + x, R + y, 9, 0, TAU); mini.fill(); mini.stroke(); } }
   const ph = pc ? pc.h : player.h, a = Math.atan2(Math.cos(ph), Math.sin(ph)) + th;
   mini.save(); mini.translate(R, R); mini.rotate(a + PI / 2); mini.fillStyle = '#fff'; mini.strokeStyle = '#000'; mini.lineWidth = 2; mini.beginPath(); mini.moveTo(0, -13); mini.lineTo(9, 10); mini.lineTo(0, 5); mini.lineTo(-9, 10); mini.closePath(); mini.fill(); mini.stroke(); mini.restore();
 }
@@ -3662,7 +3607,7 @@ $('goW').addEventListener('click', () => { go.click(); toWhitehall(); });
 go.addEventListener('click', () => { started = true; $('start').hidden = true; startAudio(); if (!isTouch) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } big('Westminster', 'London SW1', '#ffb020'); });
 await breathe(96, 'Final touches');
 optimiseScene();
-{ const uses = new Map(), skip = new Set([sky, water, marker, ...cars.map(c => c.m), ...peds.map(q => q.m), player.m, ...boats.map(b => b.m)]);
+{ const uses = new Map(), skip = new Set([sky, water, ...cars.map(c => c.m), ...peds.map(q => q.m), player.m, ...boats.map(b => b.m)]);
   const walk = o => { if (skip.has(o)) return; if (releasable(o)) uses.set(o.geometry, (uses.get(o.geometry) || 0) + 1); for (const ch of o.children) walk(ch); };
   scene.children.forEach(walk); culls.forEach(c => walk(c.o)); for (const l of lazy) if (l.far) walk(l.far);
   for (const [g, n] of uses) if (n === 1) release(g); }
@@ -3688,20 +3633,20 @@ function listWalls(x0, z0, x1, z1) { const out = [];
         out.push({ name: b.n || '', a: [a[0], a[1]], b: [c[0], c[1]], y0: +(b.base + from).toFixed(2), y1: +(b.base + to).toFixed(2), wanted: mx >= x0 && mx <= x1 && mz >= z0 && mz <= z1 }); } } }
   return out; }
 function note(text) { $('note').textContent = text; $('note').classList.add('on'); noteT = 2.4; }
-{ const G = { THREE, scene, camera, renderer, data, roads, buildings, player, cars, peds, mission, mapImg, MAPH, MS, WORLD, LAT0, LON0, rand, clamp, angDiff, bbox, closestOnSeg, K, joy,
-    hAt, groundAt, buildingAt, inWaterRaw, onRoad, roadGap, collide, clearLine, nudge, hurt, reach, addWanted, big, burst, tone, note, animate: (m, v, dt) => animPerson(m, v, dt, false), place, teleport, wasted,
-    get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; lastLook = now; }, get camPitch() { return camPitch; }, set camPitch(v) { camPitch = v; }, get night() { return night; }, get cash() { return cash; },
-    get state() { return { wanted }; }, get health() { return fight.me.health; }, get arms() { return fight.arms; }, heal: n => fight.heal(n), give: (w, n) => fight.give(w, n),
-    spend(n) { if (cash < n) { note('Not enough cash'); return false; } cash -= n; return true; }, pay(n) { cash += n; },
+{ const G = { THREE, scene, camera, renderer, data, roads, buildings, player, cars, peds, mapImg, MAPH, MS, WORLD, LAT0, LON0, rand, clamp, angDiff, bbox, closestOnSeg, K, joy,
+    hAt, groundAt, buildingAt, inWaterRaw, onRoad, roadGap, collide, clearLine, nudge, hurt, reach, big, burst, tone, note, animate: (m, v, dt) => animPerson(m, v, dt, false), place, teleport, place,
+    get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; lastLook = now; }, get camPitch() { return camPitch; }, set camPitch(v) { camPitch = v; }, get night() { return night; },
+
+
     route(x, z, tx, tz) { const from = netVertex(carNet, x, z) ? [x, z] : nearestNetPoint(carNet, x, z), to = netVertex(carNet, tx, tz) ? [tx, tz] : nearestNetPoint(carNet, tx, tz); if (player.car) { const r = route(carNet, from[0], from[1], to[0], to[1], 90000, true), e = r && r[r.length - 1], v = netVertex(carNet, to[0], to[1]), q = v && carNet.lines[v[0]].p[v[1]]; if (e && q && Math.hypot(e[0] - q[0], e[1] - q[1]) < 25) return r; } return route(carNet, from[0], from[1], to[0], to[1], 90000); },
     buildingsNear(x, z) { const out = new Set(); for (const dx of [-14, 0, 14]) for (const dz of [-14, 0, 14]) for (const b of gGet(bGrid, x + dx, z + dz)) out.add(b); return out; },
     solid(x, z, r) { gAdd(tGrid, x - 2, z - 2, x + 2, z + 2, [x, z, r]); },
-    cops: (x, z, r) => wanted > 0 && cars.some(c => c.kind === 'police' && c.mode === 'police' && Math.hypot(c.x - x, c.z - z) < r),
+
     carWithin(r) { let d = 0; for (const c of cars) { if (c.sink) continue; const v = Math.hypot(c.x - player.x, c.z - player.z); if (v < r && (!d || v < d)) d = v || 0.01; } return d; },
     person() { return makePerson(1 + (rand() * (CIVILIANS - 1) | 0)); },
     seated(x, y, z, h, r) { const P = PEOPLE[1 + (r * (CIVILIANS - 1) | 0)]; return P.real === undefined ? null : folk.place(P.real, 'sit', x, y, z, h, P.tall); },
     holdIn(m, thing) { if (m.userData.real) folk.hold(m, thing); else { thing.position.set(0, -0.28, 0); m.userData.by.foreR.add(thing); } },
-    newJob() { if (!mission.on) newMission(); }, cancelJob() { endMission(25); },
+
     toggle(what) { if (what === 'night') setNight(!night); else setRain(!raining); },
     // the nearest stretch of road: the point on it beside you, and which way it runs
     kerb(reach = 35) { let best = null, bd = reach; for (const dx of [-CELL, 0, CELL]) for (const dz of [-CELL, 0, CELL]) for (const [li, i] of gGet(carNet.sg, player.x + dx, player.z + dz)) { const L = carNet.lines[li], a = L.p[i], b = L.p[i + 1], q = closestOnSeg(a[0], a[1], b[0], b[1], player.x, player.z), d = Math.hypot(q[0] - player.x, q[1] - player.z); if (d < bd) { bd = d; best = { L, q, h: Math.atan2(b[0] - a[0], b[1] - a[1]) }; } } return best; },
@@ -3713,12 +3658,12 @@ function note(text) { $('note').textContent = text; $('note').classList.add('on'
       for (const m of [0, 6, -6, 12, -12]) { const px = q[0] + sx * side * L.w / 4 + Math.sin(h) * m, pz = q[1] + sz * side * L.w / 4 + Math.cos(h) * m; if (!cars.some(c => Math.hypot(c.x - px, c.z - pz) < 5.5)) { x = px; z = pz; break; } }
       const c = newCar('civ', type); Object.assign(c, { x, z, h, mode: 'loose', driver: false, gy: L.br ? undefined : hAt(x, z) + 0.1 }); return c; }
   };
-  menu = G.menu = createMenu(); fight = createFighting(G); G.city = town = createCity(G); G.map = cityMap = createCityMap(G); }
+  menu = G.menu = createMenu(); G.city = town = createCity(G); G.map = cityMap = createCityMap(G); }
 stream(player.x, player.z, 1e9);
-window.__game = { get fight() { return fight; }, get town() { return town; }, get cityMap() { return cityMap; }, get menu() { return menu; }, interact, wasted, teleport, step(dt) { started = true; $('start').hidden = true; tick(dt); }, camera, keys, update, collide, buildingAt, inWaterRaw, onRoad, carNet, toggleCar, addWanted, busted, newMission, mission, cells: { eGrid, tGrid, wallGrid, GW, ci }, SPAWN,
+window.__game = { get town() { return town; }, get cityMap() { return cityMap; }, get menu() { return menu; }, interact, teleport, step(dt) { started = true; $('start').hidden = true; tick(dt); }, camera, keys, update, collide, buildingAt, inWaterRaw, onRoad, carNet, toggleCar, cells: { eGrid, tGrid, wallGrid, GW, ci }, SPAWN,
   // advance the simulation without waiting for the screen, for testing
   sim(seconds, each) { started = true; $('start').hidden = true; const dt = 1 / 60; for (let t = 0; t < seconds; t += dt) { now += dt; if (each && each(t) === false) break; update(dt); } },
-  get state() { return { wanted, cash, bustT, wantedCalm, seen: chase.seen }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
+  get state() { return { night, raining }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
   get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, arches, info() { return renderer.info.render; } };
 requestAnimationFrame(frame);
 progress(100, 'Ready'); $('prog').hidden = true; go.disabled = false; $('goW').disabled = false; go.textContent = 'Start'; try { go.focus({ preventScroll: true }); } catch (e) { go.focus(); }

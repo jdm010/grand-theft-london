@@ -4,21 +4,20 @@
 
 ![Grand Theft London gameplay in Whitehall](og.jpg)
 
-An open-world driving and walking game set in central London, running entirely in the browser. A hobby project, not for sale.
+A free-roam driving and walking game set in central London, running entirely in the browser. A hobby project, not for sale.
 
-Built from open data rather than invented streets: OpenStreetMap roads, parks, buildings and the Thames from Hyde Park to St Paul's and Southwark, building heights and setbacks from Environment Agency lidar, trees from the GLA/GiGL tree records, with photo-textured surfaces, photographed skies, skeletal people, black cabs, double-deckers, working traffic lights, one-way streets, fighting, the Tube, courier jobs and a phone.
+Built from open data rather than invented streets: OpenStreetMap roads, parks, buildings and the Thames from Hyde Park to St Paul's and Southwark, building heights and setbacks from Environment Agency lidar, trees from the GLA/GiGL tree records, with photo-textured surfaces, photographed skies, skeletal people, black cabs, double-deckers, working traffic lights, one-way streets, the Tube and a phone.
 
 ## Features
 
-- **1:1 central London** — real road layout, building footprints and heights, parks, the Thames and its bridges, named streets and places.
-- **Driving and walking** — enter almost any vehicle, including black cabs, police cars and double-deckers, or explore on foot. Third-person camera, sprinting and jumping.
+- **1:1 central London** — real road layout, building footprints and heights, parks, the Thames and its bridges, named streets and places, and hand-modelled landmarks from Big Ben and St Paul's to the London Eye and UCL's Wilkins Building.
+- **Free roam** — no missions or scores. Drive, walk, explore and watch the city go by.
+- **Driving and walking** — get into almost any vehicle on the street, including black cabs, vans and double-deckers, or explore on foot. Third-person camera, sprinting and jumping.
 - **Traffic** — cars keep left, obey one-way streets and cycle through working traffic lights. Parked cars face the right way.
-- **Police** — a wanted system with responding units, armed response at higher stars, and escape by breaking line of sight.
-- **Fighting** — fists, a cricket bat and a pistol, with health, panicking crowds and people who hit back.
-- **The city** — full map with pan and zoom, waypoints and routes, Tube travel, walk-in interiors, a phone with jobs, taxis and deliveries.
-- **Atmosphere** — day/night cycle, rain, photographic skies, two quality modes (`G` switches graphics quality, `T` switches art style).
+- **The city** — full map with pan and zoom, waypoints and routes, Tube travel, walk-in pubs, cafés and shops, and a phone for taxis, car drop-off, day/night and rain.
+- **Atmosphere** — day/night, rain, photographic skies, two graphics quality modes (`G`) and two art styles (`T`).
 - **Phone version** — the central 2 km is playable on phones and tablets with on-screen touch controls.
-- **Synthesised audio** — generated engine, traffic, tyres, wind, footsteps and the Westminster Quarters; no audio files.
+- **Synthesised audio** — generated engine, traffic, tyres, wind, footsteps, birds, water and the Westminster Quarters; no audio files.
 
 ## Controls
 
@@ -26,17 +25,15 @@ Built from open data rather than invented streets: OpenStreetMap roads, parks, b
 | --- | --- |
 | WASD or arrows, mouse | Move, drive and look |
 | E | Get in or out of cars, use doors and the Tube |
-| Click or F | Attack |
-| 1, 2, 3 | Fists, cricket bat, pistol |
 | M | Map: drag, zoom, click to set a waypoint |
-| P | Phone: jobs, taxi, car drop-off |
+| P | Phone: taxi, car drop-off, day/night, rain |
 | Space | Handbrake or jump |
 | Q | Horn |
 | Shift | Sprint |
 | N / R / U | Day–night / rain / sound |
 | J | Jump to Whitehall |
-| G / T | Graphics quality / art style |
 | V | Street-level photo near you |
+| G / T | Graphics quality / art style |
 | H | Hide the help panel |
 
 ## Running locally
@@ -58,7 +55,9 @@ npm run build
 npm test
 ```
 
-`npm test` launches a local server and headless Chrome, loads the game, checks that it starts without console or page errors, and checks the loading retry path. It needs Google Chrome installed (`CHROME_PATH` overrides the binary).
+`npm test` launches a local server and headless Chrome, loads the game, checks that it starts and renders without console or page errors, and checks the loading retry path. It needs Google Chrome installed (`CHROME_PATH` overrides the binary).
+
+`python3 tools/validate_map.py westminster/map.json` runs data sanity checks on the map (suspicious height-to-footprint outliers, buildings standing in water, landmarks sitting inside unrelated blocks, and the Thames water level against the banks).
 
 ## Project layout
 
@@ -70,13 +69,12 @@ westminster/
   src/                  game source (ES modules, three.js)
     main.js             engine, world building, vehicles, HUD, audio
     city.js citymap.js  phone, interiors, Tube, full map and routing
-    fight.js            combat, health, weapons
     detail.js landmarks.js people.js vehicles.js surfaces.js skies.js lod.js taa.js
     template.html       page shell and HUD markup/CSS
     retry.js            download retry helpers
   map.json phone.json world-*.json   map data (OSM/lidar derived)
   people/ vehicles/ surfaces/ skies/  assets
-tools/                  build script and data-conversion scripts
+tools/                  build script, data-conversion scripts and map validation
 ```
 
 ## How it is made
@@ -90,6 +88,12 @@ tools/                  build script and data-conversion scripts
 - **Bus:** ["London Bus 3D"](https://github.com/vasyl-pavlyuchok/london-bus-3d) by Vasyl Pavlyuchok, CC BY 4.0, modified.
 - **Sky photos:** Poly Haven, CC0.
 - **Rendering:** three.js, N8AO.
+
+### Keeping the map accurate
+
+OpenStreetMap sometimes maps structures that are not plain blocks: the London Eye is several `building=yes` ways with `attraction=big_wheel` and dozens of 3D parts, and a few OSM buildings sit over the Thames as piers. The build treats the London Eye wheel, boarding base and A-frame as hand-modelled landmarks, carves the terrain floor below the river surface inside water polygons, and uses OSM's `building:part`, `height`, `roof:shape` and lidar tiers elsewhere. UCL's Wilkins Building is given its Portland-stone front, portico and dome by hand, with the Main Quad lawn added to the park data.
+
+To extend this, prefer authoritative attributes over heuristics: OSM `building:part` / `attraction` / `man_made` / `3dmr` tags, OSM heights, EA lidar DSM/DTM for roof steps, and official listed-building/registry data for landmark architecture. `tools/validate_map.py` flags the usual failure modes before publishing.
 
 ## Licence
 

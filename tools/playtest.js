@@ -37,16 +37,4 @@ window.PT = {
     for (const k in g.keys) g.keys[k] = false;
     return { dist: Math.round(dist), topMph: Math.round(top * 2.237), stuck, stuckAt, maxJump: +maxJump.toFixed(2), sank: splashes > 0, end: [Math.round(car.x), Math.round(car.z)], state: g.state, cars: g.cars.length };
   },
-  police(stars = 3, sec = 60) { const g = window.__game, p = g.player; if (p.car) { p.car.vx = p.car.vz = 0; } g.addWanted(stars); let first = null, bust = null, n = 0, maxCops = 0, sunk = 0, minD = 1e9; const start = [p.x, p.z];
-    g.sim(sec, t => { const cops = g.cars.filter(c => c.mode === 'police'); maxCops = Math.max(maxCops, cops.length); for (const c of cops) { const d = Math.hypot(c.x - p.x, c.z - p.z); minD = Math.min(minD, d); if (first === null && d < 12) first = t; if (c.sink && !c.counted) { c.counted = 1; sunk++; } } if (g.state.wanted === 0 && t > 1) { bust = t; return false; } });
-    return { start: start.map(Math.round), maxCops, firstArrived: first && +first.toFixed(1), clearedAt: bust && +bust.toFixed(1), closest: Math.round(minD), copsSunk: sunk, state: g.state, at: [Math.round(p.x), Math.round(p.z)], inCar: !!p.car }; },
 };
-// can a driver actually get away?
-PT.escape = (stars = 1, tries = 4) => { const g = window.__game, p = g.player, res = [];
-  for (let k = 0; k < tries; k++) { g.busted(); g.sim(8); PT.drive(8); g.addWanted(stars); let t = 0, caught = false, lost = null, far = 0;
-    const r = PT.drive(100); res.push({ stuck: r.stuck, wanted: g.state.wanted, inCar: !!p.car, dist: r.dist }); }
-  return res; };
-// slip away: get 200 m from the scene, out of sight, and keep still
-PT.hide = (stars) => { const g = window.__game, p = g.player; g.busted(); g.sim(8); g.addWanted(stars); g.sim(1);
-  const q = g.carNet.lines.flatMap(L => L.p).find(q => { const d = Math.hypot(q[0] - p.x, q[1] - p.z); return d > 330 && d < 380; }); p.x = q[0] + 5; p.z = q[1] + 3; p.gy = p.px = undefined; g.collide(p, 0.4);
-  let t0 = null; g.sim(60, t => { if (g.state.wanted === 0 && t0 === null) { t0 = t; return false; } }); return { stars, clearedAfter: t0 && +t0.toFixed(1), state: g.state, moved: Math.round(Math.hypot(p.x - q[0], p.z - q[1])) }; };

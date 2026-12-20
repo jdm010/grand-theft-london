@@ -1,6 +1,5 @@
 // The city you can use: Tube stations that take you across town, shops, pubs and cafés you can walk into, and your phone.
 import * as THREE from 'three';
-import { WEAPONS } from './fight.js';
 
 const PI = Math.PI;
 // entrance positions, latitude and longitude, to within a few tens of metres
@@ -55,10 +54,9 @@ export function createCity(G) {
   const fade = document.getElementById('fade'); let trip = null;
   function journey(title, x, z, h) { trip = { t: 0, x, z, h, moved: false }; fade.textContent = title; fade.classList.add('on'); menu.close(); }
   function ride(from, to) {
-    if (!G.spend(5)) return;
     const [x, z] = openSpot(to.x - 1.2, to.z + 0.4, 0.5); journey('Tube to ' + to.name, x, z, Math.atan2(to.x - x, to.z - z) + PI);
   }
-  const tubeMenu = from => menu.show('tube', () => ({ title: from.name + ' station', sub: 'Single fare £5', rows: stations.filter(s => s !== from).map(s => ({ s, d: Math.hypot(s.x - from.x, s.z - from.z) })).sort((a, b) => a.d - b.d).map(({ s, d }) => ({ label: s.name, note: (d / 1000).toFixed(1) + ' km', off: G.cash < 5, act: () => ride(from, s) })) }));
+  const tubeMenu = from => menu.show('tube', () => ({ title: from.name + ' station', sub: 'Travel across London', rows: stations.filter(s => s !== from).map(s => ({ s, d: Math.hypot(s.x - from.x, s.z - from.z) })).sort((a, b) => a.d - b.d).map(({ s, d }) => ({ label: s.name, note: (d / 1000).toFixed(1) + ' km', act: () => ride(from, s) })) }));
 
   // ---- doors of real shops, pubs and cafés ----
   const shops = new Map(), all = [];
@@ -147,7 +145,6 @@ export function createCity(G) {
     return { g, blocks, people, staff };
   }
   function enter(door) {
-    if (G.cops(door.x, door.z, 14)) { G.note('The police are watching the door'); return; }
     const built = build(door.kind, door.name); room.add(built.g);
     inside = { door, ...built, fov: G.camera.fov, exposure: G.renderer.toneMappingExposure };
     room.add(player.m); player.x = 0; player.z = 5.5; player.gy = 0; player.sy = player.q = player.px = undefined; player.h = PI; player.vx = player.vz = player.spd = player.jump = 0; player.swim = false;
@@ -162,10 +159,6 @@ export function createCity(G) {
     inside = null; menu.close(); G.scene.add(player.m);
     G.place(d.x, d.z, Math.atan2(d.nx, d.nz)); if (!quiet) G.burst(260, 0.8, 0.14, 0.14);
   }
-  const counter = () => menu.show('shop', () => { const P = PLACES[inside.door.kind];
-    const rows = P.menu.map(([label, price, heals]) => ({ label, note: '£' + price + (heals >= 100 ? ' · full health' : ' · +' + heals + ' health'), off: G.cash < price || G.health >= 100, act: () => { if (G.spend(price)) { G.heal(heals); G.burst(1400, 1.5, 0.05, 0.1); } } }));
-    if (P.bat) rows.push({ label: 'Cricket bat', note: G.arms.have.bat ? 'yours' : '£' + P.bat, off: !!G.arms.have.bat || G.cash < P.bat, act: () => { if (G.spend(P.bat)) G.give('bat'); } });
-    return { title: inside.door.name, sub: 'Cash £' + G.cash + ' · Health ' + Math.round(G.health), rows }; });
   function stepInside(dt) {
     const K = G.K;
     let f = (K('KeyW') || K('ArrowUp') ? 1 : 0) - (K('KeyS') || K('ArrowDown') ? 1 : 0), s = (K('KeyD') || K('ArrowRight') ? 1 : 0) - (K('KeyA') || K('ArrowLeft') ? 1 : 0);
@@ -186,21 +179,17 @@ export function createCity(G) {
   }
 
   // ---- your phone ----
-  function carHere(type, price) {
-    if (player.car) return G.note('You are already driving'); if (!G.roadBeside()) return G.note('Stand near a road first'); if (!G.spend(price)) return;
+  function carHere(type) {
+    if (player.car) return G.note('You are already driving'); if (!G.roadBeside()) return G.note('Stand near a road first');
     G.sendCar(type); menu.close(); G.big('Dropped off', 'Parked at the nearest kerb', '#9ef0a8');
   }
-  const fare = () => G.map.nav.point ? 8 + Math.round(Math.hypot(G.map.nav.point.x - player.x, G.map.nav.point.z - player.z) / 90) : 0;
   function phone() {
     if (inside) return G.note('No signal in here');
-    menu.show('phone', () => ({ title: 'Phone', sub: 'Cash £' + G.cash, rows: [
+    menu.show('phone', () => ({ title: 'Phone', sub: 'Free roam', rows: [
       { label: 'Map', note: 'M', act: () => { menu.close(); G.map.show(); } },
-      G.mission.on ? { label: 'Cancel courier job', note: G.mission.name, act: () => G.cancelJob() } : { label: 'Courier job', note: 'send me one', act: () => { G.newJob(); menu.close(); } },
-      { label: 'Taxi to waypoint', note: G.map.nav.point ? (G.state.wanted ? 'not with police after you' : '£' + fare()) : 'set one on the map', off: !G.map.nav.point || !!G.state.wanted || !!player.car || G.cash < fare(), act: () => { const p = G.map.nav.point; if (!G.spend(fare())) return; const [x, z] = openSpot(p.x, p.z, 0.5); G.map.clearPoint(); journey('Taxi', x, z, player.h); } },
-      { label: 'Hail a black cab', note: '£15', off: G.cash < 15, act: () => carHere('taxi', 15) },
-      { label: 'Have a car dropped off', note: '£60', off: G.cash < 60, act: () => carHere('sedan-sports', 60) },
-      G.arms.have.bat ? { label: WEAPONS.bat.name, note: 'yours', off: true, act() {} } : { label: 'Courier a cricket bat', note: '£80', off: G.cash < 80, act: () => { if (G.spend(80)) G.give('bat'); } },
-      G.arms.have.pistol ? { label: '24 rounds', note: '£60', off: G.cash < 60, act: () => { if (G.spend(60)) G.give('pistol', 24); } } : { label: 'A pistol from a man you know', note: '£350 · 24 rounds', off: G.cash < 350, act: () => { if (G.spend(350)) G.give('pistol', 24); } },
+      { label: 'Taxi to waypoint', note: G.map.nav.point ? 'take a cab' : 'set one on the map', off: !G.map.nav.point || !!player.car, act: () => { const p = G.map.nav.point; const [x, z] = openSpot(p.x, p.z, 0.5); G.map.clearPoint(); journey('Taxi', x, z, player.h); } },
+      { label: 'Hail a black cab', note: 'to the kerb', act: () => carHere('taxi') },
+      { label: 'Have a car dropped off', note: 'to the kerb', act: () => carHere('sedan-sports') },
       { label: 'Day / night', note: 'N', act: () => G.toggle('night') },
       { label: 'Rain', note: 'R', act: () => G.toggle('rain') }
     ] }));
@@ -210,7 +199,7 @@ export function createCity(G) {
   const station = () => stations.find(s => Math.hypot(s.x - player.x, s.z - player.z) < 3.4);
   const door = () => { let best = null, bd = 2.4; for (const d of near) { const v = Math.hypot(d.x - player.x, d.z - player.z); if (v < bd) { bd = v; best = d; } } return best; };
   function hint() {
-    if (inside) return player.z > 5.7 && Math.abs(player.x) < 1.4 ? '<kbd>E</kbd> leave' : player.z < -3 ? '<kbd>E</kbd> order at the counter' : '';
+    if (inside) return player.z > 5.7 && Math.abs(player.x) < 1.4 ? '<kbd>E</kbd> leave' : '';
     if (player.car || player.swim) return '';
     const s = station(); if (s) return '<kbd>E</kbd> Tube from ' + s.name;
     const d = door(), car = G.carWithin(2.8); if (d && !(car && car < Math.hypot(d.x - player.x, d.z - player.z))) return '<kbd>E</kbd> enter ' + d.name.replace(/[<>&]/g, '') + ' (' + PLACES[d.kind].word + ')';
@@ -219,7 +208,7 @@ export function createCity(G) {
   // E, when it is not about a car
   function use() {
     if (trip) return true;
-    if (inside) { if (menu.open) menu.close(); else if (player.z > 5.7 && Math.abs(player.x) < 1.4) leave(); else if (player.z < -3) counter(); return true; }
+    if (inside) { if (menu.open) menu.close(); else if (player.z > 5.7 && Math.abs(player.x) < 1.4) leave(); return true; }
     if (player.car || player.swim) return false;
     const s = station(), d = door(), car = G.carWithin(2.8); if (car && !s) { if (!d || car < Math.hypot(d.x - player.x, d.z - player.z)) return false; }
     if (s) { tubeMenu(s); return true; } if (d) { enter(d); return true; }
@@ -233,8 +222,7 @@ export function createCity(G) {
     marks.forEach((m, i) => { const d = near[i]; m.visible = !!d; if (d) { m.position.set(d.x, G.groundAt(d.x, d.z), d.z); m.rotation.y = Math.atan2(d.nx, d.nz); } });
     for (const s of stations) s.g.visible = Math.hypot(s.x - player.x, s.z - player.z) < 420;
   }
-  const hospital = (() => { const lat = 51.4988, lon = -0.1187, [x, z] = openSpot((lon - G.LON0) * 111320 * Math.cos(G.LAT0 * PI / 180), (G.LAT0 - lat) * 110540, 1); return { name: "St Thomas' Hospital", x, z }; })();
-  return { stations, hospital, doorsIn, enter, leave, use, hint, update, stepInside, render, phone, openSpot, tubeMenu, room,
+  return { stations, doorsIn, enter, leave, use, hint, update, stepInside, render, phone, openSpot, tubeMenu, room,
     get inside() { return !!inside; }, get where() { return inside ? inside.door.name : ''; }, get travelling() { return !!trip; }, get near() { return near; },
     spin(t) { for (const m of marks) if (m.visible) { m.children[0].rotation.y = t * 2; m.children[0].position.y = 2.55 + Math.sin(t * 3) * 0.06; } } };
 }

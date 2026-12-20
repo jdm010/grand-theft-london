@@ -16,7 +16,7 @@ export function createCityMap(G) {
     const x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2, list = seen.get(name) || []; if (list.some(q => Math.hypot(q[0] - x, q[1] - z) < 260)) continue; list.push([x, z]); seen.set(name, list); let t = Math.atan2(b[1] - a[1], b[0] - a[0]); if (t > Math.PI / 2) t -= Math.PI; if (t < -Math.PI / 2) t += Math.PI; streets.push([x, z, t, name]); } }
 
   // ---- route ----
-  const target = () => nav.point || (G.mission.on ? G.mission : null);
+  const target = () => nav.point;
   function plan() {
     const t = target(), p = G.player; if (!t) { nav.path = null; nav.to = null; return; }
     let path = G.route(p.x, p.z, t.x, t.z);
@@ -58,12 +58,9 @@ export function createCityMap(G) {
     if (s > 4) for (const d of G.city.doorsIn(view.x, view.z, Math.max(W, H) / 2 / s)) { dot(d.x, d.z, 3.5, '#7fe0c0'); if (s > 7) text(d.name, sx(d.x), sz(d.z) - 10 * k, 10, '#bdf3e2'); }
     for (const [name, x, z] of G.data.pts || []) { dot(x, z, 3, '#fff'); if (s > 0.28) text(name, sx(x), sz(z) + 11 * k, 11); }
     for (const t of G.city.stations) { dot(t.x, t.z, 7, '#e1251b'); g.fillStyle = '#1c3f94'; g.fillRect(sx(t.x) - 10 * k, sz(t.z) - 2 * k, 20 * k, 4 * k); if (s > 0.45) text(t.name, sx(t.x), sz(t.z) - 14 * k, 11, '#9fc1ff'); }
-    { const h = G.city.hospital; dot(h.x, h.z, 9, '#fff'); g.fillStyle = '#d8232a'; g.fillRect(sx(h.x) - 5 * k, sz(h.z) - 1.8 * k, 10 * k, 3.6 * k); g.fillRect(sx(h.x) - 1.8 * k, sz(h.z) - 5 * k, 3.6 * k, 10 * k); if (s > 0.45) text(h.name, sx(h.x), sz(h.z) + 17 * k, 11); }
-    if (G.mission.on) { dot(G.mission.x, G.mission.z, 9, '#ffb020'); text('Delivery', sx(G.mission.x), sz(G.mission.z) - 17 * k, 12, '#ffcf6b'); }
     if (nav.point) { dot(nav.point.x, nav.point.z, 9, '#c64bff'); dot(nav.point.x, nav.point.z, 3, '#fff'); }
-    for (const c of G.cars) if (c.kind === 'police' && c.mode === 'police') dot(c.x, c.z, 6, '#4da3ff');
     { const c = G.player.car, h = c ? c.h : G.player.h; g.save(); g.translate(sx(G.player.x), sz(G.player.z)); g.rotate(Math.PI - h); g.scale(k, k); g.beginPath(); g.moveTo(0, -13); g.lineTo(9, 10); g.lineTo(0, 5); g.lineTo(-9, 10); g.closePath(); g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2; g.fill(); g.stroke(); g.restore(); }
-    info.textContent = nav.point ? 'Waypoint ' + distance(length()) + ' by road' : G.mission.on ? 'Delivery ' + distance(length()) + ' by road' : 'Click anywhere to set a waypoint';
+    info.textContent = nav.point ? 'Waypoint ' + distance(length()) + ' by road' : 'Click anywhere to set a waypoint';
     dirty = false;
   }
   const distance = d => d < 950 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(1) + ' km';

@@ -8,7 +8,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Grand Theft London">
 <meta property="og:title" content="Grand Theft London — free-roam central London in your browser">
-<meta property="og:description" content="Drive black cabs and double-deckers, walk Whitehall, take courier jobs and lose the Met in a browser game built from open London data.">
+<meta property="og:description" content="Drive black cabs and double-deckers, walk Whitehall and the South Bank, ride the Tube and explore real central London in a browser game built from open London data.">
 <meta property="og:url" content="https://jdm010.github.io/grand-theft-london/">
 <meta property="og:image" content="https://jdm010.github.io/grand-theft-london/og.jpg">
 <meta property="og:image:width" content="1200">
@@ -16,7 +16,7 @@
 <meta property="og:image:alt" content="Grand Theft London gameplay: Whitehall's government buildings, plane trees and a red double-decker bus">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Grand Theft London — free-roam central London in your browser">
-<meta name="twitter:description" content="Drive black cabs and double-deckers, walk Whitehall, take courier jobs and lose the Met in a browser game built from open London data.">
+<meta name="twitter:description" content="Drive black cabs and double-deckers, walk Whitehall and the South Bank, ride the Tube and explore real central London in a browser game built from open London data.">
 <meta name="twitter:image" content="https://jdm010.github.io/grand-theft-london/og.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Inter:wght@400;600&display=swap">
@@ -152,7 +152,7 @@ kbd{font-family:var(--display);background:var(--fg);color:var(--ink);border-radi
 .phone #tl{top:calc(8px + env(safe-area-inset-top,0px));left:calc(10px + env(safe-area-inset-left,0px));gap:0}
 .phone #cash{font-size:20px}
 .phone #stars{font-size:16px;letter-spacing:1px}
-.phone #bl{left:calc(10px + env(safe-area-inset-left,0px));right:auto;top:calc(98px + env(safe-area-inset-top,0px));bottom:auto;text-align:left;font-size:12px;max-width:45vw}
+.phone #bl{left:calc(10px + env(safe-area-inset-left,0px));right:auto;top:calc(12px + env(safe-area-inset-top,0px));bottom:auto;text-align:left;font-size:12px;max-width:45vw}
 .phone #speed{font-size:26px}
 .phone #coords{display:none}
 .phone #mission{top:calc(128px + env(safe-area-inset-top,0px));bottom:auto;max-width:calc(100vw - 24px);font-size:12px;padding:5px 10px;white-space:nowrap}
@@ -177,16 +177,12 @@ kbd{font-family:var(--display);background:var(--fg);color:var(--ink);border-radi
 </style>
 </head><body>
 <canvas id="gl"></canvas>
-<div id="red"></div>
-<div class="hud" id="tl"><div id="cash">£250</div><div id="stars"></div><div id="health" role="img" aria-label="Health"><i id="hp"></i></div><div id="weapon">Fists</div></div>
-<div class="hud" id="cross" hidden></div>
 <div class="hud" id="note"></div>
-<div class="hud" id="mission" hidden><svg id="arrow" viewBox="-13 -13 26 26"><path d="M0-11 9 9 0 4-9 9z" fill="#ffb020"/></svg><div><div class="lbl">Courier job</div><div id="mtext"></div></div><div class="t" id="mtime"></div></div>
 <div class="hud" id="mapwrap"><canvas id="mini" width="360" height="360" style="width:100%;height:100%"></canvas></div>
 <div class="hud" id="bl"><div id="speed"></div><div id="loc">Westminster</div><div id="coords"></div></div>
 <div class="hud" id="hint"></div>
 <div class="hud" id="big"></div>
-<div class="hud" id="help"><b>WASD</b> move · <b>Mouse</b> look<br><b>E</b> car, door or Tube · <b>Space</b> handbrake / jump · <b>Q</b> horn<br><b>Click</b> / <b>F</b> attack · <b>1 2 3</b> fists, bat, pistol<br><b>M</b> map · <b>P</b> phone<br><b>Shift</b> sprint · <b>N</b> day / night · <b>R</b> rain · <b>U</b> sound<br><b>J</b> Whitehall · <b>T</b> style · <b>G</b> graphics: <span id="q">smart</span> · <span id="fps"></span> · <b>H</b> hide this</div>
+<div class="hud" id="help"><b>WASD</b> move · <b>Mouse</b> look<br><b>E</b> car, door or Tube · <b>Space</b> handbrake / jump · <b>Q</b> horn<br><b>Shift</b> sprint · <b>N</b> day / night · <b>R</b> rain · <b>U</b> sound<br><b>M</b> map · <b>P</b> phone · <b>V</b> street photo<br><b>J</b> Whitehall · <b>T</b> style · <b>G</b> graphics: <span id="q">smart</span> · <span id="fps"></span> · <b>H</b> hide this</div>
 <div class="hud" id="attr">Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · Heights &amp; trees: Environment Agency LiDAR (<a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">OGL v3</a>) · Tree records: © GLA / GiGL (OGL v3) · Textures and skies: Poly Haven, ambientCG (CC0) · People: Microsoft Rocketbox (<a href="https://github.com/microsoft/Microsoft-Rocketbox/blob/master/LICENSE.md" target="_blank" rel="noopener">MIT</a>, © Microsoft) · Cars: <a href="https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5" target="_blank" rel="noopener">Comrade1280</a> · Bus: <a href="https://vasylpavlyuchok.com" target="_blank" rel="noopener">Vasyl Pavlyuchok</a> (both <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modified)</div>
 <div id="photo" hidden><img id="pimg" alt="Street-level photo near your position"><div class="cap"><span><b id="ptag">Real photo</b> <span id="pinfo"></span></span><span><a id="plink" target="_blank" rel="noopener"></a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a> <button type="button" id="pclose">Close</button></span></div></div>
 <div id="menu" hidden><header><h2></h2><button type="button" class="x">Close</button></header><p></p><ol></ol></div>
@@ -198,22 +194,22 @@ kbd{font-family:var(--display);background:var(--fg);color:var(--ink);border-radi
   <div class="tb drive" id="tbGo" data-hold="KeyW">Go</div><div class="tb drive" id="tbS" data-hold="KeyS">Brake<br>Reverse</div><div class="tb drive" id="tbB" data-hold="Space">Hand<br>brake</div><div class="tb drive" id="tbH" data-hold="KeyQ">Horn</div>
   <div class="tb" id="tbE">Get in</div>
   <button id="tbM" aria-label="Menu">☰</button>
-  <div id="tmenu" hidden><button data-tap="KeyM">Map</button><button data-tap="KeyP">Phone</button><button data-tap="KeyF">Punch</button><button data-tap="KeyJ">Go to Whitehall</button><button data-tap="KeyN">Day / night</button><button data-tap="KeyR">Rain</button><button data-tap="KeyU">Sound on / off</button></div>
+  <div id="tmenu" hidden><button data-tap="KeyM">Map</button><button data-tap="KeyP">Phone</button><button data-tap="KeyJ">Go to Whitehall</button><button data-tap="KeyN">Day / night</button><button data-tap="KeyR">Rain</button><button data-tap="KeyU">Sound on / off</button></div>
   <button id="credits">Credits</button>
 </div>
 <div id="start"><div class="card">
   <div class="sub">London SW1 · 51.5013° N, 0.1308° W</div>
   <h1>Grand Theft <span>London</span></h1>
   <p class="onphone">Phone version: the central 2 km, from Westminster to Piccadilly. Walk with the stick, drag the view to look around, and tap Get in beside a car.</p>
-  <p class="desk">Free-roam central London, built 1:1 from open data: OpenStreetMap streets, parks and the Thames from Hyde Park to St Paul's and Southwark, with every building's height and setbacks measured by Environment Agency laser survey, and trees where real ones stand. Take courier jobs, borrow black cabs and double-deckers, and keep the police off your back.</p>
+  <p class="desk">Free-roam central London, built 1:1 from open data: OpenStreetMap streets, parks and the Thames from Hyde Park to St Paul's and Southwark, with every building's height and setbacks measured by Environment Agency laser survey, and trees where real ones stand. Drive black cabs and double-deckers, ride the Tube, wander the streets on foot, or just watch the city go by.</p>
   <div class="keys">
     <b>W A S D</b><span>walk or drive</span>
     <b>Mouse</b><span>look around (click to lock)</span>
     <b>E</b><span>cars, doors and Tube stations</span>
-    <b>Click / F</b><span>punch, swing or shoot (1, 2, 3 to change)</span>
     <b>M / P</b><span>map and waypoint / phone</span>
     <b>Space</b><span>handbrake / jump</span>
     <b>Q</b><span>horn</span>
+    <b>V</b><span>street photo near you</span>
     <b>T</b><span>switch art style</span>
     <b>J</b><span>jump to Whitehall</span>
     <b>N / R / U / G</b><span>night / rain / sound / graphics quality</span>
