@@ -1528,6 +1528,16 @@ await breathe(78, 'Carving stonework');
     add(g, new THREE.CylinderGeometry(3.4, 3.8, 7, 8), pale, 0, 37.5, 0); add(g, new THREE.CylinderGeometry(2.4, 2.8, 6, 8), pale, 0, 44, 0); spire(g, 2.4, 14, pale, 0, 47, 0); add(g, new THREE.SphereGeometry(0.55, 10, 8), M_GOLD, 0, 61.5, 0); } }
   // British Museum: the great colonnaded south front
   { const b = find('British Museum'); if (b) { stone(b); const c = [(b.bb[0] + b.bb[2]) / 2, b.bb[3] + 60]; portico(b, c[0], c[1], 44, 13, 12, { base: 3, depth: 5 }); } }
+  // Somerset House: Portland-stone river front rather than red brick
+  { const b = find('Somerset House'); if (b) stone(b, '#e2d9c4'); }
+  // Tate Britain: stone front, river-facing portico and dome
+  { const b = find('Tate Britain'); if (b) { stone(b, '#ddd5c1'); const P = portico(b, b.bb[2] + 40, (b.bb[1] + b.bb[3]) / 2, 24, 11, 8, { base: 3, depth: 4 });
+      if (P) { add(P.g, new THREE.CylinderGeometry(6.4, 6.8, 6, 20), pale, 0, P.top + 0.5, -8); add(P.g, new THREE.SphereGeometry(6.5, 24, 12, 0, TAU, 0, PI / 2), lead, 0, P.top + 3.5, -8).scale.y = 1.05; box(P.g, 0.7, 3.5, 0.7, pale, 0, P.top + 11, -8); sites.domes.push({ x: P.g.position.x - 8 * Math.sin(P.g.rotation.y), y: P.g.position.y, z: P.g.position.z - 8 * Math.cos(P.g.rotation.y), r: 6.5, drum0: P.top - 2.5, drum1: P.top + 3.5, tall: 1.05 }); } } }
+  // Imperial War Museum: Portland-stone front, portico and dome (the former Bethlem Hospital)
+  { const b = find('Imperial War Museum London'); if (b) { stone(b, '#ded7c4'); const cx = (b.bb[0] + b.bb[2]) / 2, P = portico(b, cx, b.bb[1] - 30, 24, 11, 6, { base: 3, depth: 4 });
+      if (P) { add(P.g, new THREE.CylinderGeometry(6.2, 6.6, 5.5, 20), pale, 0, P.top + 0.4, -7); add(P.g, new THREE.SphereGeometry(6.3, 24, 12, 0, TAU, 0, PI / 2), lead, 0, P.top + 3.2, -7).scale.y = 1.0; box(P.g, 0.7, 3.5, 0.7, pale, 0, P.top + 10.5, -7); sites.domes.push({ x: P.g.position.x - 7 * Math.sin(P.g.rotation.y), y: P.g.position.y, z: P.g.position.z - 7 * Math.cos(P.g.rotation.y), r: 6.3, drum0: P.top - 2.5, drum1: P.top + 3.2, tall: 1.0 }); } } }
+  // County Hall and Burlington House: Portland stone
+  { for (const b of buildings) if (/^(County Hall|The County Hall (North|East) Block|Burlington House)$/.test(b.n || '')) stone(b, '#e0d7c2'); }
   // UCL Wilkins Building: Portland stone front, portico and dome looking over the Main Quad
   { const b = find('Wilkins Building'); if (b) { stone(b, '#e6dfcc'); const P = portico(b, -225, -2560, 28, 12, 10, { base: 4, depth: 5 });
       if (P) { add(P.g, new THREE.CylinderGeometry(6.2, 6.6, 6, 20), pale, 0, P.top + 0.5, -7); add(P.g, new THREE.SphereGeometry(6.3, 24, 12, 0, TAU, 0, PI / 2), lead, 0, P.top + 3.5, -7).scale.y = 1.1; box(P.g, 0.7, 3.5, 0.7, pale, 0, P.top + 11, -7); sites.domes.push({ x: P.g.position.x - 7 * Math.sin(P.g.rotation.y), y: P.g.position.y, z: P.g.position.z - 7 * Math.cos(P.g.rotation.y), r: 6.3, drum0: P.top - 2.5, drum1: P.top + 3.5, tall: 1.1 }); } } }
