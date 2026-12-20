@@ -8,7 +8,7 @@ Catches the data problems that make the 3D city visibly wrong:
   * buildings whose footprints stand in the river or a lake (piers over the Thames are legitimate but worth listing)
   * landmark points that disagree with the building polygon of the same name
   * the Thames surface sitting at or above the banks (it should be clearly lower)
-  * building footprints that overlap substantially with another building
+  * (duplicate footprints are handled by tools/dedupe_buildings.py)
 """
 import base64, json, math, struct, sys
 from collections import defaultdict
@@ -69,9 +69,11 @@ def main(path):
             if bb[0] <= cx <= bb[2] and bb[1] <= cz <= bb[3] and pip(w, cx, cz):
                 inwater.append((i, b[2] if len(b) > 2 else '', b[1], round(cx), round(cz)))
                 break
-    for i, n, h, cx, cz in inwater[:12]:
+    tall = [q for q in inwater if q[2] > 4.5]
+    for i, n, h, cx, cz in tall[:12]:
         note('in-water', f'building #{i} {n!r} h={h} at ({cx},{cz}) — pier/boarding structure? keep low or subtract from water')
-    if len(inwater) > 12: print(f'  … and {len(inwater) - 12} more')
+    if len(tall) > 12: print(f'  … and {len(tall) - 12} more')
+    if not tall: print(f'  ok — {len(inwater)} low river structures (<= 4.5 m), none towering over the water')
 
     # 3. landmark points against named building polygons
     pts = {p[0]: (p[1], p[2]) for p in m.get('pts', [])}
@@ -115,33 +117,6 @@ def main(path):
         else: print('  ok — water is clearly below the banks')
     else: print('  no bank samples found')
 
-    # 5. gross building overlaps
-    grid = defaultdict(list); big = []
-    for i, b in enumerate(B):
-        a = area(b[0])
-        if a < 250: continue
-        bb = bbox(b[0]); big.append((i, bb, a))
-        for gx in range(int(bb[0] // 60), int(bb[2] // 60) + 1):
-            for gz in range(int(bb[1] // 60), int(bb[3] // 60) + 1):
-                grid[(gx, gz)].append(i)
-    byi = {i: (b, bb, a) for i, bb, a in big}
-    seen = set(); overlaps = []
-    for key, ids in grid.items():
-        for u in range(len(ids)):
-            for v in range(u + 1, len(ids)):
-                i, j = ids[u], ids[v]
-                if (i, j) in seen: continue
-                seen.add((i, j))
-                bi, bbi, ai = byi[i]; bj, bbj, aj = byi[j]
-                if bbi[2] <= bbj[0] or bbj[2] <= bbi[0] or bbi[3] <= bbj[1] or bbj[3] <= bbi[1]: continue
-                ci, cj = centroid(bi[0]), centroid(bj[0])
-                if pip(bi[0], *cj) and pip(bj[0], *ci) and min(ai, aj) > 500:
-                    overlaps.append((min(ai, aj), i, j, bi[2] if len(bi) > 2 else '', bj[2] if len(bj) > 2 else ''))
-    print('Buildings whose centres lie inside each other (possible duplicate footprints):')
-    overlaps.sort(reverse=True)
-    for a, i, j, ni, nj in overlaps[:10]:
-        note('overlap', f'#{i} {ni!r} and #{j} {nj!r} overlap ({a:.0f} m²)')
-    if not overlaps: print('  none')
     print(f'\n{issues} thing(s) worth checking')
 
 if __name__ == '__main__':

@@ -218,6 +218,7 @@ function pip(p, x, z) { let c = false;
   if (p.length > 48) { let S = strips.get(p); if (!S) strips.set(p, S = stripsOf(p)); const e = S.bands[Math.floor((z - S.lo) / S.h)]; if (e) for (let i = 0; i < e.length; i += 2) { const a = e[i], b = e[i + 1]; if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
   for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const a = p[i], b = p[j]; if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
 function bbox(p) { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const q of p) { if (q[0] < a) a = q[0]; if (q[1] < b) b = q[1]; if (q[0] > c) c = q[0]; if (q[1] > d) d = q[1]; } return [a, b, c, d]; }
+function polyArea(p) { let a = 0; for (let i = 0; i < p.length; i++) { const u = p[i], v = p[(i + 1) % p.length]; a += u[0] * v[1] - v[0] * u[1]; } return Math.abs(a) / 2; }
 function closestOnSeg(ax, az, bx, bz, x, z) { const dx = bx - ax, dz = bz - az, l = dx * dx + dz * dz; let t = l ? ((x - ax) * dx + (z - az) * dz) / l : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; return [ax + dx * t, az + dz * t]; }
 
 const buildings = data.b.map(([p, h, n]) => ({ p, h: Math.max(h, 4), n: n || '', bb: bbox(p), prisms: null }));
@@ -378,6 +379,9 @@ waters.forEach((w, i) => w.y = data.wl[i] === null ? data.th : data.wl[i]);
 // height to stand on: the bridge deck if you're level with it (or arriving fresh), otherwise the ground
 function groundAt(x, z, ref = 99) { const d = deckAt(x, z); const wet = inWaterRaw(x, z); const g = wet ? waterY(x, z) : hAt(x, z); if (d !== null && d <= ref + 0.9 && d > g - 0.6) return d; return g; }
 function inWater(x, z, y = 99) { if (!inWaterRaw(x, z)) return false; const d = deckAt(x, z); return d === null || y < d - 1.8; }
+// houseboats, barges and low river structures mapped as buildings over water are not 12 m blocks
+for (const b of buildings) { if (b.hand || b.eyeBase || !b.p.length) continue; let cx = 0, cz = 0; for (const q of b.p) { cx += q[0]; cz += q[1]; } cx /= b.p.length; cz /= b.p.length;
+  if (inWaterRaw(cx, cz) && polyArea(b.p) < 900 && b.h > 4.5) { b.h = 3.8; b.prisms = null; b.capList = null; b.soft = null; } }
 const wallGrid = new Map();   // river-wall segments, filled when the walls are built
 // the nearest way back onto a road, if this spot is on one (negative distance) or close to one
 function roadGap(x, z) { let d = 1e9, qx = x, qz = z; for (const s of gGet(rGrid, x, z)) { if (s[4] < 5) continue; const q = closestOnSeg(s[0], s[1], s[2], s[3], x, z), g = Math.hypot(q[0] - x, q[1] - z) - (s[4] / 2 - 0.2); if (g < d) { d = g; qx = q[0]; qz = q[1]; } } return [d, qx, qz]; }

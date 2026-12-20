@@ -57,7 +57,7 @@ npm test
 
 `npm test` launches a local server and headless Chrome, loads the game, checks that it starts and renders without console or page errors, and checks the loading retry path. It needs Google Chrome installed (`CHROME_PATH` overrides the binary).
 
-`python3 tools/validate_map.py westminster/map.json` runs data sanity checks on the map (suspicious height-to-footprint outliers, buildings standing in water, landmarks sitting inside unrelated blocks, and the Thames water level against the banks).
+`python3 tools/validate_map.py westminster/map.json` runs data sanity checks on the map (suspicious height-to-footprint outliers, buildings standing in water, landmarks sitting inside unrelated blocks, and the Thames water level against the banks). `uv run --with shapely python tools/dedupe_buildings.py westminster/map.json --dry` reports duplicate or fully hidden OSM buildings before they are merged.
 
 ## Project layout
 
