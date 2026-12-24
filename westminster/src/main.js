@@ -87,7 +87,13 @@ async function loadLayers() {
     listed: listed && Array.isArray(listed.buildings) ? listed.buildings : [],
   };
 }
-async function loadAssets() { const [people, vehicles, surfaces, skies, layers] = await Promise.all([loadPeople(getJSON, PHONE ? 512 : 0), loadVehicles(getJSON), loadSurfaces(getJSON, PHONE ? 512 : 0), loadSkies(getJSON, PHONE ? 1024 : 0), loadLayers()]); return { people, vehicles, surfaces, skies, layers }; }
+async function loadBakedFacades() {
+  // Precompiled facade instance batches for the Whitehall pilot (baked by tools/bake_facade_tiles.mjs).
+  if (window.FACADE_TILES) return window.FACADE_TILES;
+  try { const r = await fetch('render-tiles/whitehall-facades.json.gz', { cache: 'no-store' }); if (!r.ok) return null; return JSON.parse(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text()); }
+  catch (e) { return null; }
+}
+async function loadAssets() { const [people, vehicles, surfaces, skies, layers, facades] = await Promise.all([loadPeople(getJSON, PHONE ? 512 : 0), loadVehicles(getJSON), loadSurfaces(getJSON, PHONE ? 512 : 0), loadSkies(getJSON, PHONE ? 1024 : 0), loadLayers(), loadBakedFacades()]); return { people, vehicles, surfaces, skies, layers, facades }; }
 
 async function init(data, A) {
 const surf = createSurfaceKit(A.surfaces);
@@ -2179,9 +2185,34 @@ function fullFacades(list) {
   setHidden(list, 255);
   return out;
 }
+// Precompiled facade cells (render-tiles/whitehall-facades.json.gz): replay the baked instanced batches instead of
+// running fullFacades. Modules are recreated from their cached keys on first use; the same hidden-building flag and
+// drop callback as the runtime path keep swapping consistent.
+function buildBakedFacades(list, cell) {
+  const out = []; let missing = 0; bakedFacadeBuilt++;
+  for (const it of cell.items || []) {
+    city.warmBaked(it.key);
+    const mod = city.baked(it.key, it.role);
+    if (!mod || !mod.g || !mod.mat) { missing++; continue; }
+    const im = new THREE.InstancedMesh(mod.g, mod.mat, it.count);
+    im.instanceMatrix = new THREE.InstancedBufferAttribute(Float32Array.from(it.matrices), 16);
+    if (it.colors) im.instanceColor = new THREE.InstancedBufferAttribute(Float32Array.from(it.colors), 3);
+    im.count = it.count; im.castShadow = false; im.receiveShadow = true; im.userData.shared = true; im.computeBoundingSphere(); scene.add(im); out.push(im);
+  }
+  if (missing) console.warn('baked facade cell missing', missing, 'modules');
+  setHidden(list, 255);
+  return out;
+}
+const bakedFacades = new Map();
+if (A.facades && Array.isArray(A.facades.cells)) for (const c of A.facades.cells) bakedFacades.set((c.kind || 'n') + '|' + c.x + ',' + c.z, c);
+let bakedFacadeMatched = 0, bakedFacadeBuilt = 0;
 // the big government fronts are worth showing in full from further away. Ranges are measured from the 120 m cell's
 // edge (half 60), so 55/90 keep roughly the old 60 m-cell reach of 115/155 m from the player's cell edge.
-for (const [civic, range] of [[false, 55], [true, 90]]) for (const c of cellMap(buildings.filter(b => !b.hand && !b.hq && b.style !== 2 && !!b.civic === civic), b => [(b.bb[0] + b.bb[2]) / 2, (b.bb[1] + b.bb[3]) / 2], 120)) { addLazy(c.x, c.z, 60, range, () => fullFacades(c.list)); lazy[lazy.length - 1].slack = 80; lazy[lazy.length - 1].drop = () => setHidden(c.list, 0); }
+for (const [civic, range] of [[false, 55], [true, 90]]) for (const c of cellMap(buildings.filter(b => !b.hand && !b.hq && b.style !== 2 && !!b.civic === civic), b => [(b.bb[0] + b.bb[2]) / 2, (b.bb[1] + b.bb[3]) / 2], 120)) {
+  const kind = civic ? 'c' : 'n', key = kind + '|' + c.x + ',' + c.z, baked = bakedFacades.get(key), raw = () => fullFacades(c.list);
+  addLazy(c.x, c.z, 60, range, baked ? () => buildBakedFacades(c.list, baked) : raw);
+  const L = lazy[lazy.length - 1]; L.kind = 'fullfacade'; L.bakeKind = kind; L.baked = !!baked; if (baked) bakedFacadeMatched++; L.rawBuild = raw; L.slack = 80; L.drop = () => setHidden(c.list, 0);
+}
 
 // stone surrounds on the archways: piers, a deep lintel and curved shoulders
 for (const c of cellMap(arches, a => [a.x, a.z], 120)) addLazy(c.x, c.z, 60, 230, () => { const D = soupBuilder(), stone = '#d9cfb6', dark = '#b4a98f';
@@ -3960,10 +3991,25 @@ function note(text) { $('note').textContent = text; $('note').classList.add('on'
   };
   menu = G.menu = createMenu(); G.city = town = createCity(G); G.map = cityMap = createCityMap(G); }
 stream(player.x, player.z, 1e9);
+// Offline bake hook (tools/bake_facade_tiles.mjs): build full-facade cells in a world-space box with the normal
+// runtime generator and return their instanced batches (module key, role, matrices, colours) for gzip serialisation.
+function bakeFacades(box) {
+  const out = [];
+  for (const l of lazy) {
+    if (l.kind !== 'fullfacade' || l.x < box[0] || l.x > box[2] || l.z < box[1] || l.z > box[3]) continue;
+    const objs = (l.rawBuild || l.build)(), items = [];
+    for (const o of objs) {
+      if (o.isInstancedMesh && o.userData.bake) { const b = o.userData.bake; items.push({ key: b.key, role: b.role || '', count: o.count, matrices: Array.from(o.instanceMatrix.array.subarray(0, o.count * 16)), colors: o.instanceColor ? Array.from(o.instanceColor.array.subarray(0, o.count * 3)) : null }); }
+    }
+    for (const o of objs) { scene.remove(o); if (o.isInstancedMesh) o.dispose(); else if (o.geometry) o.geometry.dispose(); }
+    out.push({ kind: l.bakeKind || 'n', x: l.x, z: l.z, items });
+  }
+  return out;
+}
 window.__game = { get town() { return town; }, get cityMap() { return cityMap; }, get menu() { return menu; }, interact, teleport, step(dt) { started = true; $('start').hidden = true; tick(dt); }, camera, keys, update, collide, buildingAt, inWaterRaw, onRoad, carNet, toggleCar, cells: { eGrid, tGrid, wallGrid, GW, ci }, SPAWN,
   // advance the simulation without waiting for the screen, for testing
   sim(seconds, each) { started = true; $('start').hidden = true; const dt = 1 / 60; for (let t = 0; t < seconds; t += dt) { now += dt; if (each && each(t) === false) break; update(dt); } },
-  get state() { return { night, raining }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, listedCount: listedInfo.length, listedMatched, chooseBusRoute, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
+  get state() { return { night, raining }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, listedCount: listedInfo.length, listedMatched, chooseBusRoute, bakeFacades, get facadeStats() { return { available: bakedFacades.size, matched: bakedFacadeMatched, built: bakedFacadeBuilt }; }, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
   get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, arches, info() { return renderer.info.render; } };
 requestAnimationFrame(frame);
 progress(100, 'Ready'); $('prog').hidden = true; go.disabled = false; $('goW').disabled = false; go.textContent = 'Start'; try { go.focus({ preventScroll: true }); } catch (e) { go.focus(); }

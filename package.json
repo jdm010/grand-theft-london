@@ -18,6 +18,7 @@
     "fetch:listed": "python3 tools/fetch_listed_buildings.py",
     "fetch:layers": "npm run fetch:bus && npm run fetch:tube && npm run fetch:stops && npm run fetch:cycles && npm run fetch:listed",
     "test:tiles": "node tools/tile_roundtrip.mjs",
+    "bake:facades": "node tools/bake_facade_tiles.mjs",
     "shots": "node tools/golden_shots.mjs"
   },
   "devDependencies": {

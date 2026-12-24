@@ -83,8 +83,10 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   const ARCHI = [[0, 0], [0, 0.035], [-0.05, 0.045], [-0.055, 0.075], [-0.12, 0.08], [-0.13, 0.11], [-0.17, 0.11], [-0.175, 0]];
 
   // ------------------------------------------------------------ modules, built on demand and shared
-  const modules = new Map();
-  function module(key, build) { let m = modules.get(key); if (m) return m; const B = bag(); build(B); m = [...B].map(([mat, list]) => { const g = mergeGeometries(list, false); g.userData.keep = true; list.forEach(q => q.dispose()); return [g, mat]; }); modules.set(key, m); return m; }
+  const modules = new Map(), bakeGeos = new Map();   // bakeGeos: module key + material role -> shared geometry/material for precompiled tiles
+  function module(key, build) { let m = modules.get(key); if (m) return m; const B = bag(); build(B); m = [...B].map(([mat, list]) => { const g = mergeGeometries(list, false); g.userData.keep = true; list.forEach(q => q.dispose()); return [g, mat]; }); m.key = key;
+    for (const [g, mat] of m) { const [use, role] = REMAP.get(mat) || [mat, null]; bakeGeos.set(key + '|' + (role || ''), { g, mat: use }); }
+    modules.set(key, m); return m; }
   const FRAME_Z = -0.27;
   function sashes(B, w, h, arched) {
     const t = 0.07, r = w / 2, spring = h - (arched ? r : 0), z = FRAME_Z;
@@ -314,12 +316,28 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     const parts = new Map(), m4 = new THREE.Matrix4(), WHITE = new THREE.Color(1, 1, 1);
     function place(mod, p, tx, tz, sx, sy, sz, cols) {
       m4.makeBasis(V3(tx * sx, 0, tz * sx), V3(0, sy, 0), V3(-tz * sz, 0, tx * sz)).setPosition(p[0], p[1], p[2]);
-      for (const [g, mat] of mod) { const [use, role] = REMAP.get(mat) || [mat, null]; let e = parts.get(g); if (!e) parts.set(g, e = { mat: use, tint: !!role, m: [], c: [] }); e.m.push(m4.clone()); if (e.tint) e.c.push(cols[role] || WHITE); } }
-    function finish(scene, shadow = false) { const out = []; for (const [g, e] of parts) { const im = new THREE.InstancedMesh(g, e.mat, e.m.length); e.m.forEach((m, i) => { im.setMatrixAt(i, m); if (e.tint) im.setColorAt(i, e.c[i]); }); im.computeBoundingSphere(); im.castShadow = shadow; im.receiveShadow = true; im.userData.shared = true; scene.add(im); out.push(im); } return out; }
-    const matrix = (mod, m, cols) => { for (const [g, mat] of mod) { const [use, role] = REMAP.get(mat) || [mat, null]; let e = parts.get(g); if (!e) parts.set(g, e = { mat: use, tint: !!role, m: [], c: [] }); e.m.push(m.clone()); if (e.tint) e.c.push(cols[role] || WHITE); } };
+      for (const [g, mat] of mod) { const [use, role] = REMAP.get(mat) || [mat, null]; let e = parts.get(g); if (!e) parts.set(g, e = { mat: use, tint: !!role, m: [], c: [], key: mod.key || '', role: role || '' }); e.m.push(m4.clone()); if (e.tint) e.c.push(cols[role] || WHITE); } }
+    function finish(scene, shadow = false) { const out = []; for (const [g, e] of parts) { if (e.key) bakeGeos.set(e.key + '|' + (e.role || ''), { g, mat: e.mat }); const im = new THREE.InstancedMesh(g, e.mat, e.m.length); e.m.forEach((m, i) => { im.setMatrixAt(i, m); if (e.tint) im.setColorAt(i, e.c[i]); }); im.computeBoundingSphere(); im.castShadow = shadow; im.receiveShadow = true; im.userData.shared = true; if (e.key) im.userData.bake = { key: e.key, role: e.role || '' }; scene.add(im); out.push(im); } return out; }
+    const matrix = (mod, m, cols) => { for (const [g, mat] of mod) { const [use, role] = REMAP.get(mat) || [mat, null]; let e = parts.get(g); if (!e) parts.set(g, e = { mat: use, tint: !!role, m: [], c: [], key: mod.key || '', role: role || '' }); e.m.push(m.clone()); if (e.tint) e.c.push(cols[role] || WHITE); } };
     return { place, matrix, finish };
   }
-  const city = { doorway, baluster, pier, colBase, shaft, capital, CAP, collector, cSash, surround, metalWin, spandrel, fin, shopfront, shopDoor, console: console_, houseDoor, moulding, chip, tooth, pil, pilCap, pilBase, chimney, chimneyTop, dormer, areaRail, sconce, wallStucco, wallAshlar };
+  // Recreate a lazily built module from its key (used when replaying precompiled facade instance batches).
+  function warmBaked(key) {
+    if (modules.has(key)) return;
+    let m;
+    if ((m = /^csash([\d.]+)_([\d.]+)_([\d.]+)$/.exec(key))) cSash(+m[1], +m[2], +m[3]);
+    else if ((m = /^sur([\d.]+)_([\d.]+)_([a-z]+)$/.exec(key))) surround(+m[1], +m[2], m[3]);
+    else if ((m = /^metal([\d.]+)_([\d.]+)_([\d.]+)$/.exec(key))) metalWin(+m[1], +m[2], +m[3]);
+    else if ((m = /^span([\d.]+)$/.exec(key))) spandrel(+m[1]);
+    else if ((m = /^shop([\d.]+)_([\d.]+)$/.exec(key))) shopfront(+m[1], +m[2]);
+    else if ((m = /^shopdoor([\d.]+)$/.exec(key))) shopDoor(+m[1]);
+    else if (key === 'door') doorway(); else if (key === 'hdoor') houseDoor(); else if (key === 'console') console_();
+    else if (key.startsWith('mould')) moulding(key.slice(5));
+    else if (key === 'chip') chip(); else if (key === 'tooth') tooth(); else if (key === 'pil') pil(); else if (key === 'pilcap') pilCap(); else if (key === 'pilbase') pilBase();
+    else if (key === 'colbase') colBase(); else if (key === 'shaft') shaft(); else if (key === 'capital') capital(); else if (key === 'baluster') baluster(); else if (key === 'pier') pier();
+    else if (key === 'chimney') chimney(''); else if (key === 'chimtop') chimneyTop(); else if (key === 'dormer') dormer(); else if (key === 'arearail') areaRail(); else if (key === 'sconce') sconce();
+  }
+  const city = { doorway, baluster, pier, colBase, shaft, capital, CAP, collector, cSash, surround, metalWin, spandrel, fin, shopfront, shopDoor, console: console_, houseDoor, moulding, chip, tooth, pil, pilCap, pilBase, chimney, chimneyTop, dormer, areaRail, sconce, wallStucco, wallAshlar, baked: (key, role) => bakeGeos.get(key + '|' + (role || '')), warmBaked };
   // ------------------------------------------------------------ street furniture, modelled once and stood wherever the map puts it
   const redP = new THREE.MeshPhysicalMaterial({ color: 0xa50f14, roughness: 0.42, clearcoat: 0.8, clearcoatRoughness: 0.18 }), oak = std({ color: 0x8a5f3c, roughness: 0.7, normalMap: grey.normalMap }), ivory = std({ color: 0xefe9da, roughness: 0.5, emissive: 0xfff2cc, emissiveIntensity: 0.2 }), pane = std({ color: 0x27343a, roughness: 0.08, metalness: 0.7, transparent: true, opacity: 0.62 }), black = std({ color: 0x101214, roughness: 0.5, metalness: 0.4 });
   const lit = c => std({ color: c, emissive: c, emissiveIntensity: c === 0xff3b30 ? 1.2 : 0.06, roughness: 0.35 }), phases = [0, 1].map(() => [lit(0x4a0f0c), lit(0x4a3500), lit(0x08401a)]);

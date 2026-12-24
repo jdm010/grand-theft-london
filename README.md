@@ -78,6 +78,7 @@ npm run fetch:cycles  # refresh central Santander Cycles docking stations + bike
 npm run fetch:listed  # refresh Historic England listed-building points (4 paginated requests)
 npm run fetch:layers  # all five layers (TfL + Historic England)
 npm run test:tiles    # compile twice, decode every tile, rebuild the legacy city and check exact preservation
+npm run bake:facades  # re-bake precompiled Whitehall facade render batches (needs game.html built)
 npm run shots         # fixed-camera golden screenshots to shots/latest (--compare <dir> adds ffmpeg SSIM)
 ```
 
@@ -103,6 +104,7 @@ westminster/
     retry.js            download retry helpers
   map.json phone.json world-*.json   map data (OSM/lidar derived)
   layers/               fetched semantic layers (TfL bus routes, Tube stations/entrances, bus stops, cycle hire, listed buildings)
+  render-tiles/         precompiled render payloads (Whitehall facade pilot)
   people/ vehicles/ surfaces/ skies/  assets
 tools/                  build script, data-conversion scripts and map validation
   compile_london.py     map.json -> semantic tiles + manifest
@@ -115,6 +117,7 @@ tools/                  build script, data-conversion scripts and map validation
   fetch_bus_stops.py        TfL central bus stops (names, letters, routes) -> bus_stops.json
   fetch_cycle_hire.py       TfL Santander Cycles docking stations -> cycle_hire.json
   fetch_listed_buildings.py Historic England NHLE listed-building points -> listed_buildings.json
+  bake_facade_tiles.mjs     precompiles Whitehall facade instance batches -> render-tiles/*.json.gz
 ```
 
 ## How it is made
