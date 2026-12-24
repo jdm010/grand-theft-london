@@ -3160,9 +3160,18 @@ function applyAtmosphere() {
 }
 function setStyle(v) { styleU.value = v ? 1 : 0; for (const m of softNormals) if (m.normalMap) m.normalScale.setScalar(v ? 0.22 : 1); applyAtmosphere(); }
 // ---------- graphics. "smart" draws the town at three quarters of the screen's sharpness, rebuilds the full picture from
-// successive frames (taa.js) and thins small pieces far away (lod.js). G steps through: smart, full, low
+// successive frames (taa.js) and thins small pieces far away (lod.js). G steps through: smart, full, low.
+// Detail reach scales with the mode too: full builds slightly further, low pulls detail in for weaker GPUs. Existing
+// lazy/cull entries keep their original range so switching back restores it; the streamer re-evaluates on the next frame.
 let GFX = PHONE ? 'full' : 'smart';
 const SHARE = 0.75, count = { sum: 0, n: 0 };
+let detailScale = 1;
+function applyDetailScale(s) {
+  if (s === detailScale) return;
+  detailScale = s;
+  for (const l of lazy) { if (l.range0 === undefined) l.range0 = l.range; l.range = l.range0 * s; l.wake = 0; }
+  for (const c of culls) { if (c.range0 === undefined) c.range0 = c.range; c.range = c.range0 * s; c.wake = 0; }
+}
 // ms is how long the last frame took
 function showRate(ms) {
   if (ms <= 0 || ms > 1000) return;                       // a pause, or the tab was in the background
@@ -3171,6 +3180,7 @@ function showRate(ms) {
 function setQuality(h) {
   HIGH = h; const smart = h && GFX === 'smart' && !PHONE; $('q').textContent = h ? GFX : 'low';
   ao.enabled = h; plainPass.enabled = !h; smooth.enabled = h && !PHONE && !smart; tilt.enabled = smaa.enabled = !smart; upscale.enabled = smart; levels.on = !PHONE && (smart || !h);
+  applyDetailScale(PHONE ? (h ? 1 : 0.78) : (!h ? 0.68 : GFX === 'full' ? 1.08 : 1));
   const screen = h || PHONE ? PR : 1; renderer.setPixelRatio(screen); composer.setPixelRatio(smart ? screen * SHARE : screen); resize();
 }
 setQuality(true);
@@ -3834,7 +3844,7 @@ stream(player.x, player.z, 1e9);
 window.__game = { get town() { return town; }, get cityMap() { return cityMap; }, get menu() { return menu; }, interact, teleport, step(dt) { started = true; $('start').hidden = true; tick(dt); }, camera, keys, update, collide, buildingAt, inWaterRaw, onRoad, carNet, toggleCar, cells: { eGrid, tGrid, wallGrid, GW, ci }, SPAWN,
   // advance the simulation without waiting for the screen, for testing
   sim(seconds, each) { started = true; $('start').hidden = true; const dt = 1 / 60; for (let t = 0; t < seconds; t += dt) { now += dt; if (each && each(t) === false) break; update(dt); } },
-  get state() { return { night, raining }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
+  get state() { return { night, raining }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, get detailScale() { return detailScale; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
   get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, arches, info() { return renderer.info.render; } };
 requestAnimationFrame(frame);
 progress(100, 'Ready'); $('prog').hidden = true; go.disabled = false; $('goW').disabled = false; go.textContent = 'Start'; try { go.focus({ preventScroll: true }); } catch (e) { go.focus(); }
