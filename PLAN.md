@@ -15,8 +15,8 @@ Measured on an Apple M3 (headless Chrome, 1152×720, default “smart” quality
 | Measure | Before | After first increment | Programme target |
 | --- | ---: | ---: | ---: |
 | Frame time (mean of spot medians) | 17–18.7 ms clean; 52 ms median under load | 12.4 ms median (quiet window); 25.5 ms on loaded re-run | ≤ 16.7 ms (60 fps) |
-| Draw calls, p50 / p95 / max frame | 3,070 / 3,630 / 5,370 | **2,045 / 2,541 / 3,114** | < 800 |
-| Triangles / frame, p50 / p95 / max | 9.75 / 18.23 / 22.73 M | **8.30 / 10.55 / 13.78 M** | < 3 M |
+| Draw calls, p50 / p95 / max frame | 3,070 / 3,630 / 5,370 | **2,015 / 2,453 / 3,037** | < 800 |
+| Triangles / frame, p50 / p95 / max | 9.75 / 18.23 / 22.73 M | **7.95 / 8.79 / 12.64 M** | < 3 M |
 | Scene meshes (instanced) | 11,015 (6,607) | **~7,000–7,800 (2,892)** | compiled tiles |
 | Lazy detail tasks registered | 80,795 | **70,125** | precompiled tiles |
 | Teleport blocking call | 769 ms | **106 ms** | < 50 ms |
@@ -41,7 +41,7 @@ The good news: the existing world is already built from real open data, and the 
 - Tree batches were pooled from 70 m cells to 210 m super-cells, with near leaf-card detail limited to 160 m desktop / 74 m phone effective (`VIEW(105,160)` × phone `REACH` 0.7). This alone cut the scene from ~11k meshes / 6.6k instanced batches to ~7.4k / 3.0k and removed roughly 900 draw calls from typical views. Near detail and far proxies share the super-cell, so swaps stay aligned.
 - Full-facade kit cells went from 60 m to 120 m, with ranges set to 55/90 so the new cells cover the same 115/155 m from the player's cell edge as the old 60 m cells. That keeps the detail reach while cutting batches and ~5,500 lazy tasks.
 - Kit window modules are quantised to a 0.4 m size grid (matrices scale the difference, so drawn window dimensions stay exact). This collapsed near-identical batch variants and removed another ~110 draw calls at Whitehall, ~60 in Soho and 96 instanced batches from the scene.
-- Gothic *fine* relief (traceried windows, gablets, crocketed pinnacles around Parliament and the Abbey) is now built only within a 60 m cell-edge reach instead of 100 m. It was the single largest triangle source near Parliament: at the square and river spots it had accounted for 7.3 M and 11.3 M triangles; the range cut takes the square from 14.3 M to 9.0 M and the river from 18.0 M to 10.6 M, and cuts measured p95/max triangles by ~41% / ~35% with no visible loss in golden views.
+- Gothic *fine* relief (traceried windows, gablets, crocketed pinnacles around Parliament and the Abbey) is now built only within a 40 m cell-edge reach instead of 100 m. It was the single largest triangle source near Parliament: at the square and river spots it had accounted for 7.3 M and 11.3 M triangles; the 100→60 m cut took the square from 14.3 M to 9.0 M and the river from 18.0 M to 10.6 M, and tightening to 40 m brings measured p95/max triangles down to 8.8 M / 12.6 M with no visible loss in golden views.
 - Building full-detail radius went from 1.5 km to 800 m desktop / 294 m phone effective (420 m before `REACH`), with far window-shader proxies taking over beyond.
 - Shadow maps: near map 4096² → 2048², far map 4096² → 1024² and its box reduced from 600 m to 250 m desktop / 220 m phone, far refresh from every 21 near updates to every 41. The worst-frame calls (typically the frame that refreshes the far shadow) fell from 5,370 to 3,175, from smaller shadows plus tree batch pooling; golden views show no meaningful loss at Whitehall/Soho and only softer far shadows at Parliament Square.
 - Quality modes now change geometry reach as well as resolution/post effects: desktop smart ×1.0, full ×1.08, low ×0.68; phone full ×1.0, low ×0.78. Switching re-bases every lazy/cull range and lets the streamer settle over the next frames; smoke test cycles full → low → smart and checks the scales.
@@ -50,7 +50,7 @@ The good news: the existing world is already built from real open data, and the 
 - Streaming now checks the frame budget *before* starting the next cell, catches build errors so one bad task cannot loop forever, and teleport blocks for at most 90 ms instead of 900 ms; the rest of the destination fills over subsequent frames. This cut the teleport blocking call from 769 ms to 106 ms and the worst follow-up frame from 983 ms to 233 ms.
 - Accuracy was preserved in golden screenshots at Whitehall, Parliament Square, Trafalgar Square, the Thames and Soho (no visible geometry regressions; river differences are water-animation phase).
 
-Triangles are now down to 8.3 M p50 / 10.6 M p95. At Whitehall the largest remaining source is the full-facade kit (roughly 420 draw calls / 3 M triangles in view after the changes), followed by regular mesh draws (~680 calls), roads/pavement and the far-shadow frame. The long pole remains the target 3 M: that needs P2/P4 compiled LODs, not more range tuning.
+Triangles are now down to 8.0 M p50 / 8.8 M p95. At Whitehall the largest remaining source is the full-facade kit (roughly 420 draw calls / 3 M triangles in view after the changes), followed by regular mesh draws (~680 calls), roads/pavement and the far-shadow frame. The long pole remains the target 3 M: that needs P2/P4 compiled LODs, not more range tuning.
 
 ---
 
@@ -223,17 +223,17 @@ Goal: make ordinary streets read as London, not “generic European city”.
 | Ready to play (local) | 2.0 s | 15 s | report |
 | Frame time, p50 (M3, 1152×720) | 16.7 ms | 34 ms | report* |
 | Frame time, p95 | 23 ms | 50 ms | report* |
-| Draw calls, p50 | 700 | 2,400 | gate |
-| Draw calls, p95 | 800 | 2,950 | gate |
-| Draw calls, max frame | 1,000 | 3,600 | gate |
-| Triangles, p50 | 2.5 M | 9.7 M | gate |
-| Triangles, p95 | 3.0 M | 13.0 M | gate |
-| Triangles, max frame | 4.0 M | 16.0 M | gate |
+| Draw calls, p50 | 700 | 2,300 | gate |
+| Draw calls, p95 | 800 | 2,800 | gate |
+| Draw calls, max frame | 1,000 | 3,450 | gate |
+| Triangles, p50 | 2.5 M | 9.1 M | gate |
+| Triangles, p95 | 3.0 M | 10.2 M | gate |
+| Triangles, max frame | 4.0 M | 14.5 M | gate |
 | GPU geometry | 350 MB | 420 MB | gate |
 | JS heap | 500 MB | 2,600 MB | gate |
 | Blocking detail build (infinite budget) | 0.05 s | 2.5 s | report |
 
-\*Enable timing gates only on a quiet machine/profile; ambient load on a shared workstation can double frame times. Geometry/count/memory gates are load-independent. Ceilings were set from the batch11 post-P1 probe plus roughly 15% headroom; tighten them as P2/P4 land. `drawCallsMax` / `trianglesMMax` capture the occasional far-shadow frame that p50 hides.
+\*Enable timing gates only on a quiet machine/profile; ambient load on a shared workstation can double frame times. Geometry/count/memory gates are load-independent. Ceilings were set from the latest post-P1 probe (gothic fine at 40 m) plus roughly 15% headroom; tighten them as P2/P4 land. `drawCallsMax` / `trianglesMMax` capture the occasional far-shadow frame that p50 hides.
 
 ---
 
@@ -252,7 +252,7 @@ Goal: make ordinary streets read as London, not “generic European city”.
 | Phase | Scope | Exit criteria |
 | --- | --- | --- |
 | **P0 — Instrument** (landed) | Perf probe, budgets, baseline, scene stats, hitch probe, golden screenshots, tile compiler + decoder + adapter + roundtrip test, plan | `npm run perf`, `npm run perf:hitch`, `npm run shots`, `npm run test:tiles`, `npm test` pass; baseline recorded in plan |
-| **P1 — First render win** (landed, iterating) | Tree super-cells, facade cell coarsening with matched reach, 0.4 m kit module quantisation, gothic-fine range cut, detail radius, smaller/lazier far shadows, pre-checked streaming budget, 90 ms teleport, quality-scaled detail reach, merged station entrance meshes | Calls p50 −33% and max −42%; triangles p95 −42%; teleport block −86%; golden-view parity. Remaining P1: far LOD for vehicles/people |
+| **P1 — First render win** (landed, iterating) | Tree super-cells, facade cell coarsening with matched reach, 0.4 m kit module quantisation, gothic-fine range cuts, detail radius, smaller/lazier far shadows, pre-checked streaming budget, 90 ms teleport, quality-scaled detail reach, merged station entrance meshes | Calls p50 −34% and max −43%; triangles p95 −52%; teleport block −86%; golden-view parity. Remaining P1: far LOD for vehicles/people |
 | **P2 — Compiler pilot** (in progress) | **Landed:** spine + adapter + `?tiles=1` full boot, exact reconstruction tests, retry test. **Next:** stop loading all 400 tiles; terrain cache; pilot precompiled render tiles (Whitehall) | Pilot runs from tiles; zero runtime facade build in pilot; tile switch <50 ms |
 | **P3 — Accuracy layers** (started) | Stable IDs + raw tags, TfL transport, heritage/typology, typology grammar, facade atlas, street kit. Landed: TfL bus route blinds (30 routes), Tube stations/entrances (52 stations, 148 entrances; 49 in playable square), 1,024 named bus stops with route lists and HUD stop hints, 320 Santander Cycles docking stations with physical dock rows and bike/dock HUD hints | Authoritative coverage targets met; Whitehall/Soho review shows clear fidelity jump |
 | **P4 — Renderer leap** (started) | Atlases, precompiled LODs/HLODs/impostors, baked AO/sky visibility, cascaded/cached shadows, occlusion culling, planar river reflection, dynamic resolution. Landed: smart-mode resolution governor, close-up vehicle LOD | Perf targets met at 1080p; scenes hold 60 fps; draw calls <800 |

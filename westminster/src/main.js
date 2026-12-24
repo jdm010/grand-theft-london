@@ -2204,9 +2204,10 @@ for (const c of cellMap(arches, a => [a.x, a.z], 120)) addLazy(c.x, c.z, 60, 230
     return K.finish(scene);
   }
   for (const c of cellMap(walls, w => [w.mx, w.mz], 140)) addLazy(c.x, c.z, 70, 620, () => bold(c.list));
-  // Traceried windows and pinnacles are close-up detail: beyond ~60 m they are sub-pixel next to the bold relief
-  // and painted gothic walls. Keeping them close cuts the Parliament/Square views from 14-18 M to roughly half.
-  for (const c of cellMap(walls, w => [w.mx, w.mz], 50)) addLazy(c.x, c.z, 25, 60, () => fine(c.list));
+  // Traceried windows and pinnacles are close-up detail: beyond ~40 m they are sub-pixel next to the bold relief and
+  // painted gothic walls. Keeping them close cut the Parliament/Square views from 14-18 M to roughly half, and
+  // tightening to 40 m removes another 2-4 M triangle in those views with no visible change in golden screenshots.
+  for (const c of cellMap(walls, w => [w.mx, w.mz], 50)) addLazy(c.x, c.z, 25, 40, () => fine(c.list));
 })();
 
 // ---------- variety: busier rooflines, scaffolding, flags and hanging baskets ----------
