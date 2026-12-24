@@ -56,6 +56,8 @@ try {
     ok(tubeInfo.westMeshes > 0 && tubeInfo.westMeshes <= 10, `station entrance meshes merged by material (Westminster: ${tubeInfo.westMeshes} draws instead of ~25)`);
     const stopInfo = await page.evaluate(() => ({ n: __game.dbg.busStopCount, flags: __game.data.x.bus.length }));
     ok(stopInfo.n >= 950 && stopInfo.flags >= 950, `TfL bus stops loaded (${stopInfo.n} in layer, ${stopInfo.flags} usable bus-stop flags replace the map's un-named bus nodes)`);
+    const cycleInfo = await page.evaluate(() => __game.dbg.cycleStopCount);
+    ok(cycleInfo >= 280, `TfL cycle hire stations loaded (${cycleInfo} docking stations in the playable square)`);
     const before = await page.evaluate(() => [__game.player.x, __game.player.z]);
     await page.click('#go');
     await page.waitForTimeout(2000);

@@ -347,6 +347,22 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     bollard: () => module('s_bollard', B => { lathe(B, M.iron, 0, 0, 0, [[0.14, 0], [0.145, 0.05], [0.11, 0.08], [0.095, 0.14], [0.075, 0.72], [0.095, 0.74], [0.095, 0.78], [0.07, 0.8], [0.068, 0.84], [0.105, 0.9], [0.1, 0.96], [0.06, 1.01], [0.001, 1.025]], 16); for (const y of [0.745, 0.775]) ring(B, ivory, 0, y, 0, 0.094, 0.008); }),
     signal: (phase = 0) => module('s_signal' + phase, B => { const [sigR, sigA, sigG] = phases[phase]; lathe(B, black, 0, 0, 0, [[0.13, 0], [0.13, 0.28], [0.08, 0.34], [0.065, 3.0], [0.09, 3.02]], 12); box(B, black, 0, 3.42, 0, 0.34, 0.94, 0.3, 0.05); [[sigR, 3.71], [sigA, 3.42], [sigG, 3.13]].forEach(([m, y]) => { for (const e of [-1, 1]) { ball(B, m, 0, y, e * 0.148, 0.098, 1, 1, 0.3); const hood = new THREE.CylinderGeometry(0.118, 0.118, 0.16, 14, 1, true, -PI * 0.62, PI * 1.24); hood.rotateX(PI / 2); hood.rotateZ(PI); hood.rotateZ(PI); hood.translate(0, y + 0.012, e * 0.23); add(B, hood, black); } }); box(B, black, 0.14, 1.15, 0, 0.12, 0.26, 0.16, 0.02); ball(B, M.brass, 0.205, 1.11, 0, 0.022); ball(B, black, 0, 3.93, 0, 0.06); }),
     busStop: () => module('s_bus', B => { tube(B, M.iron, 0, 0, 0, 0.06, 0.05, 2.85, 12); tube(B, M.iron, 0, 0, 0, 0.1, 0.09, 0.22, 12); const disc = new THREE.CylinderGeometry(0.34, 0.34, 0.07, 28); disc.rotateX(PI / 2); disc.translate(0, 3.1, 0); add(B, disc, ivory); const t = new THREE.TorusGeometry(0.29, 0.055, 8, 32); t.translate(0, 3.1, 0); t.scale(1, 1, 0.8); add(B, t, redP); box(B, redP, 0, 3.1, 0, 0.86, 0.17, 0.095, 0.02); for (const e of [-1, 1]) plate(B, busM, 0.7, 0.14, 0, 3.1, e * 0.05, e < 0 ? PI : 0); box(B, black, 0, 1.55, 0, 0.42, 0.62, 0.09, 0.015); for (const e of [-1, 1]) { plate(B, ivory, 0.36, 0.55, 0, 1.55, e * 0.048, e < 0 ? PI : 0); for (let i = 0; i < 11; i++) box(B, black, -0.03, 1.77 - i * 0.043, e * 0.05, 0.24 - (i % 3) * 0.03, 0.009, 0.002); } box(B, redP, 0, 2.5, 0, 0.3, 0.2, 0.06, 0.012); }),
+    bikeDock: () => module('s_bikedock', B => {
+      // A short Santander Cycles-style dock row: red-framed bikes in black docking points on a low rail. Five bikes
+      // keep the module light; a real station's full dock count is shown in the HUD hint instead.
+      box(B, black, 0, 0.07, 0, 6.6, 0.14, 0.68, 0.02); box(B, redP, 0, 0.16, 0.36, 6.6, 0.09, 0.05, 0.015);
+      tube(B, M.iron, 3.22, 0, -0.04, 0.045, 0.04, 1.75, 8); box(B, redP, 3.22, 1.8, -0.04, 0.4, 0.48, 0.07, 0.025); box(B, ivory, 3.22, 1.8, 0.0, 0.3, 0.12, 0.02, 0.01);
+      const bar = (a, b, r = 0.026) => { const A = V3(...a), C = V3(...b), d = C.clone().sub(A), len = d.length(); const g = new THREE.CylinderGeometry(r, r, len, 5); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V3(0, 1, 0), d.normalize())); g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); add(B, g, redP); };
+      for (let i = 0; i < 5; i++) {
+        const x = -2.2 + i * 1.1;
+        box(B, black, x, 0.46, -0.08, 0.09, 0.92, 0.1, 0.018); box(B, redP, x, 0.95, -0.08, 0.19, 0.15, 0.11, 0.018);
+        for (const zz of [-0.44, 0.44]) { const g = new THREE.TorusGeometry(0.3, 0.032, 4, 10); g.rotateY(PI / 2); g.translate(x, 0.35, zz); add(B, g, M.iron); }
+        bar([x, 0.35, -0.44], [x, 0.86, -0.12]); bar([x, 0.35, 0.44], [x, 0.88, 0.16]); bar([x, 0.86, -0.12], [x, 0.88, 0.16]);
+        bar([x, 0.38, 0.02], [x, 0.35, -0.44]); bar([x, 0.38, 0.02], [x, 0.88, 0.16]); bar([x, 0.88, 0.16], [x, 1.03, 0.2], 0.022);
+        box(B, black, x, 0.93, -0.15, 0.13, 0.05, 0.27, 0.02); box(B, black, x, 1.03, 0.2, 0.46, 0.045, 0.045, 0.02);
+        box(B, black, x, 0.8, 0.31, 0.25, 0.15, 0.22, 0.02);
+      }
+    }),
     phoneBox: () => module('s_phone', B => { box(B, M.granite, 0, 0.04, 0, 1.1, 0.1, 1.1, 0.012);
       for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { box(B, redP, x * 0.45, 1.2, z * 0.45, 0.14, 2.25, 0.14, 0.022); for (const o of [-0.035, 0.035]) { box(B, redP, x * 0.45 + o, 1.2, z * 0.522, 0.025, 2.15, 0.012); box(B, redP, x * 0.522, 1.2, z * 0.45 + o, 0.012, 2.15, 0.025); } }
       for (let f = 0; f < 4; f++) { const a = f * PI / 2, push = (mat, u, v, o, w, h, d, r = 0.006) => { const g = r ? new RoundedBoxGeometry(w, h, d, 1, Math.min(r, w / 2.1, h / 2.1, d / 2.1)) : new THREE.BoxGeometry(w, h, d); g.translate(u, v, o); g.rotateY(a); add(B, g, mat); };

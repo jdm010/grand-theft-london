@@ -77,12 +77,13 @@ async function loadLayer(name, embedded) {
   catch (e) { console.warn('layer ' + name + ' unavailable, using built-in data for it', e); return null; }
 }
 async function loadLayers() {
-  // Versioned semantic layers fetched by tools/fetch_*.py; offline pages embed them as window.BUS_ROUTES / TUBE_ENTRANCES / BUS_STOPS.
-  const [bus, tube, busStops] = await Promise.all([loadLayer('bus_routes', window.BUS_ROUTES), loadLayer('tube_entrances', window.TUBE_ENTRANCES), loadLayer('bus_stops', window.BUS_STOPS)]);
+  // Versioned semantic layers fetched by tools/fetch_*.py; offline pages embed them as window.BUS_ROUTES etc.
+  const [bus, tube, busStops, cycles] = await Promise.all([loadLayer('bus_routes', window.BUS_ROUTES), loadLayer('tube_entrances', window.TUBE_ENTRANCES), loadLayer('bus_stops', window.BUS_STOPS), loadLayer('cycle_hire', window.CYCLE_HIRE)]);
   return {
     bus: bus && Array.isArray(bus.routes) ? bus.routes : [],
     tube: tube && Array.isArray(tube.stations) ? tube.stations : [],
     stops: busStops && Array.isArray(busStops.stops) ? busStops.stops : [],
+    cycles: cycles && Array.isArray(cycles.stops) ? cycles.stops : [],
   };
 }
 async function loadAssets() { const [people, vehicles, surfaces, skies, layers] = await Promise.all([loadPeople(getJSON, PHONE ? 512 : 0), loadVehicles(getJSON), loadSurfaces(getJSON, PHONE ? 512 : 0), loadSkies(getJSON, PHONE ? 1024 : 0), loadLayers()]); return { people, vehicles, surfaces, skies, layers }; }
@@ -99,6 +100,15 @@ if (A.layers && A.layers.stops && A.layers.stops.length) {
     if (Math.abs(x) < WORLD - 30 && Math.abs(z) < WORLD - 30) { stops.push([x, z]); busStopInfo.push({ x, z, name: s.name || '', letter: s.letter || s.indicator || '', lines: s.lines || [] }); }
   }
   if (stops.length) { data.x = data.x || {}; data.x.bus = stops; }
+}
+// TfL Cycle Hire layer (tools/fetch_cycle_hire.py): docking stations with snapshot bike/dock counts.
+const cycleInfo = [];
+if (A.layers && A.layers.cycles && A.layers.cycles.length) {
+  const kx = 111320 * Math.cos(LAT0 * PI / 180), ky = 110540;
+  for (const s of A.layers.cycles) {
+    const x = (s.lon - LON0) * kx, z = (LAT0 - s.lat) * ky;
+    if (Math.abs(x) < WORLD - 40 && Math.abs(z) < WORLD - 40) cycleInfo.push({ x, z, name: s.name || '', bikes: s.bikes || 0, empty: s.empty || 0, docks: s.docks || 0 });
+  }
 }
 // ---------- two-level sun shadows ----------
 // the sun owns two shadow maps: light 0 is sharp and close, light 1 (no brightness of its own) covers the distance
@@ -337,7 +347,7 @@ const bGrid = new Map(), eGrid = new Map(), tGrid = new Map();
 const standGrid = new Map();   // people standing about, solid to someone on foot
 // per kind: speed a car needs to break it off (m/s), share of that car's speed it costs, damage it does,
 // how wide it is, how tall, how much of the car's speed it flies off with, and how much it jumps
-const BREAKS = { bin: [1.5, 0.05, 1, 0.3, 0.9, 0.9, 1], bench: [4, 0.12, 4, 0.42, 1, 0.5, 0.7], busStop: [6, 0.15, 5, 0.12, 3, 0.15, 0.15], bollard: [7, 0.28, 8, 0.12, 0.95, 0.45, 0.8], signal: [9, 0.25, 9, 0.15, 3.8, 0.12, 0.1], lamp: [11, 0.35, 14, 0.22, 5.5, 0.08, 0.1], postBox: [15, 0.45, 18, 0.34, 1.5, 0.25, 0.3], phoneBox: [15, 0.5, 24, 0.62, 2.6, 0.2, 0.2] };
+const BREAKS = { bin: [1.5, 0.05, 1, 0.3, 0.9, 0.9, 1], bench: [4, 0.12, 4, 0.42, 1, 0.5, 0.7], busStop: [6, 0.15, 5, 0.12, 3, 0.15, 0.15], bikeDock: [30, 0.7, 30, 0.8, 1.2, 0.02, 0.02], bollard: [7, 0.28, 8, 0.12, 0.95, 0.45, 0.8], signal: [9, 0.25, 9, 0.15, 3.8, 0.12, 0.1], lamp: [11, 0.35, 14, 0.22, 5.5, 0.08, 0.1], postBox: [15, 0.45, 18, 0.34, 1.5, 0.25, 0.3], phoneBox: [15, 0.5, 24, 0.62, 2.6, 0.2, 0.2] };
 for (const b of buildings) {
   gAdd(bGrid, b.bb[0], b.bb[1], b.bb[2], b.bb[3], b);
   const p = b.p; for (let i = 0; i < p.length; i++) { const a = p[i], c = p[(i + 1) % p.length]; gAdd(eGrid, Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.max(a[0], c[0]), Math.max(a[1], c[1]), [a[0], a[1], c[0], c[1], !!b.hand]); }
@@ -1576,6 +1586,21 @@ await (async function buildStreet() {
   sig.forEach((list, phase) => swapped(list, Object.assign(() => ({ m: kit.street.signal(phase), at: q => [q[0], groundAt(q[0], q[1]), q[1], q[2]] }), { kind: 'signal' }), [[new THREE.CylinderGeometry(0.07, 0.07, 3, 6), iron, sAt(1.5)], [new THREE.BoxGeometry(0.34, 0.95, 0.34), iron, sAt(3.4)], [new THREE.BoxGeometry(0.2, 0.2, 0.38), farLights[phase], sAt(3.7), false]]));
   const stops = (X.bus || []).filter(clear);
   swapped(stops, stand('busStop', facing, groundAt), [[new THREE.CylinderGeometry(0.05, 0.05, 2.8, 5), iron, at(1.4)], [new THREE.CylinderGeometry(0.34, 0.34, 0.07, 14).rotateX(PI / 2), red, at(3.1, true)]]);
+  // Santander Cycles docking stations from the TfL layer (layers/cycle_hire.json): a short row of bikes oriented along
+  // the nearest road. Detailed near, two boxes far; the HUD reports the snapshot station name and live bike/dock counts.
+  { const cycleDocks = [];
+    for (const cy of cycleInfo) {
+      const r = nearRoad(cy.x, cy.z); if (!r) continue;
+      let x = cy.x, z = cy.z;
+      if (r.d < r.w / 2 + 1.0) { const dx = x - r.c[0], dz = z - r.c[1], l = Math.hypot(dx, dz) || 1, off = r.w / 2 + 1.25 - r.d; x += dx / l * off; z += dz / l * off; }
+      if (clear([x, z]) && !onRoad(x, z, 0.25)) cycleDocks.push([x, z, r.a - PI / 2]);   // local +x follows the kerb
+    }
+    const bikeAlong = y => ([x, z, h]) => { dm.position.set(x, groundAt(x, z) + y, z); dm.rotation.set(0, h, 0); };
+    if (cycleDocks.length) swapped(cycleDocks, Object.assign(() => ({ m: kit.street.bikeDock(), at: q => [q[0], groundAt(q[0], q[1]), q[1], q[2]] }), { kind: 'bikeDock' }), [
+      [new THREE.BoxGeometry(6.6, 0.3, 0.78), iron, bikeAlong(0.17)],
+      [new THREE.BoxGeometry(5.9, 0.55, 0.34), red, bikeAlong(0.72)],
+    ], 240);
+  }
   // railings, garden walls and hedges
   const along = (lines, step, fn) => { for (const p of lines) for (let i = 0; i < p.length - 1; i++) { const a = p[i], b = p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.2) continue; const k = Math.ceil(l / step);
     for (let j = 0; j < k; j++) { const s = [a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k], t = [a[0] + (b[0] - a[0]) * (j + 1) / k, a[1] + (b[1] - a[1]) * (j + 1) / k], mx = (s[0] + t[0]) / 2, mz = (s[1] + t[1]) / 2;
@@ -3730,11 +3755,14 @@ function hud(dt) {
   // TfL stop name, letter and route list for the nearest stop (within 13 m); only fills the hint when nothing more urgent is shown
   let nearStop = null, nearStopD = 169;
   if (started && !indoors && busStopInfo.length) for (const s of busStopInfo) { const dx = s.x - player.x, dz = s.z - player.z; if (dx > 13 || dx < -13 || dz > 13 || dz < -13) continue; const d = dx * dx + dz * dz; if (d < nearStopD) { nearStopD = d; nearStop = s; } }
+  let nearCycle = null, nearCycleD = 256;
+  if (started && !indoors && cycleInfo.length) for (const s of cycleInfo) { const dx = s.x - player.x, dz = s.z - player.z; if (dx > 16 || dx < -16 || dz > 16 || dz < -16) continue; const d = dx * dx + dz * dz; if (d < nearCycleD) { nearCycleD = d; nearCycle = s; } }
   let hint = '';
   if (started && indoors) hint = town.hint(); else if (started) { if (pc) { if (pc.over) hint = isTouch ? 'Press Go to flip back over' : '<kbd>W</kbd> flip back over'; else if (Math.hypot(pc.vx, pc.vz) < 9 && !isTouch) hint = '<kbd>E</kbd> get out'; } else if (!player.swim) { let nearC = null; for (const c of cars) { if (!c.sink && Math.hypot(c.x - player.x, c.z - player.z) < 5) { nearC = c; break; } }
     if (nearC) hint = isTouch ? 'Tap Get in' : '<kbd>E</kbd> get in'; const there = town.hint(); if (there) hint = there; }
     if (!hint && !photoOpen && photos.length && !isTouch) { for (const p of photos) if (Math.hypot(p[0] - player.x, p[1] - player.z) < 20) { hint = '<kbd>V</kbd> real street photo here'; break; } }
     if (!hint && nearStop) { const routes = nearStop.lines.length ? ' · ' + escHtml(nearStop.lines.slice(0, 5).join(', ')) + (nearStop.lines.length > 5 ? '…' : '') : ''; hint = 'Bus stop: ' + escHtml(nearStop.name) + (nearStop.letter ? ' (' + escHtml(nearStop.letter) + ')' : '') + routes; }
+    if (!hint && nearCycle) hint = 'Santander Cycles: ' + escHtml(nearCycle.name) + ' · ' + nearCycle.bikes + ' bikes · ' + nearCycle.empty + ' free docks';
     if (photoOpen && Math.hypot(photoOpen[0] - player.x, photoOpen[1] - player.z) > 70) closePhoto();
     }
   if ($('hint').innerHTML !== hint) $('hint').innerHTML = hint;
@@ -3844,7 +3872,7 @@ stream(player.x, player.z, 1e9);
 window.__game = { get town() { return town; }, get cityMap() { return cityMap; }, get menu() { return menu; }, interact, teleport, step(dt) { started = true; $('start').hidden = true; tick(dt); }, camera, keys, update, collide, buildingAt, inWaterRaw, onRoad, carNet, toggleCar, cells: { eGrid, tGrid, wallGrid, GW, ci }, SPAWN,
   // advance the simulation without waiting for the screen, for testing
   sim(seconds, each) { started = true; $('start').hidden = true; const dt = 1 / 60; for (let t = 0; t < seconds; t += dt) { now += dt; if (each && each(t) === false) break; update(dt); } },
-  get state() { return { night, raining }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, get detailScale() { return detailScale; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
+  get state() { return { night, raining }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, get detailScale() { return detailScale; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
   get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, arches, info() { return renderer.info.render; } };
 requestAnimationFrame(frame);
 progress(100, 'Ready'); $('prog').hidden = true; go.disabled = false; $('goW').disabled = false; go.textContent = 'Start'; try { go.focus({ preventScroll: true }); } catch (e) { go.focus(); }

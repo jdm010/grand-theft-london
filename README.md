@@ -14,6 +14,7 @@ Built from open data rather than invented streets: OpenStreetMap roads, parks, b
 - **Free roam** — no missions or scores. Drive, walk, explore and watch the city go by.
 - **Driving and walking** — get into almost any vehicle on the street, including black cabs, vans and double-deckers, or explore on foot. Third-person camera, sprinting and jumping.
 - **Traffic and streets** — cars keep left, obey one-way streets and cycle through working traffic lights. Parked cars face the right way. Roads stream in short sections so long streets never vanish, bridge decks and parapets meet the banks cleanly, and London's road tunnels (Strand, Piccadilly, Euston underpasses and more) open through proper portal mouths with named signs instead of ending abruptly.
+- **Cycle hire and real stops** — Santander Cycles docking stations at TfL's published locations, with station names, available bikes and free docks in the HUD; bus stop flags moved to TfL bus stop positions with names, letters and route lists.
 - **The city** — full map with pan and zoom, waypoints and routes, Tube travel, walk-in pubs, cafés and shops, and a phone for taxis, car drop-off, day/night and rain.
 - **Atmosphere** — day/night, rain, photographic skies, two graphics quality modes (`G`) and two art styles (`T`).
 - **Phone version** — the central 2 km is playable on phones and tablets with on-screen touch controls.
@@ -71,7 +72,8 @@ npm run compile       # map.json -> westminster/tiles/ (gtl-tiles/1: manifest + 
 npm run fetch:bus     # refresh the TfL bus route snapshot in westminster/layers/bus_routes.json
 npm run fetch:tube    # refresh central Tube stations, lines and entrances from the TfL API
 npm run fetch:stops   # refresh central bus stops (33 paginated TfL requests, ~30 s)
-npm run fetch:layers  # all three TfL layers
+npm run fetch:cycles  # refresh central Santander Cycles docking stations + bike/dock counts
+npm run fetch:layers  # all four TfL layers
 npm run test:tiles    # compile twice, decode every tile, rebuild the legacy city and check exact preservation
 npm run shots         # fixed-camera golden screenshots to shots/latest (--compare <dir> adds ffmpeg SSIM)
 ```
@@ -97,7 +99,7 @@ westminster/
     template.html       page shell and HUD markup/CSS
     retry.js            download retry helpers
   map.json phone.json world-*.json   map data (OSM/lidar derived)
-  layers/               fetched semantic layers (TfL bus routes, Tube stations/entrances, bus stops)
+  layers/               fetched semantic layers (TfL bus routes, Tube stations/entrances, bus stops, cycle hire)
   people/ vehicles/ surfaces/ skies/  assets
 tools/                  build script, data-conversion scripts and map validation
   compile_london.py     map.json -> semantic tiles + manifest
@@ -108,6 +110,7 @@ tools/                  build script, data-conversion scripts and map validation
   fetch_bus_routes.py       TfL bus route snapshot -> westminster/layers/bus_routes.json
   fetch_tube_entrances.py   TfL central Tube stations + entrances -> tube_entrances.json
   fetch_bus_stops.py        TfL central bus stops (names, letters, routes) -> bus_stops.json
+  fetch_cycle_hire.py       TfL Santander Cycles docking stations -> cycle_hire.json
 ```
 
 ## How it is made
@@ -115,7 +118,7 @@ tools/                  build script, data-conversion scripts and map validation
 - **Streets, buildings, water, names:** © OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/). Map data in `westminster/map.json`, `phone.json` and `world-*.json` is derived from it and shared under the same licence.
 - **Ground and building heights, trees:** Environment Agency lidar, [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
 - **Tree species and extra trees:** London Public Realm Trees, Greater London Authority / GiGL, OGL v3.
-- **Bus routes, stops and Tube stations:** Transport for London Unified API snapshots in `westminster/layers/` — 30 central bus routes (`bus_routes.json`), 52 central stations with 148 entrances and line memberships (`tube_entrances.json`), and 1,024 central bus stops with names, letters and route lists (`bus_stops.json`) — fetched by `tools/fetch_bus_routes.py`, `tools/fetch_tube_entrances.py` and `tools/fetch_bus_stops.py`. © Transport for London.
+- **Bus routes, stops, Tube stations and cycle hire:** Transport for London Unified API snapshots in `westminster/layers/` — 30 central bus routes (`bus_routes.json`), 52 central stations with 148 entrances and line memberships (`tube_entrances.json`), 1,024 central bus stops with names, letters and route lists (`bus_stops.json`), and 320 Santander Cycles docking stations with bike/dock capacity (`cycle_hire.json`) — fetched by `tools/fetch_bus_routes.py`, `tools/fetch_tube_entrances.py`, `tools/fetch_bus_stops.py` and `tools/fetch_cycle_hire.py`. © Transport for London.
 - **Surface textures:** [Poly Haven](https://polyhaven.com), CC0. Leaf photos from [ambientCG](https://ambientcg.com), CC0.
 - **People:** Microsoft Rocketbox avatars, © Microsoft, MIT.
 - **Cars:** ["Generic passenger car pack"](https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5) by Comrade1280, CC BY 4.0, modified.
