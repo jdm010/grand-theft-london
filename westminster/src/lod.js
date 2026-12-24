@@ -32,10 +32,10 @@ export function createDetailLevels(scene, { distance = 45, cells = 4, step = 3 }
   function shapeOf(g) {
     let s = shapes.get(g); if (s !== undefined) return s;
     const p = g.attributes.position; s = null;
-    if (p && p.array && (!g.index || g.index.array) && g.drawRange.count === Infinity && g.groups.length < 2 && !Object.values(g.attributes).some(a => a.isInstancedBufferAttribute || !a.array) && (g.index ? g.index.count : p.count) >= 270) {
+    if (p && p.array && (!g.index || g.index.array) && g.drawRange.count === Infinity && g.groups.length < 2 && !Object.values(g.attributes).some(a => a.isInstancedBufferAttribute || !a.array) && (g.index ? g.index.count : p.count) >= 100) {
       if (!g.boundingBox) g.computeBoundingBox(); if (!g.boundingSphere) g.computeBoundingSphere();
       const size = g.boundingBox.getSize(v), big = Math.max(size.x, size.y, size.z);
-      if (big <= 3) { const low = thin(g, cells); if (low) { s = { low, big }; g.addEventListener('dispose', () => low.dispose()); } }
+      if (big <= 5) { const low = thin(g, cells); if (low) { s = { low, big }; g.addEventListener('dispose', () => low.dispose()); } }
     }
     shapes.set(g, s); return s;
   }
@@ -44,7 +44,7 @@ export function createDetailLevels(scene, { distance = 45, cells = 4, step = 3 }
     if (o.count < 8 || !o.frustumCulled || Array.isArray(o.material) || o.morphTexture || o.instanceMatrix.usage !== THREE.StaticDrawUsage) return null;
     const shape = shapeOf(o.geometry); if (!shape) return null;
     const total = o.count, mid = new Float32Array(total * 3), centre = o.geometry.boundingBox.getCenter(new THREE.Vector3());
-    for (let i = 0; i < total; i++) { o.getMatrixAt(i, m4); if (shape.big * m4.getMaxScaleOnAxis() > 4) return null; v.copy(centre).applyMatrix4(m4).applyMatrix4(o.matrixWorld); mid.set([v.x, v.y, v.z], i * 3); }
+    for (let i = 0; i < total; i++) { o.getMatrixAt(i, m4); if (shape.big * m4.getMaxScaleOnAxis() > 6) return null; v.copy(centre).applyMatrix4(m4).applyMatrix4(o.matrixWorld); mid.set([v.x, v.y, v.z], i * 3); }
     if (!o.boundingSphere) o.computeBoundingSphere();
     const k = { shape, total, mid, from: new THREE.Vector3(1e9, 0, 0), version: o.instanceMatrix.version, colours: o.instanceColor ? o.instanceColor.version : 0, whole: null, near: null, far: null, split: new Uint8Array(total) };
     live.add(o);

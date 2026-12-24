@@ -15,8 +15,8 @@ Measured on an Apple M3 (headless Chrome, 1152×720, default “smart” quality
 | Measure | Before | After first increment | Programme target |
 | --- | ---: | ---: | ---: |
 | Frame time (mean of spot medians) | 17–18.7 ms clean; 52 ms median under load | 12.4 ms median (quiet window); 25.5 ms on loaded re-run | ≤ 16.7 ms (60 fps) |
-| Draw calls, p50 / p95 / max frame | 3,070 / 3,630 / 5,370 | **2,015 / 2,453 / 3,037** | < 800 |
-| Triangles / frame, p50 / p95 / max | 9.75 / 18.23 / 22.73 M | **7.95 / 8.79 / 12.64 M** | < 3 M |
+| Draw calls, p50 / p95 / max frame | 3,070 / 3,630 / 5,370 | **2,021 / 2,456 / 3,039** | < 800 |
+| Triangles / frame, p50 / p95 / max | 9.75 / 18.23 / 22.73 M | **7.70 / 8.52 / 12.34 M** | < 3 M |
 | Scene meshes (instanced) | 11,015 (6,607) | **~7,000–7,800 (2,892)** | compiled tiles |
 | Lazy detail tasks registered | 80,795 | **70,125** | precompiled tiles |
 | Teleport blocking call | 769 ms | **106 ms** | < 50 ms |
@@ -48,6 +48,7 @@ The good news: the existing world is already built from real open data, and the 
 - Quality modes now change geometry reach as well as resolution/post effects: desktop smart ×1.0, full ×1.08, low ×0.68; phone full ×1.0, low ×0.78. Switching re-bases every lazy/cull range and lets the streamer settle over the next frames; smoke test cycles full → low → smart and checks the scales.
 - Smart mode has a frame-time governor: after a sustained slow window (EMA > 20.5 ms) it drops the composer resolution share by 0.06 (floor 0.58) and recovers by 0.04 when under ~14.8 ms, with caps at the original 0.75 share. Resets whenever the quality mode changes.
 - Close-up vehicle LOD: wheels are hidden beyond 70 m (phone) / 150 m (desktop) and drivers beyond 70 / 140 m; buses keep their existing near/far body swap.
+- `lod.js` now thins more small repeated pieces at distance: qualification lowered from 270 triangles / 3 m size to **100 triangles / 5 m** (max scaled size 6 m). This catches shopfronts and larger mouldings, trimming p50 triangles from 7.95→7.70 M and p95 from 8.77→8.52 M with Whitehall/Soho golden views unchanged.
 - Streaming now checks the frame budget *before* starting the next cell, catches build errors so one bad task cannot loop forever, and teleport blocks for at most 90 ms instead of 900 ms; the rest of the destination fills over subsequent frames. This cut the teleport blocking call from 769 ms to 106 ms and the worst follow-up frame from 983 ms to 233 ms.
 - Accuracy was preserved in golden screenshots at Whitehall, Parliament Square, Trafalgar Square, the Thames and Soho (no visible geometry regressions; river differences are water-animation phase).
 
@@ -227,14 +228,14 @@ Goal: make ordinary streets read as London, not “generic European city”.
 | Draw calls, p50 | 700 | 2,300 | gate |
 | Draw calls, p95 | 800 | 2,800 | gate |
 | Draw calls, max frame | 1,000 | 3,450 | gate |
-| Triangles, p50 | 2.5 M | 9.1 M | gate |
-| Triangles, p95 | 3.0 M | 10.2 M | gate |
-| Triangles, max frame | 4.0 M | 14.5 M | gate |
+| Triangles, p50 | 2.5 M | 8.9 M | gate |
+| Triangles, p95 | 3.0 M | 9.8 M | gate |
+| Triangles, max frame | 4.0 M | 14.2 M | gate |
 | GPU geometry | 350 MB | 420 MB | gate |
 | JS heap | 500 MB | 2,600 MB | gate |
 | Blocking detail build (infinite budget) | 0.05 s | 2.5 s | report |
 
-\*Enable timing gates only on a quiet machine/profile; ambient load on a shared workstation can double frame times. Geometry/count/memory gates are load-independent. Ceilings were set from the latest post-P1 probe (gothic fine at 40 m) plus roughly 15% headroom; tighten them as P2/P4 land. `drawCallsMax` / `trianglesMMax` capture the occasional far-shadow frame that p50 hides.
+\*Enable timing gates only on a quiet machine/profile; ambient load on a shared workstation can double frame times. Geometry/count/memory gates are load-independent. Ceilings were set from the latest post-P1 probe (LOD thinning at 100 tris / 5 m, gothic fine at 40 m) plus roughly 15% headroom; tighten them as P2/P4 land. `drawCallsMax` / `trianglesMMax` capture the occasional far-shadow frame that p50 hides.
 
 ---
 

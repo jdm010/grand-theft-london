@@ -8,9 +8,9 @@
     "drawCallsP50": { "target": 700, "ceiling": 2300, "gate": true, "unit": "calls median" },
     "drawCallsP95": { "target": 800, "ceiling": 2800, "gate": true, "unit": "calls p95" },
     "drawCallsMax": { "target": 1000, "ceiling": 3450, "gate": true, "unit": "calls max frame" },
-    "trianglesMP50": { "target": 2.5, "ceiling": 9.1, "gate": true, "unit": "M tris median" },
-    "trianglesMP95": { "target": 3.0, "ceiling": 10.2, "gate": true, "unit": "M tris p95" },
-    "trianglesMMax": { "target": 4.0, "ceiling": 14.5, "gate": true, "unit": "M tris max frame" },
+    "trianglesMP50": { "target": 2.5, "ceiling": 8.9, "gate": true, "unit": "M tris median" },
+    "trianglesMP95": { "target": 3.0, "ceiling": 9.8, "gate": true, "unit": "M tris p95" },
+    "trianglesMMax": { "target": 4.0, "ceiling": 14.2, "gate": true, "unit": "M tris max frame" },
     "keptMB": { "target": 350, "ceiling": 420, "gate": true, "unit": "MB GPU geometry (max)" },
     "heapMB": { "target": 500, "ceiling": 2600, "gate": true, "unit": "MB JS heap" },
     "detailReloadS": { "target": 0.05, "ceiling": 2.5, "gate": false, "unit": "s (worst blocking build)" }
