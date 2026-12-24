@@ -3190,6 +3190,7 @@ function setStyle(v) { styleU.value = v ? 1 : 0; for (const m of softNormals) if
 // lazy/cull entries keep their original range so switching back restores it; the streamer re-evaluates on the next frame.
 let GFX = PHONE ? 'full' : 'smart';
 const SHARE = 0.75, count = { sum: 0, n: 0 };
+let resolutionScale = SHARE, perfEma = 16.7, perfAge = 0, perfHold = 0;
 let detailScale = 1;
 function applyDetailScale(s) {
   if (s === detailScale) return;
@@ -3201,12 +3202,24 @@ function applyDetailScale(s) {
 function showRate(ms) {
   if (ms <= 0 || ms > 1000) return;                       // a pause, or the tab was in the background
   count.sum += ms; count.n++; if (count.sum > 500) { $('fps').textContent = Math.round(1000 * count.n / count.sum) + ' fps'; count.sum = count.n = 0; }
+  // Smart mode trades a little internal sharpness for frame rate when the GPU is struggling: after a sustained slow
+  // window drop the composer share by 0.06 (floor 0.58), and recover by 0.04 when there is headroom again (cap 0.75).
+  if (started && HIGH && GFX === 'smart' && !PHONE) {
+    perfEma += (Math.min(ms, 60) - perfEma) * 0.04; perfAge += ms; perfHold -= ms;
+    if (perfAge > 1500 && perfHold <= 0) {
+      let s = resolutionScale;
+      if (perfEma > 20.5) s = Math.max(0.58, s - 0.06); else if (perfEma < 14.8) s = Math.min(SHARE, s + 0.04);
+      if (Math.abs(s - resolutionScale) > 0.001) { resolutionScale = s; composer.setPixelRatio(PR * resolutionScale); resize(); perfHold = 2500; }
+      perfAge = 0;
+    }
+  }
 }
 function setQuality(h) {
   HIGH = h; const smart = h && GFX === 'smart' && !PHONE; $('q').textContent = h ? GFX : 'low';
   ao.enabled = h; plainPass.enabled = !h; smooth.enabled = h && !PHONE && !smart; tilt.enabled = smaa.enabled = !smart; upscale.enabled = smart; levels.on = !PHONE && (smart || !h);
   applyDetailScale(PHONE ? (h ? 1 : 0.78) : (!h ? 0.68 : GFX === 'full' ? 1.08 : 1));
-  const screen = h || PHONE ? PR : 1; renderer.setPixelRatio(screen); composer.setPixelRatio(smart ? screen * SHARE : screen); resize();
+  resolutionScale = SHARE; perfEma = 16.7; perfAge = 0; perfHold = 1200;   // reset the smart-mode resolution governor
+  const screen = h || PHONE ? PR : 1; renderer.setPixelRatio(screen); composer.setPixelRatio(smart ? screen * resolutionScale : screen); resize();
 }
 setQuality(true);
 setNight(false);
@@ -3694,9 +3707,10 @@ function render(dt) {
     if (!c.sink && c.mode !== 'ai' && c.pitch !== undefined) { c.m.rotation.x = c.pitch; c.m.rotation.z = c.roll; }
     else if (!c.sink) { c.m.rotation.z = 0; const fx = Math.sin(c.h) * 1.7, fz = Math.cos(c.h) * 1.7; const tilt = clamp(Math.atan2(groundAt(c.x - fx, c.z - fz, c.gy) - groundAt(c.x + fx, c.z + fz, c.gy), 3.4), -0.22, 0.22); c.m.rotation.x += (tilt - c.m.rotation.x) * Math.min(1, dt * 12); } const w = c.m.userData.wheels; c.wheel += (c.spd || 0) * dt / 0.34;
     const near = Math.hypot(c.x - player.x, c.z - player.z) < VIEW(220, 500); c.m.visible = near || c === pc;
-    for (let i = 0; i < w.length; i++) { w[i].rotation.x = c.wheel; if (i < 2) w[i].rotation.y = c.mode === 'ai' ? 0 : c.steer * 0.45; }
-    if (c.m.userData.driver) c.m.userData.driver.visible = c.driver && near;
-    { const l = c.m.userData.lod; if (l) { const close = c === pc || Math.hypot(c.x - camera.position.x, c.z - camera.position.z) < VIEW(80, 180); l.near.visible = close; l.far.visible = !close; for (const q of l.wheels) q.visible = close; } }
+    const camD = Math.hypot(c.x - camera.position.x, c.z - camera.position.z), closeWheels = c === pc || camD < VIEW(70, 150);
+    for (let i = 0; i < w.length; i++) { w[i].rotation.x = c.wheel; if (i < 2) w[i].rotation.y = c.mode === 'ai' ? 0 : c.steer * 0.45; w[i].visible = closeWheels; }
+    if (c.m.userData.driver) c.m.userData.driver.visible = c.driver && camD < VIEW(70, 140);
+    { const l = c.m.userData.lod; if (l) { const close = c === pc || camD < VIEW(80, 180); l.near.visible = close; l.far.visible = !close; for (const q of l.wheels) q.visible = close; } }
     { const body = c.m.children[0], f = c === pc ? FEEL[c.type] || PLAIN : PLAIN, roll = c === pc ? clamp((c.yaw || 0) * (c.spd || 0) * 0.0032 * f[2], -0.075, 0.075) : 0, pitch = c === pc ? clamp(-(c.acc || 0) * 0.0017 * f[2], -0.04, 0.05) : 0, k = Math.min(1, dt * 6);
       body.rotation.z += (roll - body.rotation.z) * k; body.rotation.x += (pitch - body.rotation.x) * k; }
     if (c.m.userData.pips) { const on = (now * 4 | 0) % 2; c.m.userData.pips[0].material = on ? M.blue : M.off; c.m.userData.pips[1].material = on ? M.off : M.blue; } }
@@ -3872,7 +3886,7 @@ stream(player.x, player.z, 1e9);
 window.__game = { get town() { return town; }, get cityMap() { return cityMap; }, get menu() { return menu; }, interact, teleport, step(dt) { started = true; $('start').hidden = true; tick(dt); }, camera, keys, update, collide, buildingAt, inWaterRaw, onRoad, carNet, toggleCar, cells: { eGrid, tGrid, wallGrid, GW, ci }, SPAWN,
   // advance the simulation without waiting for the screen, for testing
   sim(seconds, each) { started = true; $('start').hidden = true; const dt = 1 / 60; for (let t = 0; t < seconds; t += dt) { now += dt; if (each && each(t) === false) break; update(dt); } },
-  get state() { return { night, raining }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, get detailScale() { return detailScale; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
+  get state() { return { night, raining }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
   get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, arches, info() { return renderer.info.render; } };
 requestAnimationFrame(frame);
 progress(100, 'Ready'); $('prog').hidden = true; go.disabled = false; $('goW').disabled = false; go.textContent = 'Start'; try { go.focus({ preventScroll: true }); } catch (e) { go.focus(); }

@@ -45,6 +45,8 @@ The good news: the existing world is already built from real open data, and the 
 - Building full-detail radius went from 1.5 km to 800 m desktop / 294 m phone effective (420 m before `REACH`), with far window-shader proxies taking over beyond.
 - Shadow maps: near map 4096² → 2048², far map 4096² → 1024² and its box reduced from 600 m to 250 m desktop / 220 m phone, far refresh from every 21 near updates to every 41. The worst-frame calls (typically the frame that refreshes the far shadow) fell from 5,370 to 3,175, from smaller shadows plus tree batch pooling; golden views show no meaningful loss at Whitehall/Soho and only softer far shadows at Parliament Square.
 - Quality modes now change geometry reach as well as resolution/post effects: desktop smart ×1.0, full ×1.08, low ×0.68; phone full ×1.0, low ×0.78. Switching re-bases every lazy/cull range and lets the streamer settle over the next frames; smoke test cycles full → low → smart and checks the scales.
+- Smart mode has a frame-time governor: after a sustained slow window (EMA > 20.5 ms) it drops the composer resolution share by 0.06 (floor 0.58) and recovers by 0.04 when under ~14.8 ms, with caps at the original 0.75 share. Resets whenever the quality mode changes.
+- Close-up vehicle LOD: wheels are hidden beyond 70 m (phone) / 150 m (desktop) and drivers beyond 70 / 140 m; buses keep their existing near/far body swap.
 - Streaming now checks the frame budget *before* starting the next cell, catches build errors so one bad task cannot loop forever, and teleport blocks for at most 90 ms instead of 900 ms; the rest of the destination fills over subsequent frames. This cut the teleport blocking call from 769 ms to 106 ms and the worst follow-up frame from 983 ms to 233 ms.
 - Accuracy was preserved in golden screenshots at Whitehall, Parliament Square, Trafalgar Square, the Thames and Soho (no visible geometry regressions; river differences are water-animation phase).
 
@@ -200,7 +202,7 @@ Goal: make ordinary streets read as London, not “generic European city”.
 | Shadows | Two 4096 maps; near every 2 frames, far every 20 | Cascaded + cached static pages; dynamic-only near cascade; smaller far maps |
 | AO/SSAO | Full-res N8AO | Half-res/temporal near-only; baked AO beyond |
 | Thames reflection | Mirrored scene copies | Half-res planar reflection clipped to river, or SSR + fallback |
-| Resolution | 2–2.25 DPR, fixed 0.75 share | Dynamic resolution 0.67–1.0 with 16.7 ms governor; TAA |
+| Resolution | 2–2.25 DPR, fixed 0.75 share | Dynamic smart-mode share 0.58–0.75 with a frame-time governor; full uses full DPR; TAA |
 | Simulation | Main thread, near-only agents | Fixed-step near agents; statistical far traffic; worker/WASM offload where measured |
 
 ### 6.3 Performance harness
@@ -253,7 +255,7 @@ Goal: make ordinary streets read as London, not “generic European city”.
 | **P1 — First render win** (landed, iterating) | Tree super-cells, facade cell coarsening with matched reach, 0.4 m kit module quantisation, gothic-fine range cut, detail radius, smaller/lazier far shadows, pre-checked streaming budget, 90 ms teleport, quality-scaled detail reach, merged station entrance meshes | Calls p50 −33% and max −42%; triangles p95 −42%; teleport block −86%; golden-view parity. Remaining P1: far LOD for vehicles/people |
 | **P2 — Compiler pilot** (in progress) | **Landed:** spine + adapter + `?tiles=1` full boot, exact reconstruction tests, retry test. **Next:** stop loading all 400 tiles; terrain cache; pilot precompiled render tiles (Whitehall) | Pilot runs from tiles; zero runtime facade build in pilot; tile switch <50 ms |
 | **P3 — Accuracy layers** (started) | Stable IDs + raw tags, TfL transport, heritage/typology, typology grammar, facade atlas, street kit. Landed: TfL bus route blinds (30 routes), Tube stations/entrances (52 stations, 148 entrances; 49 in playable square), 1,024 named bus stops with route lists and HUD stop hints, 320 Santander Cycles docking stations with physical dock rows and bike/dock HUD hints | Authoritative coverage targets met; Whitehall/Soho review shows clear fidelity jump |
-| **P4 — Renderer leap** | Atlases, precompiled LODs/HLODs/impostors, baked AO/sky visibility, cascaded/cached shadows, occlusion culling, planar river reflection, dynamic resolution | Perf targets met at 1080p; scenes hold 60 fps; draw calls <800 |
+| **P4 — Renderer leap** (started) | Atlases, precompiled LODs/HLODs/impostors, baked AO/sky visibility, cascaded/cached shadows, occlusion culling, planar river reflection, dynamic resolution. Landed: smart-mode resolution governor, close-up vehicle LOD | Perf targets met at 1080p; scenes hold 60 fps; draw calls <800 |
 | **P5 — Scale and content** | Greater London tiling, Tier A landmarks, interiors, events/schedules, audio zones, mobile profile | Multiple London boroughs stream from one compiler; phone stable at target frame rate/memory |
 
 ---
