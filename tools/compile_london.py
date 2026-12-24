@@ -451,7 +451,7 @@ class Compiler:
         return {
             'format': SPINE_FORMAT, 'version': VERSION,
             'world': {'lat': self.lat, 'lon': self.lon, 'half': self.half, 'baseY': BASE_Y, 'tideY': m.get('th')},
-            'hg': m['hg'], 'th': m.get('th'),
+            'th': m.get('th'),
             'roads': {
                 'r': m.get('r', []), 'rn': m.get('rn', {}), 'ow': m.get('ow', {}), 'br': m.get('br', {}),
                 'rt': m.get('rt', []), 'bw': m.get('bw', []), 'rb': m.get('rb', []),
@@ -503,6 +503,8 @@ class Compiler:
             'crs': 'local metres; x east, z south, y up', 'origin': {'lat': self.lat, 'lon': self.lon},
             'half': self.half, 'tileSize': self.tile_size, 'grid': {'nx': self.nx, 'nz': self.nz, 'x0': self.x0, 'z0': self.z0},
             'baseY': BASE_Y, 'tideY': self.m.get('th'), 'tileCount': len(manifest_tiles), 'totalBytes': total_bytes,
+            # legacy terrain grid metadata: the runtime rebuilds the full grid from tile patches (spine no longer carries it)
+            'terrain': {'x0': self.m['hg']['x0'], 'step': self.m['hg']['step'], 'n': self.m['hg']['n']},
             'spine': {'file': 'spine.json', 'bytes': len(spine_bytes), 'sha256': hashlib.sha256(spine_bytes).hexdigest()},
             'source': {'file': os.path.basename(self.map_path), 'bytes': len(self.source_bytes), 'sha256': hashlib.sha256(self.source_bytes).hexdigest()},
             'attribution': ['(c) OpenStreetMap contributors, ODbL', 'Environment Agency LiDAR, OGL v3', 'GLA/GiGL trees, OGL v3'],

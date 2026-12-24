@@ -43,6 +43,7 @@ try {
   const spineBuf = await readFile(path.join(outA, 'spine.json'));
   const spine = JSON.parse(spineBuf);
   ok(spine.format === SPINE_FORMAT, `spine format is ${SPINE_FORMAT}`);
+  ok(!('hg' in spine) && man.terrain && man.terrain.n === 1506, 'spine omits the global terrain grid; manifest carries its geometry metadata');
   ok(man.spine && man.spine.sha256 === sha(spineBuf) && man.spine.bytes === spineBuf.length, 'manifest pins the spine hash and size');
   ok(sha(await readFile(path.join(outB, 'spine.json'))) === man.spine.sha256, 'second compile produces an identical spine');
 
@@ -133,7 +134,10 @@ try {
   ok(same(data.r, source.r) && same(data.rn, source.rn) && same(data.ow, source.ow) && same(data.br, source.br) && same(data.rt, source.rt), 'adapter restores roads, names, one-way data, bridges and tunnels exactly');
   ok(same(data.w, source.w) && same(data.wl, source.wl) && same(data.wr, source.wr) && same(data.g, source.g), 'adapter restores water and green polygons exactly');
   ok(same(data.x, source.x) && same(data.bw, source.bw) && same(data.rb, source.rb) && same(data.pts, source.pts), 'adapter restores furniture, bridge ways, rail decks and landmarks exactly');
-  ok(same(data.hg, source.hg) && data.th === source.th, 'adapter restores terrain grid and water level exactly');
+  const decodeHG = h => { const buf = Buffer.from(h.b, 'base64'), dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength), out = new Int16Array(h.n * h.n); for (let k = 0; k < out.length; k++) out[k] = dv.getInt16(k * 2, true); return out; };
+  const origHG = decodeHG(source.hg), rebuiltHG = decodeHG(data.hg);
+  let hgMismatch = 0; for (let j = 1; j < data.hg.n - 1; j++) for (let i = 1; i < data.hg.n - 1; i++) if (origHG[j * data.hg.n + i] !== rebuiltHG[j * data.hg.n + i]) hgMismatch++;
+  ok(data.hg.x0 === source.hg.x0 && data.hg.step === source.hg.step && data.hg.n === source.hg.n && hgMismatch === 0 && data.th === source.th, `adapter rebuilds terrain from tile patches exactly inside the tiled square (${hgMismatch} mismatches); outer ring copied from neighbours`);
   let bMismatch = 0;
   for (let i = 0; i < source.b.length; i++) {
     const s = source.b[i], d = data.b[i];

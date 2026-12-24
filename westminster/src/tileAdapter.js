@@ -11,6 +11,34 @@ const TAG_KEYS = [['colour', 'c'], ['material', 'm'], ['roofShape', 'rs'], ['roo
 const r2 = v => Math.round(v * 100) / 100;
 const worldPoly = (tile, poly) => poly.map(p => [r2(tile.x0 + p[0]), r2(tile.z0 + p[1])]);
 
+// The spine no longer carries the 6 MB global height grid. Each tile has a 4 m int16 terrain patch with a one-cell
+// halo; stitch them into the legacy {x0, step, n, b(base64 int16 LE)} grid and copy the outermost ring from its
+// neighbour (the original grid reaches 10 m beyond the map square; runtime never samples outside WORLD).
+function rebuildTerrain(manifest, tiles) {
+  const meta = manifest.terrain;
+  if (!meta) throw new Error('manifest has no terrain metadata');
+  const { x0, step, n } = meta, v = new Int16Array(n * n), seen = new Uint8Array(n * n);
+  for (const tile of tiles) {
+    const t = tile.terrain; if (!t) continue;
+    const bi = Math.round((t.x0 - x0) / step), bj = Math.round((t.z0 - x0) / step);
+    for (let r = 0; r < t.nz; r++) {
+      const gj = bj + r; if (gj < 0 || gj >= n) continue;
+      for (let c = 0; c < t.nx; c++) {
+        const gi = bi + c; if (gi < 0 || gi >= n) continue;
+        v[gj * n + gi] = t.data[r * t.nx + c]; seen[gj * n + gi] = 1;
+      }
+    }
+  }
+  for (let j = 0; j < n; j++) { let last = -1; for (let i = 0; i < n; i++) { const k = j * n + i; if (seen[k]) last = v[k]; else if (last >= 0) v[k] = last; } let next = -1; for (let i = n - 1; i >= 0; i--) { const k = j * n + i; if (seen[k]) next = v[k]; else if (next >= 0) v[k] = next; } }
+  for (let i = 0; i < n; i++) { let last = -1; for (let j = 0; j < n; j++) { const k = j * n + i; if (seen[k]) last = v[k]; else if (last >= 0) v[k] = last; } let next = -1; for (let j = n - 1; j >= 0; j--) { const k = j * n + i; if (seen[k]) next = v[k]; else if (next >= 0) v[k] = next; } }
+  const bytes = new Uint8Array(n * n * 2);
+  for (let k = 0; k < n * n; k++) { const q = v[k]; bytes[2 * k] = q & 255; bytes[2 * k + 1] = (q >> 8) & 255; }
+  let b;
+  if (typeof Buffer !== 'undefined') b = Buffer.from(bytes).toString('base64');
+  else { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); b = btoa(s); }
+  return { x0, step, n, b };
+}
+
 export function reconstructLegacyData(manifest, spine, tiles) {
   if (!manifest || manifest.format !== TILE_FORMAT) throw new Error('not a ' + TILE_FORMAT + ' manifest');
   if (!spine || spine.format !== SPINE_FORMAT) throw new Error('not a ' + SPINE_FORMAT + ' spine');
@@ -49,7 +77,7 @@ export function reconstructLegacyData(manifest, spine, tiles) {
     c: { lat: w.lat, lon: w.lon, half: w.half },
     b, r: R.r, w: L.w, wr: L.wr, g: L.g, rl: L.rl,
     pts: spine.places.pts, lb, t: trees, x: spine.props,
-    bw: R.bw, hg: spine.hg, th: spine.th, wl: L.wl,
+    bw: R.bw, hg: spine.hg || rebuildTerrain(manifest, tiles), th: spine.th, wl: L.wl,
     br: R.br, rb: R.rb, ph: spine.places.ph || [],
     rn: R.rn, sh: shops, bt, bp, ow: R.ow, rt: R.rt,
   };
