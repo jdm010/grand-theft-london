@@ -3,4 +3,5 @@ __pycache__/
 node_modules/
 westminster/westminster.html
 westminster/tiles/
+westminster/layers/.cache-busroutes/
 shots/

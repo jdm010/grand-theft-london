@@ -50,7 +50,7 @@ try {
     const portalInfo = await page.evaluate(() => ({ n: __game.dbg.tunnelPortals.length, named: __game.dbg.tunnelPortals.filter(p => p.name).length }));
     ok(portalInfo.n >= 20 && portalInfo.named >= 10, `tunnel portals built (${portalInfo.n} portals, ${portalInfo.named} named)`);
     const busInfo = await page.evaluate(() => ({ n: __game.dbg.busRouteLabels.length, labels: __game.dbg.busRouteLabels }));
-    ok(busInfo.n >= 20 && busInfo.labels.some(l => /^24\s{2}/.test(l)) && busInfo.labels.some(l => /^148\s{2}/.test(l)), `TfL bus route blinds loaded (${busInfo.n} routes, e.g. ${busInfo.labels.slice(0, 3).join(' · ')})`);
+    ok(busInfo.n >= 100 && busInfo.labels.some(l => /^24\s{2}/.test(l)) && busInfo.labels.some(l => /^148\s{2}/.test(l)) && busInfo.labels.some(l => /^N\d+\s{2}/.test(l)), `TfL bus route blinds loaded (${busInfo.n} routes incl. night routes, e.g. ${busInfo.labels.slice(0, 3).join(' · ')})`);
     const tubeInfo = await page.evaluate(() => { const w = __game.town.stations.find(s => s.name === 'Westminster'); return { n: __game.town.stations.length, names: __game.town.stations.map(s => s.name), lines: __game.town.stations.reduce((a, s) => a + (s.lines || []).length, 0), westMeshes: w && w.g ? w.g.children.length : -1 }; });
     ok(tubeInfo.n >= 40 && ['Westminster', 'Charing Cross', 'Bank', 'Battersea Power Station'].every(n => tubeInfo.names.includes(n)) && tubeInfo.lines >= 80, `TfL Tube stations loaded (${tubeInfo.n} stations, ${tubeInfo.lines} line memberships, real entrances)`);
     ok(tubeInfo.westMeshes > 0 && tubeInfo.westMeshes <= 10, `station entrance meshes merged by material (Westminster: ${tubeInfo.westMeshes} draws instead of ~25)`);
@@ -64,6 +64,8 @@ try {
     ok(await page.evaluate(() => document.querySelector('#start').hidden), 'Start button enters the game');
     const frames = await page.evaluate(() => new Promise(r => { let n = 0; const tick = () => (++n >= 3 ? r(n) : requestAnimationFrame(tick)); requestAnimationFrame(tick); }));
     ok(frames >= 3, 'renders frames');
+    const picks = await page.evaluate(() => { const out = []; for (let i = 0; i < 40; i++) out.push(__game.dbg.busRouteLabels[__game.dbg.chooseBusRoute()].split(/\s{2}/)[0]); return out; });
+    ok(picks.every(p => /^(?:[A-Z]{1,3}\d+[A-Z]?|\d+[A-Z]?)$/.test(p)) && picks.some(p => ['3', '11', '12', '24', '53', '87', '88', '148', '159', '176', '453'].includes(p)), `bus blinds pick routes serving nearby stops (${[...new Set(picks)].slice(0, 8).join(', ')})`);
     const modes = [];
     for (let i = 0; i < 3; i++) { await page.keyboard.press('g'); await page.waitForTimeout(250); modes.push(await page.evaluate(() => ({ q: document.getElementById('q').textContent, ds: __game.dbg.detailScale }))); }
     ok(modes[0].q === 'full' && modes[0].ds > 1 && modes[1].q === 'low' && modes[1].ds < 1 && modes[2].q === 'smart' && modes[2].ds === 1, `G cycles quality and detail reach (${modes.map(m => m.q + ' ' + m.ds).join(' → ')})`);

@@ -16,6 +16,7 @@ import datetime
 import json
 import math
 import os
+import re
 import time
 import urllib.error
 import urllib.request
@@ -43,11 +44,16 @@ def fetch_json(url, attempts=8):
     raise RuntimeError('could not fetch %s: %s' % (url, last))
 
 
+# TfL stop records sometimes include rail/tram line names alongside bus routes; route IDs are short codes such as
+# 24, N3, SL6, P5, C10, BL1 or X140. Keep only those so HUD hints and route matching never offer "Bakerloo" as a bus.
+BUS_ROUTE = re.compile(r'^(?:[A-Z]{1,3}\d+[A-Z]?|\d+[A-Z]?)$')
+
+
 def route_lines(stop):
     out = set()
     for l in stop.get('lines') or []:
         n = l.get('name')
-        if n:
+        if n and BUS_ROUTE.match(str(n)):
             out.add(str(n))
     return sorted(out, key=lambda s: (int(''.join(ch for ch in s if ch.isdigit()) or 0), s))
 

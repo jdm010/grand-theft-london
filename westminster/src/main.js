@@ -2788,9 +2788,23 @@ const busSign = (text, w, h, bg, fg, font) => { const c = document.createElement
 const BUILTIN_BUS_ROUTES = ['24  Pimlico', '11  Fulham', '148  White City', '3  Crystal Palace', '88  Clapham'];
 const busRouteLabels = A.layers && A.layers.bus && A.layers.bus.length ? A.layers.bus.map(r => typeof r === 'string' ? r : (r.label || (r.id + '  ' + r.towards))) : BUILTIN_BUS_ROUTES;
 const busRoutes = busRouteLabels.map(t => new THREE.MeshBasicMaterial({ map: busSign(t, 256, 48, '#0b0b0b', '#ffb21f', 'bold 26px Arial') }));
+// Pick a bus's destination blind from routes that actually serve stops near the player (weighted by how many nearby
+// stops list the route; night routes count less in daytime play). Falls back to any TfL route if none match.
+const busRouteIds = busRouteLabels.map(l => l.split(/\s{2}/)[0].trim().toUpperCase());
+function chooseBusRoute() {
+  if (!busStopInfo.length || !busRoutes.length) return 0;
+  const near = new Map();
+  for (const s of busStopInfo) { const dx = s.x - player.x, dz = s.z - player.z; if (dx > 260 || dx < -260 || dz > 260 || dz < -260) continue;
+    for (const r of s.lines || []) { const k = String(r).toUpperCase(); near.set(k, (near.get(k) || 0) + (/^N\d/.test(k) ? 0.2 : 1)); } }
+  const options = []; let total = 0;
+  for (let i = 0; i < busRouteIds.length; i++) { const w = near.get(busRouteIds[i]); if (w) { options.push([i, w]); total += w; } }
+  if (!options.length) return (rand() * busRoutes.length) | 0;
+  let x = rand() * total; for (const [i, w] of options) { x -= w; if (x <= 0) return i; }
+  return options[0][0];
+}
 const busAds = [['SEE LONDON BY RIVER', '#12395f', '#f2efe4'], ['THE NIGHT MARKET · FRIDAYS', '#2a1840', '#ffd166'], ['TEA. PROPERLY.', '#ece3cd', '#7a1f1f']].map(([t, bg, fg]) => new THREE.MeshStandardMaterial({ map: busSign(t, 512, 56, bg, fg, 'bold 30px Georgia'), roughness: 0.6 }));
 function makeBus() {
-  if (motors) return motors.bus((rand() * busRoutes.length) | 0);
+  if (motors) return motors.bus(chooseBusRoute());
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const red = paint('#c4161f'), black = trimD, cream = flat(0xe9dfc2), r = 0.5;
   add(body, profile([[-5.2, 0.42], [5.2, 0.42], [5.27, 1.2], [5.2, 2.9], [5.08, 4.15], [4.7, 4.42], [-4.75, 4.42], [-5.14, 4.15], [-5.24, 1.3]], 2.52, 0.24, [[-3.3, 0.6], [3.4, 0.6]], 0.025, 2.6, 0, 10.4), red, 0, 0, 0);
@@ -2809,7 +2823,7 @@ function makeBus() {
   for (const z of [1.75, 3.0]) { add(body, new THREE.BoxGeometry(0.012, 1.95, 1.05), black, 1.27, 1.5, z - 0.3, false); for (const k of [-0.25, 0.25]) add(body, new THREE.BoxGeometry(0.014, 1.6, 0.4), carGlass, 1.278, 1.58, z - 0.3 + k, false); }
   add(body, new THREE.BoxGeometry(2.12, 1.12, 0.04), carGlass, 0, 2.02, 5.232, false); add(body, new THREE.BoxGeometry(2.1, 0.8, 0.04), carGlass, 0, 3.72, 5.12, false).rotation.x = -0.085;
   add(body, new THREE.BoxGeometry(0.05, 1.12, 0.05), black, 0, 2.02, 5.245, false); add(body, new THREE.BoxGeometry(0.05, 0.8, 0.05), black, 0, 3.72, 5.14, false);
-  const route = busRoutes[(rand() * busRoutes.length) | 0];
+  const route = busRoutes[chooseBusRoute()];
   add(body, new THREE.PlaneGeometry(1.7, 0.32), route, 0, 2.98, 5.285, false); add(body, new THREE.PlaneGeometry(0.9, 0.18), route, 0, 3.0, -5.255, false).rotation.y = PI;
   add(body, new THREE.BoxGeometry(1.3, 1.4, 0.03), carGlass, -0.35, 3.05, -5.2, false).rotation.z = 0.5;
   add(body, new RoundedBoxGeometry(2.3, 0.26, 0.18, 2, 0.07), black, 0, 0.58, 5.2); add(body, new THREE.BoxGeometry(0.52, 0.12, 0.025), plateW, 0, 0.82, 5.285, false); add(body, new THREE.BoxGeometry(0.52, 0.12, 0.025), plateY, 0, 0.82, -5.27, false);
@@ -3914,7 +3928,7 @@ stream(player.x, player.z, 1e9);
 window.__game = { get town() { return town; }, get cityMap() { return cityMap; }, get menu() { return menu; }, interact, teleport, step(dt) { started = true; $('start').hidden = true; tick(dt); }, camera, keys, update, collide, buildingAt, inWaterRaw, onRoad, carNet, toggleCar, cells: { eGrid, tGrid, wallGrid, GW, ci }, SPAWN,
   // advance the simulation without waiting for the screen, for testing
   sim(seconds, each) { started = true; $('start').hidden = true; const dt = 1 / 60; for (let t = 0; t < seconds; t += dt) { now += dt; if (each && each(t) === false) break; update(dt); } },
-  get state() { return { night, raining }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
+  get state() { return { night, raining }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, chooseBusRoute, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
   get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, arches, info() { return renderer.info.render; } };
 requestAnimationFrame(frame);
 progress(100, 'Ready'); $('prog').hidden = true; go.disabled = false; $('goW').disabled = false; go.textContent = 'Start'; try { go.focus({ preventScroll: true }); } catch (e) { go.focus(); }
