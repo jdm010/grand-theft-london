@@ -49,6 +49,12 @@ try {
     ok(await page.evaluate(() => !!window.__game), 'game loads and exposes __game');
     const portalInfo = await page.evaluate(() => ({ n: __game.dbg.tunnelPortals.length, named: __game.dbg.tunnelPortals.filter(p => p.name).length }));
     ok(portalInfo.n >= 20 && portalInfo.named >= 10, `tunnel portals built (${portalInfo.n} portals, ${portalInfo.named} named)`);
+    const busInfo = await page.evaluate(() => ({ n: __game.dbg.busRouteLabels.length, labels: __game.dbg.busRouteLabels }));
+    ok(busInfo.n >= 20 && busInfo.labels.some(l => /^24\s{2}/.test(l)) && busInfo.labels.some(l => /^148\s{2}/.test(l)), `TfL bus route blinds loaded (${busInfo.n} routes, e.g. ${busInfo.labels.slice(0, 3).join(' · ')})`);
+    const tubeInfo = await page.evaluate(() => ({ n: __game.town.stations.length, names: __game.town.stations.map(s => s.name), lines: __game.town.stations.reduce((a, s) => a + (s.lines || []).length, 0) }));
+    ok(tubeInfo.n >= 40 && ['Westminster', 'Charing Cross', 'Bank', 'Battersea Power Station'].every(n => tubeInfo.names.includes(n)) && tubeInfo.lines >= 80, `TfL Tube stations loaded (${tubeInfo.n} stations, ${tubeInfo.lines} line memberships, real entrances)`);
+    const stopInfo = await page.evaluate(() => ({ n: __game.dbg.busStopCount, flags: __game.data.x.bus.length }));
+    ok(stopInfo.n >= 950 && stopInfo.flags >= 950, `TfL bus stops loaded (${stopInfo.n} in layer, ${stopInfo.flags} usable bus-stop flags replace the map's un-named bus nodes)`);
     const before = await page.evaluate(() => [__game.player.x, __game.player.z]);
     await page.click('#go');
     await page.waitForTimeout(2000);
@@ -68,6 +74,38 @@ try {
     ok(await page.evaluate(() => __game.menu.open), 'P opens the phone');
     await page.keyboard.press('Escape'); await page.waitForTimeout(300);
     ok(errors.length === 0, 'no console or page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
+    await page.close();
+  }
+  // 1b. compiled tile mode: ?tiles=1 loads manifest + spine + 400 tiles and rebuilds the legacy data object
+  {
+    const page = await browser.newPage({ viewport: { width: 1152, height: 720 } });
+    const errors = [];
+    page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+    const tileHits = {};
+    await page.route('**/tiles/tile-05-05.ltl*', route => { tileHits.hit = (tileHits.hit || 0) + 1; return tileHits.hit === 1 ? route.fulfill({ status: 503, body: 'down' }) : route.continue(); });
+    await page.addInitScript(() => performance.setResourceTimingBufferSize(2000));   // 400 tiles + assets exceeds the default 250-entry buffer
+    await page.goto(base + '/westminster/game.html?tiles=1', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await ready(page);
+    const info = await page.evaluate(() => ({
+      b: __game.data.b.length, r: __game.data.r.length, t: __game.data.t.length, hg: __game.data.hg.n,
+      named: __game.data.b.filter(b => b[2]).length, portals: __game.dbg.tunnelPortals.length,
+      fetched: performance.getEntriesByType('resource').filter(e => /\/tiles\/tile-\d+-\d+\.ltl/.test(e.name)).length,
+      manifest: performance.getEntriesByType('resource').some(e => /\/tiles\/manifest\.json/.test(e.name)),
+    }));
+    ok(info.b === 38538 && info.r === 49303 && info.t === 66608 && info.hg === 1506, `?tiles=1 restores the full city (${info.b} buildings, ${info.r} roads, ${info.t} trees, ${info.fetched} tile files)`);
+    ok(info.manifest && info.fetched >= 400 + (tileHits.hit > 1 ? tileHits.hit - 1 : 0) && info.portals >= 20, `?tiles=1 fetched the manifest, spine and all 400 tiles (+ retry) and still builds tunnels`);
+    ok(tileHits.hit >= 2, `a failed tile file is retried (${tileHits.hit} requests)`);
+    await page.click('#go');
+    await page.waitForTimeout(1500);
+    ok(await page.evaluate(() => document.querySelector('#start').hidden), '?tiles=1 enters the game');
+    const frames = await page.evaluate(() => new Promise(r => { let n = 0; const tick = () => (++n >= 3 ? r(n) : requestAnimationFrame(tick)); requestAnimationFrame(tick); }));
+    ok(frames >= 3, '?tiles=1 renders frames');
+    await page.keyboard.press('m'); await page.waitForTimeout(500);
+    ok(await page.evaluate(() => __game.cityMap.open), '?tiles=1 opens the map');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+    const unexpected = errors.filter(e => !/status of 503/.test(e));   // the injected tile 503 is logged by Chrome itself
+    ok(unexpected.length === 0, '?tiles=1 has no unexpected console or page errors' + (unexpected.length ? ': ' + unexpected.slice(0, 3).join(' | ') : ''));
     await page.close();
   }
   // 2. a temporary 503 on a map part and a texture is retried and the game still loads

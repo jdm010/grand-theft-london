@@ -83,6 +83,12 @@ if (existsSync(path.join(root, 'surfaces.json'))) { const m = JSON.parse(readFil
 let skyData = '';
 if (existsSync(path.join(root, 'skies.json'))) { const m = JSON.parse(readFileSync(path.join(root, 'skies.json'), 'utf8'));
   m.tex = Object.fromEntries(Object.keys(m).map(n => [n, 'data:image/webp;base64,' + readFileSync(path.join(root, 'skies', n + '.webp')).toString('base64')])); skyData = '<script>window.SKY_DATA=' + JSON.stringify(m) + '</script>\n'; }
-const scripts = skyData + surfaceData + vehicleData + peopleData + '<script>window.MAP_DATA=' + mapStr + '</script>\n<script>' + js + '</script>\n' + (tpl.includes('</head>') ? '' : '</body></html>\n');
+// semantic layers fetched by tools/fetch_*.py (optional; built-ins cover missing files)
+let layerData = '';
+for (const [file, globalName] of [['bus_routes.json', 'BUS_ROUTES'], ['tube_entrances.json', 'TUBE_ENTRANCES'], ['bus_stops.json', 'BUS_STOPS']]) {
+  const p = path.join(root, 'layers', file);
+  if (existsSync(p)) layerData += '<script>window.' + globalName + '=' + readFileSync(p, 'utf8').trim() + '</script>\n';
+}
+const scripts = skyData + surfaceData + vehicleData + peopleData + layerData + '<script>window.MAP_DATA=' + mapStr + '</script>\n<script>' + js + '</script>\n' + (tpl.includes('</head>') ? '' : '</body></html>\n');
 writeFileSync(path.join(root, offlineName), head + page.replace('%%SCRIPTS%%', () => scripts));
 console.log(path.join(dirArg, 'game.html'), (tpl.length + js.length) / 1e6 | 0, 'MB-ish; bundle', (js.length / 1e3 | 0) + ' KB; offline file', path.join(dirArg, offlineName), 'built');

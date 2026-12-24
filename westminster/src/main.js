@@ -22,9 +22,12 @@ import { createMenu } from './menu.js';
 import { createCityMap } from './citymap.js';
 import { createCity } from './city.js';
 import { withRetry } from './retry.js';
+import { parseTile } from './tiles.js';
+import { loadCityFromTiles } from './tileAdapter.js';
 
 const $ = id => document.getElementById(id);
 const PI = Math.PI, TAU = PI * 2;
+const escHtml = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));   // layer text into HUD hints
 // the city is dealt from the same pack every time, so a building keeps its colour from one visit to the next
 let seedState = 51501308;
 const rand = () => { seedState = seedState + 0x6D2B79F5 | 0; let t = Math.imul(seedState ^ seedState >>> 15, 1 | seedState); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -39,13 +42,15 @@ const asked = new URLSearchParams(location.search).get('phone');
 const PHONE = asked ? asked === '1' : matchMedia('(pointer:coarse)').matches;
 document.documentElement.classList.toggle('phone', PHONE);
 // retries temporary failures (network errors, timeouts, 5xx/408/429) so one hiccup does not leave the loading screen stuck
-const getJSON = f => withRetry(async attempt => {
-  const url = attempt === 0 ? f : f + (f.includes('?') ? '&' : '?') + 'retry=' + attempt;
-  const r = await fetch(url, { cache: 'no-store' });
-  if (!r.ok) { const err = new Error(f + ' ' + r.status); if (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) err.permanent = true; throw err; }
-  return r.json();
-});
-const loadData = window.MAP_DATA ? Promise.resolve(window.MAP_DATA) : getJSON(PHONE ? 'phone.json' : 'world.json').then(async m => {   // a manifest plus the map split into parts
+const fetchURL = (f, attempt) => attempt === 0 ? f : f + (f.includes('?') ? '&' : '?') + 'retry=' + attempt;
+const checkResponse = (r, f) => { if (r.ok) return r; const err = new Error(f + ' ' + r.status); if (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) err.permanent = true; throw err; };
+const getJSON = f => withRetry(async attempt => (await checkResponse(await fetch(fetchURL(f, attempt), { cache: 'no-store' }), f)).json());
+const getBuffer = f => withRetry(async attempt => (await checkResponse(await fetch(fetchURL(f, attempt), { cache: 'no-store' }), f)).arrayBuffer());
+// ?tiles=1 boots from the compiled gtl-tiles/1 output (tiles/manifest.json + spine.json + tile-*.ltl) through an
+// adapter that rebuilds the legacy data object. Default stays on the split world-*.json while the runtime migrates.
+const USE_TILES = !window.MAP_DATA && new URLSearchParams(location.search).get('tiles') === '1';
+const loadCompiled = () => { const base = 'tiles/'; return Promise.all([getJSON(base + 'manifest.json'), getJSON(base + 'spine.json')]).then(([man, spine]) => loadCityFromTiles(man, spine, async rec => parseTile(await getBuffer(base + rec.file)))); };
+const loadData = window.MAP_DATA ? Promise.resolve(window.MAP_DATA) : USE_TILES ? loadCompiled() : getJSON(PHONE ? 'phone.json' : 'world.json').then(async m => {   // a manifest plus the map split into parts
   for (const part of await Promise.all((m.parts || []).map(getJSON))) for (const [k, v] of Object.entries(part)) {
     if (k === 'hgb') m.hg.b = (m.hg.b || '') + v; else if (Array.isArray(v)) m[k] = (m[k] || []).concat(v); else m[k] = Object.assign(m[k] || {}, v); }
   return m; });
@@ -66,10 +71,35 @@ Promise.all([loadData, loadAssets()]).then(async ([data, A]) => { if (data.c) { 
     go.disabled = false; go.textContent = 'Try again'; $('goW').disabled = true;
     go.onclick = () => location.reload(); });
 
-async function loadAssets() { const [people, vehicles, surfaces, skies] = await Promise.all([loadPeople(getJSON, PHONE ? 512 : 0), loadVehicles(getJSON), loadSurfaces(getJSON, PHONE ? 512 : 0), loadSkies(getJSON, PHONE ? 1024 : 0)]); return { people, vehicles, surfaces, skies }; }
+async function loadLayer(name, embedded) {
+  if (embedded) return embedded;
+  try { return await getJSON('layers/' + name + '.json'); }
+  catch (e) { console.warn('layer ' + name + ' unavailable, using built-in data for it', e); return null; }
+}
+async function loadLayers() {
+  // Versioned semantic layers fetched by tools/fetch_*.py; offline pages embed them as window.BUS_ROUTES / TUBE_ENTRANCES / BUS_STOPS.
+  const [bus, tube, busStops] = await Promise.all([loadLayer('bus_routes', window.BUS_ROUTES), loadLayer('tube_entrances', window.TUBE_ENTRANCES), loadLayer('bus_stops', window.BUS_STOPS)]);
+  return {
+    bus: bus && Array.isArray(bus.routes) ? bus.routes : [],
+    tube: tube && Array.isArray(tube.stations) ? tube.stations : [],
+    stops: busStops && Array.isArray(busStops.stops) ? busStops.stops : [],
+  };
+}
+async function loadAssets() { const [people, vehicles, surfaces, skies, layers] = await Promise.all([loadPeople(getJSON, PHONE ? 512 : 0), loadVehicles(getJSON), loadSurfaces(getJSON, PHONE ? 512 : 0), loadSkies(getJSON, PHONE ? 1024 : 0), loadLayers()]); return { people, vehicles, surfaces, skies, layers }; }
 
 async function init(data, A) {
 const surf = createSurfaceKit(A.surfaces);
+// TfL bus stop layer (tools/fetch_bus_stops.py): real stop positions replace the un-named OSM bus nodes for flags and
+// benches, and keep name/letter/routes for the nearby-stop HUD hint. The layer falls back to the map's own nodes.
+const busStopInfo = [];
+if (A.layers && A.layers.stops && A.layers.stops.length) {
+  const kx = 111320 * Math.cos(LAT0 * PI / 180), ky = 110540, stops = [];
+  for (const s of A.layers.stops) {
+    const x = (s.lon - LON0) * kx, z = (LAT0 - s.lat) * ky;
+    if (Math.abs(x) < WORLD - 30 && Math.abs(z) < WORLD - 30) { stops.push([x, z]); busStopInfo.push({ x, z, name: s.name || '', letter: s.letter || s.indicator || '', lines: s.lines || [] }); }
+  }
+  if (stops.length) { data.x = data.x || {}; data.x.bus = stops; }
+}
 // ---------- two-level sun shadows ----------
 // the sun owns two shadow maps: light 0 is sharp and close, light 1 (no brightness of its own) covers the distance
 { const C = THREE.ShaderChunk, line = 'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;';
@@ -185,12 +215,12 @@ const paintedEnv = scene.environment;
 const photoSky = createSkyKit(renderer, A.skies, sunDir); scene.add(photoSky.mesh);
 scene.fog = new THREE.Fog(0xdfe6ea, PHONE ? 250 : 450, PHONE ? 1100 : 2600);
 const sun = new THREE.DirectionalLight(0xfff0d6, 2.7);
-const SH = Math.min(PHONE ? 1024 : 4096, renderer.capabilities.maxTextureSize), SHF = SH, FARH = PHONE ? 280 : 600;
+const SH = Math.min(PHONE ? 1024 : 2048, renderer.capabilities.maxTextureSize), SHF = 1024, FARH = PHONE ? 220 : 250;
 const sunFar = new THREE.DirectionalLight(0xffffff, 0);
 for (const [l, size, half, nb, bias] of [[sun, SH, 55, 0.1, -0.00012], [sunFar, SHF, FARH, 0.6, -0.0003]]) {
   l.castShadow = true; l.shadow.mapSize.set(size, size); l.shadow.autoUpdate = false;
   Object.assign(l.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 10, far: 1500 });
-  l.shadow.bias = bias; l.shadow.normalBias = nb; l.shadow.radius = l === sun ? 2.6 : 1.4; l.shadow.camera.layers.enable(1);
+  l.shadow.bias = bias; l.shadow.normalBias = nb; l.shadow.radius = l === sun ? 2.6 : 1.4;
   scene.add(l, l.target);
 }
 // keep each shadow square snapped to its own texel grid, so edges don't crawl as you move
@@ -639,7 +669,17 @@ function stream(px, pz, budget) {
     else { l.wake = 0; for (const o of l.objs) { scene.remove(o); if (o.userData.shared) o.dispose(); else o.geometry.dispose(); if (o.userData.ownTex) { o.userData.ownTex.dispose(); o.material.dispose(); } } l.objs = null; if (l.far) l.far.visible = true; if (l.drop) l.drop(); } }
   todo.sort((a, b) => a[0] - b[0]);
   const t0 = performance.now();
-  for (const [, l] of todo) { const mark = new THREE.BufferGeometry().id; l.objs = l.build(); l.objs.forEach(freeze); l.objs.forEach(o => o.traverse(m => { if (releasable(m) && m.geometry.id > mark) release(m.geometry); })); if (l.far) l.far.visible = false; if (performance.now() - t0 > budget) break; }
+  let built = 0;
+  for (const [, l] of todo) {
+    if (built && performance.now() - t0 > budget) break;   // check before starting, so one slow cell cannot drag in another
+    const mark = new THREE.BufferGeometry().id;
+    try { l.objs = l.build(); } catch (e) { console.error('stream build failed', e); l.failed = true; l.objs = []; l.build = () => []; }
+    if (!l.failed) {
+      l.objs.forEach(freeze); l.objs.forEach(o => o.traverse(m => { if (releasable(m) && m.geometry.id > mark) release(m.geometry); }));
+      if (l.far) l.far.visible = false;
+    }
+    built++;
+  }
   for (const c of culls) { if (c.wake > travelled) continue; const d = Math.hypot(px - c.x, pz - c.z), range = c.range * CULL, want = d < range && !(c.near && c.near.objs); if (d >= range) c.wake = travelled + (d - range); if (want !== (c.o.parent !== null)) want ? scene.add(c.o) : scene.remove(c.o); }
   return todo.length;
 }
@@ -864,7 +904,7 @@ float farLit = 0.0;
     const m = new THREE.Mesh(g, farMat); scene.add(m); return m;
   }
   for (const c of cellMap(buildings.filter(b => !b.hand && byThames((b.bb[0] + b.bb[2]) / 2, (b.bb[1] + b.bb[3]) / 2, 110)), b => [(b.bb[0] + b.bb[2]) / 2, (b.bb[1] + b.bb[3]) / 2], 300)) { await breathe(38, 'Raising buildings'); { const m = simple(c.list); scene.remove(m); culls.push({ o: mirror(m), x: c.x, z: c.z, range: 1100 }); } }
-  for (const c of cellMap(buildings.filter(b => !b.hand), b => [(b.bb[0] + b.bb[2]) / 2, (b.bb[1] + b.bb[3]) / 2], 300)) { await breathe(46, 'Raising buildings'); addLazy(c.x, c.z, 150, VIEW(520, 1500), () => detail(c.list), simple(c.list)); }
+  for (const c of cellMap(buildings.filter(b => !b.hand), b => [(b.bb[0] + b.bb[2]) / 2, (b.bb[1] + b.bb[3]) / 2], 300)) { await breathe(46, 'Raising buildings'); addLazy(c.x, c.z, 150, VIEW(420, 800), () => detail(c.list), simple(c.list)); }
 })();
 
 await breathe(54, 'Building landmarks');
@@ -1444,13 +1484,16 @@ await (async function buildStreet() {
   const fallGeo = new THREE.PlaneGeometry(0.17, 0.17).rotateX(-PI / 2); fallGeo.userData.keep = true;
   const oneLeaf = canvasTex(64, (g) => { g.translate(32, 34); g.fillStyle = '#e8d9a8'; g.beginPath(); [[0, -30], [8, -17], [20, -20], [18, -6], [30, -2], [17, 6], [21, 20], [4, 13], [0, 28], [-4, 13], [-21, 20], [-17, 6], [-30, -2], [-18, -6], [-20, -20], [-8, -17]].forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p[0], p[1])); g.fill(); g.strokeStyle = 'rgba(110,80,35,0.7)'; g.lineWidth = 1.5; for (const p of [[0, -26], [24, -3], [-24, -3], [17, 16], [-17, 16]]) { g.beginPath(); g.moveTo(0, 6); g.lineTo(p[0], p[1]); g.stroke(); } }, 1);
   const fallMat = new THREE.MeshStandardMaterial({ map: oneLeaf, alphaTest: 0.5, roughness: 0.9, side: THREE.DoubleSide });
-  const chunks = new Map(); for (const q of pts) { const k = Math.floor(q[0] / 70) + '_' + Math.floor(q[1] / 70); let a = chunks.get(k); if (!a) chunks.set(k, a = []); a.push(q); }
+  // Trees are batched in 210 m super-cells, not 70 m: a whole park's trees become one draw per species instead of
+  // a dozen tiny ones. Near detail and far proxies share the cell, so swaps stay aligned when the player moves.
+  const TREE_CELL = 210;
+  const chunks = new Map(); for (const q of pts) { const k = Math.floor(q[0] / TREE_CELL) + '_' + Math.floor(q[1] / TREE_CELL); let a = chunks.get(k); if (!a) chunks.set(k, a = []); a.push(q); }
   for (const mine of chunks.values()) {
     await breathe(70, 'Planting trees');
     let sx = 0, sz = 0; for (const [x, z] of mine) { sx += x; sz += z; } sx /= mine.length; sz /= mine.length;
     const byKind = KINDS.map((K, k) => [K, mine.filter(q => q[3] === k)]).filter(g => g[1].length);
     const paint = (q, K, lift) => c.setHSL(K.hue[0] + hashAt(q[0], q[1]) * K.hue[1], K.hue[2] - lift * 0.08, K.hue[3] + hashAt(q[1], q[0]) * 0.11);
-    addLazy(sx, sz, 0, VIEW(105, 250), () => {
+    addLazy(sx, sz, 0, VIEW(105, 160), () => {
       const near = [];
       for (const [K, list] of byKind) {
         const Lf = new THREE.InstancedMesh(K.leafCrown, K.leafMat, list.length), Lm = new THREE.InstancedMesh(K.limbs, K.barkMat, list.length);
@@ -1941,7 +1984,10 @@ function fullFacades(list) {
   const D = soupBuilder(), shade = new THREE.Color();
   const mkW = () => ({ P: [], N: [], C: [], U: [] }), BR = mkW(), ST = mkW(), AS = mkW(), GL = { P: [], N: [], U: [], R: [] };
   const K = city.collector(), C3 = hex => new THREE.Color(hex);
-  const quant = (v, q) => Math.max(q, Math.round(v / q) * q);
+  // Kit windows are cached per quantised size. A coarser 0.4 m grid keeps the drawn size exact (matrices scale the
+  // difference) while collapsing near-identical module variants into one instanced batch, which is what drives
+  // draw calls in grand frontages. 0.2 m produced dozens of batches per 120 m cell.
+  const QW = 0.4, QH = 0.4, quant = (v, q) => Math.max(q, Math.round(v / q) * q);
   // push a quad so that it faces (fx,fy,fz) whatever order the corners arrived in
   const face = (p, uv, f) => { const ux = p[1][0] - p[0][0], uy = p[1][1] - p[0][1], uz = p[1][2] - p[0][2], vx = p[2][0] - p[0][0], vy = p[2][1] - p[0][1], vz = p[2][2] - p[0][2]; const flip = (uy * vz - uz * vy) * f[0] + (uz * vx - ux * vz) * f[1] + (ux * vy - uy * vx) * f[2] < 0; return flip ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]; };
   const wq = (W, p, uv, f, k) => { for (const i of face(p, uv, f)) { W.P.push(...p[i]); W.N.push(...f); W.C.push(k[0], k[1], k[2]); W.U.push(...uv[i]); } };
@@ -1968,7 +2014,7 @@ function fullFacades(list) {
         const open = y0 >= 0.1 || wallOpen(b, mx + nx * 0.9, mz + nz * 0.9, 0);
         // one kit part, standing on this wall: u along it, v up it, d out from its face
         const put = (mod, u, v, d = 0, sx = 1, sy = 1, sz = 1, c = cols) => K.place(mod, at(u, v, -d), tx, tz, sx, sy, sz, c);
-        const win = (um, v0, w, h, dp, kind) => { const qw = quant(w, 0.2), qh = quant(h, 0.2); put(city.cSash(+qw.toFixed(1), +qh.toFixed(1), dp), um, v0, 0, w / qw, h / qh); if (kind) put(city.surround(+qw.toFixed(1), +qh.toFixed(1), kind), um, v0, 0, w / qw, h / qh); };
+        const win = (um, v0, w, h, dp, kind) => { const qw = quant(w, QW), qh = quant(h, QH); put(city.cSash(+qw.toFixed(1), +qh.toFixed(1), dp), um, v0, 0, w / qw, h / qh); if (kind) put(city.surround(+qw.toFixed(1), +qh.toFixed(1), kind), um, v0, 0, w / qw, h / qh); };
         // roofline: dormers in the mansard
         if (mansard && pi === prisms.length - 1 && L > 4 && L >= 1.6) for (let s = 2.2; s < L - 1.8; s += 3.3) { const p = [a[0] + (c[0] - a[0]) * s / L - nx * 0.55, b.base + y1 + 1.25, a[1] + (c[1] - a[1]) * s / L - nz * 0.55]; K.place(city.dormer(), p, tx, tz, 1, 1, 1, cols); }
         const street = y0 < 0.1 && open && onRoad(mx + nx * 5, mz + nz * 5, 4.5), g0 = hAt(mx, mz) - b.base;
@@ -2000,13 +2046,14 @@ function fullFacades(list) {
             const gu = uu => (uu - lo) / cw * (modern ? 1.6 : 3.3);
             gq([at(u0, v0, dp), at(u1, v0, dp), at(u1, v1, dp), at(u0, v1, dp)], [[gu(u0), v0], [gu(u1), v0], [gu(u1), v1], [gu(u0), v1]], N3, [(b.seed % 61) + 0.0, 0, shop ? 1 : 0]);
             if (shop) {
-              const own = { ...cols, paint: C3(shopC), trim: C3(shopC), door: C3(shopC) }, qw = quant(w, 0.25), qh = +quant(h, 0.2).toFixed(1), side = (b.seed + Math.round(um)) % 2 ? 1 : -1, du = um + side * (w / 2 - 0.62);
+              const own = { ...cols, paint: C3(shopC), trim: C3(shopC), door: C3(shopC) }, qw = quant(w, 0.5), qh = +quant(h, QH).toFixed(1), side = (b.seed + Math.round(um)) % 2 ? 1 : -1, du = um + side * (w / 2 - 0.62);
               put(city.shopfront(qw, qh), um, v0, 0, w / qw, h / qh, 1, own); put(city.shopDoor(qh), du, v0, 0, 1, h / qh, 1, own);
               gq([at(du - 0.4, v0 + 0.95, 0.285), at(du + 0.4, v0 + 0.95, 0.285), at(du + 0.4, v1 - 0.6, 0.285), at(du - 0.4, v1 - 0.6, 0.285)], [[du - 0.4, v0 + 0.95], [du + 0.4, v0 + 0.95], [du + 0.4, v1 - 0.6], [du - 0.4, v1 - 0.6]], N3, [b.seed % 61, 0, 1]);
               for (const e of [u0 - 0.09, u1 + 0.09]) put(city.console(), e, 3.36, 0, 1, 1, 1, own);
               put(city.moulding('string'), um, 4.06, 0.05, w + 0.36, 1.15, 1.7, own);
             } else if (modern) {
-              put(city.metalWin(+quant(w, 0.2).toFixed(1), +quant(h, 0.2).toFixed(1), dp), um, v0, 0, w / quant(w, 0.2), h / quant(h, 0.2), 1, metal); put(city.spandrel(+quant(w, 0.2).toFixed(1)), um, v0 - 0.03, 0, w / quant(w, 0.2), 1, 1, metal);
+              const mw = quant(w, QW), mh = quant(h, QH);
+              put(city.metalWin(+mw.toFixed(1), +mh.toFixed(1), dp), um, v0, 0, w / mw, h / mh, 1, metal); put(city.spandrel(+mw.toFixed(1)), um, v0 - 0.03, 0, w / mw, 1, 1, metal);
             } else {
               const style = b.seed % 6;
               let sur = brickish ? (style < 4 ? 'gauged' : 'archi') : 'archi';
@@ -2066,8 +2113,9 @@ function fullFacades(list) {
   setHidden(list, 255);
   return out;
 }
-// the big government fronts are worth showing in full from further away
-for (const [civic, range] of [[false, 85], [true, 125]]) for (const c of cellMap(buildings.filter(b => !b.hand && !b.hq && b.style !== 2 && !!b.civic === civic), b => [(b.bb[0] + b.bb[2]) / 2, (b.bb[1] + b.bb[3]) / 2], 60)) { addLazy(c.x, c.z, 30, range, () => fullFacades(c.list)); lazy[lazy.length - 1].slack = 60; lazy[lazy.length - 1].drop = () => setHidden(c.list, 0); }
+// the big government fronts are worth showing in full from further away. Ranges are measured from the 120 m cell's
+// edge (half 60), so 55/90 keep roughly the old 60 m-cell reach of 115/155 m from the player's cell edge.
+for (const [civic, range] of [[false, 55], [true, 90]]) for (const c of cellMap(buildings.filter(b => !b.hand && !b.hq && b.style !== 2 && !!b.civic === civic), b => [(b.bb[0] + b.bb[2]) / 2, (b.bb[1] + b.bb[3]) / 2], 120)) { addLazy(c.x, c.z, 60, range, () => fullFacades(c.list)); lazy[lazy.length - 1].slack = 80; lazy[lazy.length - 1].drop = () => setHidden(c.list, 0); }
 
 // stone surrounds on the archways: piers, a deep lintel and curved shoulders
 for (const c of cellMap(arches, a => [a.x, a.z], 120)) addLazy(c.x, c.z, 60, 230, () => { const D = soupBuilder(), stone = '#d9cfb6', dark = '#b4a98f';
@@ -2131,7 +2179,9 @@ for (const c of cellMap(arches, a => [a.x, a.z], 120)) addLazy(c.x, c.z, 60, 230
     return K.finish(scene);
   }
   for (const c of cellMap(walls, w => [w.mx, w.mz], 140)) addLazy(c.x, c.z, 70, 620, () => bold(c.list));
-  for (const c of cellMap(walls, w => [w.mx, w.mz], 50)) addLazy(c.x, c.z, 25, 100, () => fine(c.list));
+  // Traceried windows and pinnacles are close-up detail: beyond ~60 m they are sub-pixel next to the bold relief
+  // and painted gothic walls. Keeping them close cuts the Parliament/Square views from 14-18 M to roughly half.
+  for (const c of cellMap(walls, w => [w.mx, w.mz], 50)) addLazy(c.x, c.z, 25, 60, () => fine(c.list));
 })();
 
 // ---------- variety: busier rooflines, scaffolding, flags and hanging baskets ----------
@@ -2681,8 +2731,12 @@ function carProto(type, colour) {
   return carProtos[key] = { wrap, roof: spec.roof, spec: S };
 }
 const M = { blue: new THREE.MeshBasicMaterial({ color: 0x2a6bff }), off: new THREE.MeshStandardMaterial({ color: 0x333344 }) };
-const busSign = (text, w, h, bg, fg, font) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = fg; g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 2); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
-const busRoutes = ['24  Pimlico', '11  Fulham', '148  White City', '3  Crystal Palace', '88  Clapham'].map(t => new THREE.MeshBasicMaterial({ map: busSign(t, 256, 48, '#0b0b0b', '#ffb21f', 'bold 28px Arial') }));
+const busSign = (text, w, h, bg, fg, font) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = fg; g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 2, w - 14); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+// Real central London route blinds from the TfL snapshot (layers/bus_routes.json); this small built-in list is only
+// the fallback if the layer file is missing. Labels fit the 256px sign via fillText's maxWidth.
+const BUILTIN_BUS_ROUTES = ['24  Pimlico', '11  Fulham', '148  White City', '3  Crystal Palace', '88  Clapham'];
+const busRouteLabels = A.layers && A.layers.bus && A.layers.bus.length ? A.layers.bus.map(r => typeof r === 'string' ? r : (r.label || (r.id + '  ' + r.towards))) : BUILTIN_BUS_ROUTES;
+const busRoutes = busRouteLabels.map(t => new THREE.MeshBasicMaterial({ map: busSign(t, 256, 48, '#0b0b0b', '#ffb21f', 'bold 26px Arial') }));
 const busAds = [['SEE LONDON BY RIVER', '#12395f', '#f2efe4'], ['THE NIGHT MARKET · FRIDAYS', '#2a1840', '#ffd166'], ['TEA. PROPERLY.', '#ece3cd', '#7a1f1f']].map(([t, bg, fg]) => new THREE.MeshStandardMaterial({ map: busSign(t, 512, 56, bg, fg, 'bold 30px Georgia'), roughness: 0.6 }));
 function makeBus() {
   if (motors) return motors.bus((rand() * busRoutes.length) | 0);
@@ -3590,7 +3644,8 @@ function updateIndoors(dt) {
   soundUpdate(dt);
 }
 function place(x, z, h) { Object.assign(player, { x, z, h, gy: undefined, px: undefined, sy: undefined, q: undefined, swim: false, vx: 0, vz: 0, jump: 0, spd: 0 }); collide(player, 0.4); player.m.position.set(player.x, settle(player), player.z); player.m.rotation.set(0, h, 0); camYaw = h; camPitch = 0.16; camInit = false; lastLook = now; }
-function teleport(x, z, h) { place(x, z, h); stream(player.x, player.z, VIEW(1e9, 900)); }
+const TELEPORT_BUILD_MS = 90;   // block long enough for the destination to look populated, finish the rest over following frames
+function teleport(x, z, h) { place(x, z, h); stream(player.x, player.z, TELEPORT_BUILD_MS); }
 
 // ---------- render ----------
 const camPos = new THREE.Vector3(), camT = new THREE.Vector3(), camOff = new THREE.Vector3(), camFocus = new THREE.Vector3(), focusNow = new THREE.Vector3(); let camInit = false, debugCam = null, camCar = null, camFloor = 0, camReach = 4;
@@ -3644,7 +3699,7 @@ function render(dt) {
   moveBoats(dt, now);
   if (debugCam) stream((debugCam[0] + debugCam[3]) / 2, (debugCam[2] + debugCam[5]) / 2, 40); else stream(player.x, player.z, started ? 7 : 40);
   if (++frameNo % 2 === 0 || debugCam || (pc ? Math.abs(pc.spd) > 1 : player.spd > 0)) { aimShadow(sun, sx, sy, sz, half, SH); sun.shadow.needsUpdate = true; renderer.shadowMap.needsUpdate = true;
-    if (++farAge > 20 || Math.hypot(sx - farX, sz - farZ) > 40) { farAge = 0; farX = sx; farZ = sz; aimShadow(sunFar, sx, sy, sz, FARH, SHF); sunFar.shadow.needsUpdate = true; } }
+    if (++farAge > 40 || Math.hypot(sx - farX, sz - farZ) > 40) { farAge = 0; farX = sx; farZ = sz; aimShadow(sunFar, sx, sy, sz, FARH, SHF); sunFar.shadow.needsUpdate = true; } }
   tilt.uniforms.uAmt.value = styleU.value ? 0.16 + 0.84 * clamp((camera.position.y - hAt(camera.position.x, camera.position.z) - 6) / 30, 0, 1) : 0;
   { const k = clamp(1 - (camera.position.y - hAt(camera.position.x, camera.position.z) - 14) / 50, 0, 1); tilt.uniforms.uTrue.value = styleU.value ? k : 1; tilt.uniforms.uAmt.value *= 1 - 0.9 * k; const r = styleU.value ? 3.4 - 2.3 * k : 2.2 - 0.9 * k; if (Math.abs(ao.configuration.aoRadius - r) > 0.05) { ao.configuration.aoRadius = r; ao.configuration.intensity = styleU.value ? 2.5 + 0.6 * k : 3.4; } }
   levels.update(camera.position);
@@ -3662,10 +3717,14 @@ function hud(dt) {
   $('loc').textContent = indoors ? town.where : player.swim ? 'In the water' : street ? street + (bd < 30 ? ' · ' + nm : '') : nm;
   const lat = LAT0 - player.z / 110540, lon = LON0 + player.x / (111320 * Math.cos(LAT0 * PI / 180));
   $('coords').textContent = indoors ? '' : lat.toFixed(4) + '° N  ' + Math.abs(lon).toFixed(4) + '° W';
+  // TfL stop name, letter and route list for the nearest stop (within 13 m); only fills the hint when nothing more urgent is shown
+  let nearStop = null, nearStopD = 169;
+  if (started && !indoors && busStopInfo.length) for (const s of busStopInfo) { const dx = s.x - player.x, dz = s.z - player.z; if (dx > 13 || dx < -13 || dz > 13 || dz < -13) continue; const d = dx * dx + dz * dz; if (d < nearStopD) { nearStopD = d; nearStop = s; } }
   let hint = '';
   if (started && indoors) hint = town.hint(); else if (started) { if (pc) { if (pc.over) hint = isTouch ? 'Press Go to flip back over' : '<kbd>W</kbd> flip back over'; else if (Math.hypot(pc.vx, pc.vz) < 9 && !isTouch) hint = '<kbd>E</kbd> get out'; } else if (!player.swim) { let nearC = null; for (const c of cars) { if (!c.sink && Math.hypot(c.x - player.x, c.z - player.z) < 5) { nearC = c; break; } }
     if (nearC) hint = isTouch ? 'Tap Get in' : '<kbd>E</kbd> get in'; const there = town.hint(); if (there) hint = there; }
     if (!hint && !photoOpen && photos.length && !isTouch) { for (const p of photos) if (Math.hypot(p[0] - player.x, p[1] - player.z) < 20) { hint = '<kbd>V</kbd> real street photo here'; break; } }
+    if (!hint && nearStop) { const routes = nearStop.lines.length ? ' · ' + escHtml(nearStop.lines.slice(0, 5).join(', ')) + (nearStop.lines.length > 5 ? '…' : '') : ''; hint = 'Bus stop: ' + escHtml(nearStop.name) + (nearStop.letter ? ' (' + escHtml(nearStop.letter) + ')' : '') + routes; }
     if (photoOpen && Math.hypot(photoOpen[0] - player.x, photoOpen[1] - player.z) > 70) closePhoto();
     }
   if ($('hint').innerHTML !== hint) $('hint').innerHTML = hint;
@@ -3713,7 +3772,7 @@ function toWhitehall() {
   if (c) { const [li, i] = netVertex(carNet, 306, -318) || [], L = li !== undefined && carNet.lines[li]; if (!L) return; const a = L.p[i], b = L.p[i + 1] || L.p[i - 1]; let h = Math.atan2(b[0] - a[0], b[1] - a[1]); if (Math.cos(h) > 0) h += PI;
     Object.assign(c, { x: a[0], z: a[1], h, vx: 0, vz: 0, spd: 0, gy: undefined, sy: undefined, q: undefined, px: undefined, ends: null }); player.x = c.x; player.z = c.z; camYaw = h; }
   else { Object.assign(player, { x: 297.4, z: -340.5, gy: undefined, px: undefined, swim: false }); collide(player, 0.4); camYaw = Math.atan2(34, -19); player.h = camYaw; player.m.position.set(player.x, settle(player), player.z); player.m.rotation.y = player.h; }
-  camPitch = c ? 0.16 : -0.12; lastLook = now + 2; camInit = false; stream(player.x, player.z, VIEW(1e9, 900)); big('Whitehall', 'Banqueting House and Horse Guards', '#ffb020');
+  camPitch = c ? 0.16 : -0.12; lastLook = now + 2; camInit = false; stream(player.x, player.z, TELEPORT_BUILD_MS); big('Whitehall', 'Banqueting House and Horse Guards', '#ffb020');
 }
 $('goW').addEventListener('click', () => { go.click(); toWhitehall(); });
 go.addEventListener('click', () => { started = true; $('start').hidden = true; startAudio(); if (!isTouch) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } big('Westminster', 'London SW1', '#ffb020'); });
@@ -3745,7 +3804,7 @@ function listWalls(x0, z0, x1, z1) { const out = [];
         out.push({ name: b.n || '', a: [a[0], a[1]], b: [c[0], c[1]], y0: +(b.base + from).toFixed(2), y1: +(b.base + to).toFixed(2), wanted: mx >= x0 && mx <= x1 && mz >= z0 && mz <= z1 }); } } }
   return out; }
 function note(text) { $('note').textContent = text; $('note').classList.add('on'); noteT = 2.4; }
-{ const G = { THREE, scene, camera, renderer, data, roads, buildings, player, cars, peds, mapImg, MAPH, MS, WORLD, LAT0, LON0, rand, clamp, angDiff, bbox, closestOnSeg, K, joy,
+{ const G = { THREE, scene, camera, renderer, data, roads, buildings, layers: A.layers, player, cars, peds, mapImg, MAPH, MS, WORLD, LAT0, LON0, rand, clamp, angDiff, bbox, closestOnSeg, K, joy,
     hAt, groundAt, buildingAt, inWaterRaw, onRoad, roadGap, collide, clearLine, nudge, hurt, reach, big, burst, tone, note, animate: (m, v, dt) => animPerson(m, v, dt, false), place, teleport, place,
     get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; lastLook = now; }, get camPitch() { return camPitch; }, set camPitch(v) { camPitch = v; }, get night() { return night; },
 
@@ -3775,7 +3834,7 @@ stream(player.x, player.z, 1e9);
 window.__game = { get town() { return town; }, get cityMap() { return cityMap; }, get menu() { return menu; }, interact, teleport, step(dt) { started = true; $('start').hidden = true; tick(dt); }, camera, keys, update, collide, buildingAt, inWaterRaw, onRoad, carNet, toggleCar, cells: { eGrid, tGrid, wallGrid, GW, ci }, SPAWN,
   // advance the simulation without waiting for the screen, for testing
   sim(seconds, each) { started = true; $('start').hidden = true; const dt = 1 / 60; for (let t = 0; t < seconds; t += dt) { now += dt; if (each && each(t) === false) break; update(dt); } },
-  get state() { return { night, raining }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
+  get state() { return { night, raining }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
   get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, arches, info() { return renderer.info.render; } };
 requestAnimationFrame(frame);
 progress(100, 'Ready'); $('prog').hidden = true; go.disabled = false; $('goW').disabled = false; go.textContent = 'Start'; try { go.focus({ preventScroll: true }); } catch (e) { go.focus(); }

@@ -59,22 +59,55 @@ npm test
 
 `python3 tools/validate_map.py westminster/map.json` runs data sanity checks on the map (suspicious height-to-footprint outliers, buildings standing in water, landmarks sitting inside unrelated blocks, and the Thames water level against the banks). `uv run --with shapely python tools/dedupe_buildings.py westminster/map.json --dry` reports duplicate or fully hidden OSM buildings before they are merged.
 
+### Performance and the London compiler
+
+The accuracy/performance programme is written up in [PLAN.md](PLAN.md). The tools it introduces:
+
+```sh
+npm run perf          # 9 fixed camera spots, 40 frames each: p50/p95/max calls, triangles, frame time, memory
+npm run perf:check    # same, gating on the regression ceilings in tools/perf_budgets.json
+npm run perf:hitch    # teleport to Whitehall, then measure the blocking call and the next 120 frames
+npm run compile       # map.json -> westminster/tiles/ (gtl-tiles/1: manifest + spine + 400 self-contained .ltl tiles)
+npm run fetch:bus     # refresh the TfL bus route snapshot in westminster/layers/bus_routes.json
+npm run fetch:tube    # refresh central Tube stations, lines and entrances from the TfL API
+npm run fetch:stops   # refresh central bus stops (33 paginated TfL requests, ~30 s)
+npm run fetch:layers  # all three TfL layers
+npm run test:tiles    # compile twice, decode every tile, rebuild the legacy city and check exact preservation
+npm run shots         # fixed-camera golden screenshots to shots/latest (--compare <dir> adds ffmpeg SSIM)
+```
+
+`npm run compile` is deterministic and needs only Python's standard library; the generated `westminster/tiles/` directory is a build artifact and is git-ignored. `westminster/src/tiles.js` is the dependency-free runtime decoder (`parseTile`, `loadTile`, `tileAt`), and `tileAdapter.js` rebuilds the legacy city object from the spine + tiles.
+
+Append `?tiles=1` to load the game from compiled output instead of `world-*.json`: `http://localhost:8765/westminster/game.html?tiles=1`. This is the migration seam (the runtime is still the same after load); streaming and precompiled render LODs are the next compiler passes in PLAN.md.
+
 ## Project layout
 
 ```
 index.html              redirects to the game, carries social preview metadata
 og.jpg                  social preview image
+PLAN.md                 accuracy + performance programme, budgets and roadmap
 westminster/
   game.html             built desktop/offline page
   src/                  game source (ES modules, three.js)
     main.js             engine, world building, vehicles, HUD, audio
     city.js citymap.js  phone, interiors, Tube, full map and routing
     detail.js landmarks.js people.js vehicles.js surfaces.js skies.js lod.js taa.js
+    tiles.js            decoder for compiled gtl-tiles/1 semantic tiles
+    tileAdapter.js      rebuilds the legacy data object from spine + tiles (?tiles=1)
     template.html       page shell and HUD markup/CSS
     retry.js            download retry helpers
   map.json phone.json world-*.json   map data (OSM/lidar derived)
+  layers/               fetched semantic layers (TfL bus routes, Tube stations/entrances, bus stops)
   people/ vehicles/ surfaces/ skies/  assets
 tools/                  build script, data-conversion scripts and map validation
+  compile_london.py     map.json -> semantic tiles + manifest
+  perf_budget.mjs       repeatable perf probe and budget gate (npm run perf)
+  hitch_probe.mjs       teleport hitch probe (npm run perf:hitch)
+  probe.js              in-page per-frame probe used by perf_budget.mjs
+  golden_shots.mjs      fixed-view screenshots + optional SSIM comparison (npm run shots)
+  fetch_bus_routes.py       TfL bus route snapshot -> westminster/layers/bus_routes.json
+  fetch_tube_entrances.py   TfL central Tube stations + entrances -> tube_entrances.json
+  fetch_bus_stops.py        TfL central bus stops (names, letters, routes) -> bus_stops.json
 ```
 
 ## How it is made
@@ -82,6 +115,7 @@ tools/                  build script, data-conversion scripts and map validation
 - **Streets, buildings, water, names:** © OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/). Map data in `westminster/map.json`, `phone.json` and `world-*.json` is derived from it and shared under the same licence.
 - **Ground and building heights, trees:** Environment Agency lidar, [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
 - **Tree species and extra trees:** London Public Realm Trees, Greater London Authority / GiGL, OGL v3.
+- **Bus routes, stops and Tube stations:** Transport for London Unified API snapshots in `westminster/layers/` — 30 central bus routes (`bus_routes.json`), 52 central stations with 148 entrances and line memberships (`tube_entrances.json`), and 1,024 central bus stops with names, letters and route lists (`bus_stops.json`) — fetched by `tools/fetch_bus_routes.py`, `tools/fetch_tube_entrances.py` and `tools/fetch_bus_stops.py`. © Transport for London.
 - **Surface textures:** [Poly Haven](https://polyhaven.com), CC0. Leaf photos from [ambientCG](https://ambientcg.com), CC0.
 - **People:** Microsoft Rocketbox avatars, © Microsoft, MIT.
 - **Cars:** ["Generic passenger car pack"](https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5) by Comrade1280, CC BY 4.0, modified.

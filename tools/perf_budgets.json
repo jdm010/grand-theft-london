@@ -1,0 +1,18 @@
+{
+  "description": "Performance gates for Grand Theft London. 'target' is the programme goal; 'ceiling' is the regression limit enforced by `npm run perf:check` when gate=true. Timing metrics are report-only because ambient load on a shared machine can double frame times; calls, triangles and memory are load-independent. Measure on the same machine and power profile.",
+  "viewport": { "width": 1152, "height": 720 },
+  "metrics": {
+    "readyS": { "target": 2.0, "ceiling": 15.0, "gate": false, "unit": "s" },
+    "frameMsP50": { "target": 16.7, "ceiling": 34.0, "gate": false, "unit": "ms median" },
+    "frameMsP95": { "target": 23.0, "ceiling": 50.0, "gate": false, "unit": "ms p95" },
+    "drawCallsP50": { "target": 700, "ceiling": 2400, "gate": true, "unit": "calls median" },
+    "drawCallsP95": { "target": 800, "ceiling": 2950, "gate": true, "unit": "calls p95" },
+    "drawCallsMax": { "target": 1000, "ceiling": 3600, "gate": true, "unit": "calls max frame" },
+    "trianglesMP50": { "target": 2.5, "ceiling": 9.7, "gate": true, "unit": "M tris median" },
+    "trianglesMP95": { "target": 3.0, "ceiling": 13.0, "gate": true, "unit": "M tris p95" },
+    "trianglesMMax": { "target": 4.0, "ceiling": 16.0, "gate": true, "unit": "M tris max frame" },
+    "keptMB": { "target": 350, "ceiling": 420, "gate": true, "unit": "MB GPU geometry (max)" },
+    "heapMB": { "target": 500, "ceiling": 2600, "gate": true, "unit": "MB JS heap" },
+    "detailReloadS": { "target": 0.05, "ceiling": 2.5, "gate": false, "unit": "s (worst blocking build)" }
+  }
+}

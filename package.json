@@ -6,7 +6,17 @@
   "scripts": {
     "build": "node tools/build_game.mjs node_modules westminster",
     "serve": "python3 -m http.server 8765",
-    "test": "node tools/smoke_test.mjs"
+    "test": "node tools/smoke_test.mjs",
+    "perf": "node tools/perf_budget.mjs",
+    "perf:check": "node tools/perf_budget.mjs --enforce",
+    "perf:hitch": "node tools/hitch_probe.mjs",
+    "compile": "python3 tools/compile_london.py westminster/map.json westminster/tiles",
+    "fetch:bus": "python3 tools/fetch_bus_routes.py",
+    "fetch:tube": "python3 tools/fetch_tube_entrances.py",
+    "fetch:stops": "python3 tools/fetch_bus_stops.py",
+    "fetch:layers": "npm run fetch:bus && npm run fetch:tube && npm run fetch:stops",
+    "test:tiles": "node tools/tile_roundtrip.mjs",
+    "shots": "node tools/golden_shots.mjs"
   },
   "devDependencies": {
     "esbuild": "0.24.0",

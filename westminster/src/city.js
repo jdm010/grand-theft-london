@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 
 const PI = Math.PI;
-// entrance positions, latitude and longitude, to within a few tens of metres
+// Fallback entrance positions, used only when the TfL station layer (layers/tube_entrances.json) is missing.
 const STATIONS = [
   ['Westminster', 51.5010, -0.1254], ["St James's Park", 51.4995, -0.1337], ['Victoria', 51.4962, -0.1437], ['Pimlico', 51.4893, -0.1334],
   ['Embankment', 51.5074, -0.1222], ['Charing Cross', 51.5081, -0.1263], ['Leicester Square', 51.5113, -0.1282], ['Covent Garden', 51.5129, -0.1241],
@@ -31,7 +31,17 @@ export function createCity(G) {
   const sign = (w, h, paint) => { const c = document.createElement('canvas'); c.width = w; c.height = h; paint(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 
   // ---- the Underground ----
-  const stations = STATIONS.map(([name, lat, lon]) => { const x = (lon - G.LON0) * 111320 * Math.cos(G.LAT0 * PI / 180), z = (G.LAT0 - lat) * 110540; return { name, x, z }; }).filter(s => Math.abs(s.x) < G.WORLD - 30 && Math.abs(s.z) < G.WORLD - 30);
+  const project = (lat, lon) => [(lon - G.LON0) * 111320 * Math.cos(G.LAT0 * PI / 180), (G.LAT0 - lat) * 110540];
+  // TfL station + entrance layer (tools/fetch_tube_entrances.py): one visitable entrance per station, chosen as the
+  // published entrance nearest the station point. The full entrance list stays in the layer for future multi-door access.
+  const tubeLayer = G.layers && G.layers.tube && G.layers.tube.length ? G.layers.tube : null;
+  const stationDefs = tubeLayer ? tubeLayer.map(s => {
+    const core = project(s.lat, s.lon), ents = s.entrances && s.entrances.length ? s.entrances : [{ lat: s.lat, lon: s.lon }];
+    let best = ents[0], bd = 1e9;
+    for (const e of ents) { const q = project(e.lat, e.lon), d = Math.hypot(q[0] - core[0], q[1] - core[1]); if (d < bd) { bd = d; best = e; } }
+    return { name: s.name, lat: best.lat, lon: best.lon, lines: s.lines || [] };
+  }) : STATIONS.map(([name, lat, lon]) => ({ name, lat, lon, lines: [] }));
+  const stations = stationDefs.map(s => { const [x, z] = project(s.lat, s.lon); return { name: s.name, x, z, lines: s.lines }; }).filter(s => Math.abs(s.x) < G.WORLD - 30 && Math.abs(s.z) < G.WORLD - 30);
   {
     const post = new THREE.MeshStandardMaterial({ color: 0x1c3f94, roughness: 0.5, metalness: 0.4 }), rail = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.55, metalness: 0.6 }), well = new THREE.MeshBasicMaterial({ color: 0x050607 });
     for (const s of stations) {
