@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 
 const PI = Math.PI;
+// Official TfL line colours, used for the colour band along the bottom of station name plates.
+const LINE_COLOURS = { Bakerloo: '#B36305', Central: '#E32017', Circle: '#FFD300', District: '#00782A', 'Hammersmith & City': '#F3A9BB', Jubilee: '#A0A5A9', Metropolitan: '#9B0056', Northern: '#000000', Piccadilly: '#003688', Victoria: '#0098D4', 'Waterloo & City': '#95CDBA' };
 // Fallback entrance positions, used only when the TfL station layer (layers/tube_entrances.json) is missing.
 const STATIONS = [
   ['Westminster', 51.5010, -0.1254], ["St James's Park", 51.4995, -0.1337], ['Victoria', 51.4962, -0.1437], ['Pimlico', 51.4893, -0.1334],
@@ -49,7 +51,8 @@ export function createCity(G) {
       const g = new THREE.Group(), y = G.groundAt(s.x, s.z), face = sign(512, 384, (c, w, h) => {
         c.strokeStyle = '#e1251b'; c.lineWidth = 46; c.beginPath(); c.arc(w / 2, h / 2, 140, 0, 7); c.stroke(); c.fillStyle = '#1c3f94'; c.fillRect(6, h / 2 - 44, w - 12, 88);
         c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 54px Inter, Arial, sans-serif'; c.fillText('UNDERGROUND', w / 2, h / 2 + 3, w - 34); });
-      const name = sign(512, 96, (c, w, h) => { c.fillStyle = '#1c3f94'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 46px Inter, Arial, sans-serif'; c.fillText(s.name, w / 2, h / 2 + 2, w - 24); });
+      const name = sign(512, 96, (c, w, h) => { c.fillStyle = '#1c3f94'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 44px Inter, Arial, sans-serif'; c.fillText(s.name, w / 2, s.lines && s.lines.length ? 40 : 49, w - 24);
+        const cols = (s.lines || []).map(l => LINE_COLOURS[l]).filter(Boolean); if (cols.length) { const bw = w / cols.length; cols.forEach((col, i) => { c.fillStyle = col; c.fillRect(Math.floor(i * bw), h - 16, Math.ceil(bw), 16); }); } });
       const add = (geo, mat, x, py, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, py, z); m.castShadow = true; g.add(m); return m; };
       add(new THREE.CylinderGeometry(0.07, 0.09, 3.3, 10), post, 0, 1.65, 0);
       const lit = (t, cut) => new THREE.MeshStandardMaterial({ map: t, transparent: cut, alphaTest: cut ? 0.3 : 0, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.25 });
@@ -213,7 +216,7 @@ export function createCity(G) {
   function hint() {
     if (inside) return player.z > 5.7 && Math.abs(player.x) < 1.4 ? '<kbd>E</kbd> leave' : '';
     if (player.car || player.swim) return '';
-    const s = station(); if (s) return '<kbd>E</kbd> Tube from ' + s.name;
+    const s = station(); if (s) { const lines = (s.lines || []).length ? ' · ' + s.lines.slice(0, 3).join(', ') + (s.lines.length > 3 ? ' +' + (s.lines.length - 3) : '') : ''; return '<kbd>E</kbd> Tube from ' + s.name + lines; }
     const d = door(), car = G.carWithin(2.8); if (d && !(car && car < Math.hypot(d.x - player.x, d.z - player.z))) return '<kbd>E</kbd> enter ' + d.name.replace(/[<>&]/g, '') + ' (' + PLACES[d.kind].word + ')';
     return '';
   }
