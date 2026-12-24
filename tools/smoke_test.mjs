@@ -51,8 +51,9 @@ try {
     ok(portalInfo.n >= 20 && portalInfo.named >= 10, `tunnel portals built (${portalInfo.n} portals, ${portalInfo.named} named)`);
     const busInfo = await page.evaluate(() => ({ n: __game.dbg.busRouteLabels.length, labels: __game.dbg.busRouteLabels }));
     ok(busInfo.n >= 20 && busInfo.labels.some(l => /^24\s{2}/.test(l)) && busInfo.labels.some(l => /^148\s{2}/.test(l)), `TfL bus route blinds loaded (${busInfo.n} routes, e.g. ${busInfo.labels.slice(0, 3).join(' · ')})`);
-    const tubeInfo = await page.evaluate(() => ({ n: __game.town.stations.length, names: __game.town.stations.map(s => s.name), lines: __game.town.stations.reduce((a, s) => a + (s.lines || []).length, 0) }));
+    const tubeInfo = await page.evaluate(() => { const w = __game.town.stations.find(s => s.name === 'Westminster'); return { n: __game.town.stations.length, names: __game.town.stations.map(s => s.name), lines: __game.town.stations.reduce((a, s) => a + (s.lines || []).length, 0), westMeshes: w && w.g ? w.g.children.length : -1 }; });
     ok(tubeInfo.n >= 40 && ['Westminster', 'Charing Cross', 'Bank', 'Battersea Power Station'].every(n => tubeInfo.names.includes(n)) && tubeInfo.lines >= 80, `TfL Tube stations loaded (${tubeInfo.n} stations, ${tubeInfo.lines} line memberships, real entrances)`);
+    ok(tubeInfo.westMeshes > 0 && tubeInfo.westMeshes <= 10, `station entrance meshes merged by material (Westminster: ${tubeInfo.westMeshes} draws instead of ~25)`);
     const stopInfo = await page.evaluate(() => ({ n: __game.dbg.busStopCount, flags: __game.data.x.bus.length }));
     ok(stopInfo.n >= 950 && stopInfo.flags >= 950, `TfL bus stops loaded (${stopInfo.n} in layer, ${stopInfo.flags} usable bus-stop flags replace the map's un-named bus nodes)`);
     const before = await page.evaluate(() => [__game.player.x, __game.player.z]);

@@ -58,6 +58,7 @@ export function createCity(G) {
       // the stairwell beside it, railed on three sides
       add(new THREE.PlaneGeometry(1.5, 2.2).rotateX(-PI / 2), well, 1.15, 0.06, 0);
       for (const [x, z, w, d] of [[1.9, 0, 0.06, 2.2], [0.4, 0, 0.06, 2.2], [1.15, -1.1, 1.56, 0.06]]) { add(new THREE.BoxGeometry(w, 0.07, d), rail, x, 1.02, z); for (let i = 0; i <= 6; i++) add(new THREE.BoxGeometry(0.035, 1, 0.035), rail, x + (w > d ? (i / 6 - 0.5) * w : 0), 0.52, z + (d > w ? (i / 6 - 0.5) * d : 0)); }
+      g.updateMatrixWorld(true); G.mergeMeshes(g, [...g.children]);   // rails/signs by shared material: ~25 meshes -> ~6 draws per entrance
       g.position.set(s.x, y, s.z); G.scene.add(g); s.g = g; G.solid(s.x, s.z, 0.14);
     }
   }
@@ -66,7 +67,8 @@ export function createCity(G) {
   function ride(from, to) {
     const [x, z] = openSpot(to.x - 1.2, to.z + 0.4, 0.5); journey('Tube to ' + to.name, x, z, Math.atan2(to.x - x, to.z - z) + PI);
   }
-  const tubeMenu = from => menu.show('tube', () => ({ title: from.name + ' station', sub: 'Travel across London', rows: stations.filter(s => s !== from).map(s => ({ s, d: Math.hypot(s.x - from.x, s.z - from.z) })).sort((a, b) => a.d - b.d).map(({ s, d }) => ({ label: s.name, note: (d / 1000).toFixed(1) + ' km', act: () => ride(from, s) })) }));
+  const lineNote = s => (s.lines && s.lines.length) ? ' · ' + s.lines.slice(0, 2).join(', ') + (s.lines.length > 2 ? ' +' + (s.lines.length - 2) : '') : '';
+  const tubeMenu = from => menu.show('tube', () => ({ title: from.name + ' station', sub: 'Travel across London', rows: stations.filter(s => s !== from).map(s => ({ s, d: Math.hypot(s.x - from.x, s.z - from.z) })).sort((a, b) => a.d - b.d).map(({ s, d }) => ({ label: s.name, note: (d / 1000).toFixed(1) + ' km' + lineNote(s), act: () => ride(from, s) })) }));
 
   // ---- doors of real shops, pubs and cafés ----
   const shops = new Map(), all = [];

@@ -3804,7 +3804,7 @@ function listWalls(x0, z0, x1, z1) { const out = [];
         out.push({ name: b.n || '', a: [a[0], a[1]], b: [c[0], c[1]], y0: +(b.base + from).toFixed(2), y1: +(b.base + to).toFixed(2), wanted: mx >= x0 && mx <= x1 && mz >= z0 && mz <= z1 }); } } }
   return out; }
 function note(text) { $('note').textContent = text; $('note').classList.add('on'); noteT = 2.4; }
-{ const G = { THREE, scene, camera, renderer, data, roads, buildings, layers: A.layers, player, cars, peds, mapImg, MAPH, MS, WORLD, LAT0, LON0, rand, clamp, angDiff, bbox, closestOnSeg, K, joy,
+{ const G = { THREE, scene, camera, renderer, data, roads, buildings, layers: A.layers, player, cars, peds, mapImg, MAPH, MS, WORLD, LAT0, LON0, rand, clamp, angDiff, bbox, closestOnSeg, K, joy, mergeMeshes,
     hAt, groundAt, buildingAt, inWaterRaw, onRoad, roadGap, collide, clearLine, nudge, hurt, reach, big, burst, tone, note, animate: (m, v, dt) => animPerson(m, v, dt, false), place, teleport, place,
     get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; lastLook = now; }, get camPitch() { return camPitch; }, set camPitch(v) { camPitch = v; }, get night() { return night; },
 
