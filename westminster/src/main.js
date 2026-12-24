@@ -3748,8 +3748,10 @@ function render(dt) {
   lifeUpdate(dt);
   moveBoats(dt, now);
   if (debugCam) stream((debugCam[0] + debugCam[3]) / 2, (debugCam[2] + debugCam[5]) / 2, 40); else stream(player.x, player.z, started ? 7 : 40);
-  if (++frameNo % 2 === 0 || debugCam || (pc ? Math.abs(pc.spd) > 1 : player.spd > 0)) { aimShadow(sun, sx, sy, sz, half, SH); sun.shadow.needsUpdate = true; renderer.shadowMap.needsUpdate = true;
-    if (++farAge > 40 || Math.hypot(sx - farX, sz - farZ) > 40) { farAge = 0; farX = sx; farZ = sz; aimShadow(sunFar, sx, sy, sz, FARH, SHF); sunFar.shadow.needsUpdate = true; } }
+  // Near shadows refresh on every second frame whether walking, driving or idle; a 1-2 frame lag is imperceptible and
+  // halves the shadow-pass cost compared with redrawing every frame while moving. Far shadow cadence stays ~40 frames.
+  if (++frameNo % 2 === 0) { aimShadow(sun, sx, sy, sz, half, SH); sun.shadow.needsUpdate = true; renderer.shadowMap.needsUpdate = true;
+    if (++farAge > 20 || Math.hypot(sx - farX, sz - farZ) > 40) { farAge = 0; farX = sx; farZ = sz; aimShadow(sunFar, sx, sy, sz, FARH, SHF); sunFar.shadow.needsUpdate = true; } }
   tilt.uniforms.uAmt.value = styleU.value ? 0.16 + 0.84 * clamp((camera.position.y - hAt(camera.position.x, camera.position.z) - 6) / 30, 0, 1) : 0;
   { const k = clamp(1 - (camera.position.y - hAt(camera.position.x, camera.position.z) - 14) / 50, 0, 1); tilt.uniforms.uTrue.value = styleU.value ? k : 1; tilt.uniforms.uAmt.value *= 1 - 0.9 * k; const r = styleU.value ? 3.4 - 2.3 * k : 2.2 - 0.9 * k; if (Math.abs(ao.configuration.aoRadius - r) > 0.05) { ao.configuration.aoRadius = r; ao.configuration.intensity = styleU.value ? 2.5 + 0.6 * k : 3.4; } }
   levels.update(camera.position);
