@@ -43,6 +43,7 @@ export function reconstructLegacyData(manifest, spine, tiles) {
   if (!manifest || manifest.format !== TILE_FORMAT) throw new Error('not a ' + TILE_FORMAT + ' manifest');
   if (!spine || spine.format !== SPINE_FORMAT) throw new Error('not a ' + SPINE_FORMAT + ' spine');
   const b = [], lb = [], bp = [], bt = {}, trees = [], shops = [];
+  const props = {}, water = [], wl = [], green = [], wr = [];
   for (const tile of tiles) {
     for (const rec of tile.buildings) {
       const i = rec.sourceIndex;
@@ -65,6 +66,15 @@ export function reconstructLegacyData(manifest, spine, tiles) {
       trees.push(row);
     }
     for (const s of tile.places.shops) shops.push([r2(tile.x0 + s[0]), r2(tile.z0 + s[1]), s[2], s[3]]);
+    // furniture and landscape are no longer in the spine: points are unique in their tile, line pieces are split at
+    // tile borders, and landscape polygons are clipped into the tiles they overlap.
+    for (const [layer, list] of Object.entries(tile.props || {})) {
+      const out = props[layer] || (props[layer] = []);
+      for (const q of list) out.push(typeof q[0] === 'number' ? [r2(tile.x0 + q[0]), r2(tile.z0 + q[1])] : worldPoly(tile, q));
+    }
+    const L = tile.landscape || { water: [], green: [] };
+    for (const q of L.water) { water.push(worldPoly(tile, q.poly)); wl.push(q.level); if (q.tidal) wr.push(water.length - 1); }
+    for (const q of L.green) green.push(worldPoly(tile, q.poly));
   }
   const expected = manifest.counts?.buildings;
   if (expected !== undefined && b.length !== expected) throw new Error(`tile set has ${b.length} buildings, manifest expects ${expected}`);
@@ -72,12 +82,12 @@ export function reconstructLegacyData(manifest, spine, tiles) {
   lb.sort((x, y) => x[0] - y[0]);
   bp.sort((x, y) => x[0] - y[0]);
   const w = spine.world;
-  const R = spine.roads, L = spine.landscape;
+  const R = spine.roads;
   return {
     c: { lat: w.lat, lon: w.lon, half: w.half },
-    b, r: R.r, w: L.w, wr: L.wr, g: L.g, rl: L.rl,
-    pts: spine.places.pts, lb, t: trees, x: spine.props,
-    bw: R.bw, hg: spine.hg || rebuildTerrain(manifest, tiles), th: spine.th, wl: L.wl,
+    b, r: R.r, w: water, wr, g: green, rl: spine.rl || [],
+    pts: spine.places.pts, lb, t: trees, x: props,
+    bw: R.bw, hg: rebuildTerrain(manifest, tiles), th: spine.th, wl,
     br: R.br, rb: R.rb, ph: spine.places.ph || [],
     rn: R.rn, sh: shops, bt, bp, ow: R.ow, rt: R.rt,
   };

@@ -43,7 +43,7 @@ try {
   const spineBuf = await readFile(path.join(outA, 'spine.json'));
   const spine = JSON.parse(spineBuf);
   ok(spine.format === SPINE_FORMAT, `spine format is ${SPINE_FORMAT}`);
-  ok(!('hg' in spine) && man.terrain && man.terrain.n === 1506, 'spine omits the global terrain grid; manifest carries its geometry metadata');
+  ok(!('hg' in spine) && !('props' in spine) && !('landscape' in spine) && man.terrain && man.terrain.n === 1506, 'spine omits terrain, furniture and landscape (all rebuilt from tiles); manifest carries terrain geometry metadata');
   ok(man.spine && man.spine.sha256 === sha(spineBuf) && man.spine.bytes === spineBuf.length, 'manifest pins the spine hash and size');
   ok(sha(await readFile(path.join(outB, 'spine.json'))) === man.spine.sha256, 'second compile produces an identical spine');
 
@@ -132,8 +132,18 @@ try {
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok(data.c.lat === source.c.lat && data.c.lon === source.c.lon && data.c.half === source.c.half, 'adapter restores world origin and extent');
   ok(same(data.r, source.r) && same(data.rn, source.rn) && same(data.ow, source.ow) && same(data.br, source.br) && same(data.rt, source.rt), 'adapter restores roads, names, one-way data, bridges and tunnels exactly');
-  ok(same(data.w, source.w) && same(data.wl, source.wl) && same(data.wr, source.wr) && same(data.g, source.g), 'adapter restores water and green polygons exactly');
-  ok(same(data.x, source.x) && same(data.bw, source.bw) && same(data.rb, source.rb) && same(data.pts, source.pts), 'adapter restores furniture, bridge ways, rail decks and landmarks exactly');
+  const area = poly => { let a = 0; for (let i = 0; i < poly.length; i++) { const u = poly[i], v = poly[(i + 1) % poly.length]; a += u[0] * v[1] - v[0] * u[1]; } return Math.abs(a) / 2; };
+  const totalArea = polys => polys.reduce((s, p) => s + area(p), 0);
+  const tidalArea = (w, wr) => wr.reduce((s, i) => s + area(w[i]), 0);
+  ok(data.w.length >= source.w.length && data.g.length >= source.g.length
+    && Math.abs(totalArea(data.w) - totalArea(source.w)) < 1 && Math.abs(tidalArea(data.w, data.wr) - tidalArea(source.w, source.wr)) < 2
+    && Math.abs(totalArea(data.g) - totalArea(source.g)) < 5, `adapter rebuilds water/green from clipped tiles with preserved area (${data.w.length} water / ${data.g.length} green pieces vs ${source.w.length}/${source.g.length})`);
+  const sameSet = (a, b) => JSON.stringify(a.map(q => JSON.stringify(q)).sort()) === JSON.stringify(b.map(q => JSON.stringify(q)).sort());
+  const ptLayers = ['lamp', 'signal', 'bus', 'bench', 'bin', 'bollard'], lineLayers = ['fence', 'wall', 'hedge', 'steps'];
+  ok(ptLayers.every(k => sameSet(data.x[k] || [], source.x[k] || [])), 'adapter restores all furniture points (trees, lamps, signals, stops, benches, bins, bollards)');
+  const lineLen = lines => (lines || []).reduce((s, p) => s + p.slice(1).reduce((q, pt, i) => q + Math.hypot(pt[0] - p[i][0], pt[1] - p[i][1]), 0), 0);
+  ok(lineLayers.every(k => Math.abs(lineLen(data.x[k]) - lineLen(source.x[k])) < 0.5), 'adapter restores all furniture lines (fences, walls, hedges, steps) with the same total length');
+  ok(same(data.bw, source.bw) && same(data.rb, source.rb) && same(data.pts, source.pts), 'adapter restores bridge ways, rail decks and landmarks exactly');
   const decodeHG = h => { const buf = Buffer.from(h.b, 'base64'), dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength), out = new Int16Array(h.n * h.n); for (let k = 0; k < out.length; k++) out[k] = dv.getInt16(k * 2, true); return out; };
   const origHG = decodeHG(source.hg), rebuiltHG = decodeHG(data.hg);
   let hgMismatch = 0; for (let j = 1; j < data.hg.n - 1; j++) for (let i = 1; i < data.hg.n - 1; i++) if (origHG[j * data.hg.n + i] !== rebuiltHG[j * data.hg.n + i]) hgMismatch++;

@@ -443,21 +443,19 @@ class Compiler:
     def build_spine(self):
         """The small(ish) global truth that the legacy runtime and non-render systems need up front.
 
-        Roads, landscape, furniture and terrain stay global while the runtime migrates; buildings, trees,
-        places and render payloads increasingly live in tiles. Keeping this explicit makes the split visible
-        instead of hiding it inside an adapter.
+        Roads, places and tide stay global while the runtime migrates; buildings, trees, landscape, furniture,
+        terrain and render payloads live in tiles and are assembled by the adapter. Keeping this explicit makes the
+        split visible instead of hiding it inside the adapter.
         """
         m = self.m
         return {
             'format': SPINE_FORMAT, 'version': VERSION,
             'world': {'lat': self.lat, 'lon': self.lon, 'half': self.half, 'baseY': BASE_Y, 'tideY': m.get('th')},
-            'th': m.get('th'),
+            'th': m.get('th'), 'rl': m.get('rl', []),
             'roads': {
                 'r': m.get('r', []), 'rn': m.get('rn', {}), 'ow': m.get('ow', {}), 'br': m.get('br', {}),
                 'rt': m.get('rt', []), 'bw': m.get('bw', []), 'rb': m.get('rb', []),
             },
-            'landscape': {'w': m.get('w', []), 'wl': m.get('wl', []), 'wr': m.get('wr', []), 'g': m.get('g', []), 'rl': m.get('rl', [])},
-            'props': m.get('x', {}),
             'places': {'pts': m.get('pts', []), 'ph': m.get('ph', [])},
         }
 

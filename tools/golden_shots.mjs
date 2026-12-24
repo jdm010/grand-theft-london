@@ -84,8 +84,8 @@ const findFfmpeg = () => {
 let browser;
 let failed = 0;
 try {
-  const target = path.join(root, 'westminster', pageFile);
-  if (!existsSync(target)) throw new Error(`westminster/${pageFile} missing — run npm run build first`);
+  const pagePath = pageFile.split('?')[0], target = path.join(root, 'westminster', pagePath);
+  if (!existsSync(target)) throw new Error(`westminster/${pagePath} missing — run npm run build first`);
 
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
