@@ -78,12 +78,13 @@ async function loadLayer(name, embedded) {
 }
 async function loadLayers() {
   // Versioned semantic layers fetched by tools/fetch_*.py; offline pages embed them as window.BUS_ROUTES etc.
-  const [bus, tube, busStops, cycles] = await Promise.all([loadLayer('bus_routes', window.BUS_ROUTES), loadLayer('tube_entrances', window.TUBE_ENTRANCES), loadLayer('bus_stops', window.BUS_STOPS), loadLayer('cycle_hire', window.CYCLE_HIRE)]);
+  const [bus, tube, busStops, cycles, listed] = await Promise.all([loadLayer('bus_routes', window.BUS_ROUTES), loadLayer('tube_entrances', window.TUBE_ENTRANCES), loadLayer('bus_stops', window.BUS_STOPS), loadLayer('cycle_hire', window.CYCLE_HIRE), loadLayer('listed_buildings', window.LISTED_BUILDINGS)]);
   return {
     bus: bus && Array.isArray(bus.routes) ? bus.routes : [],
     tube: tube && Array.isArray(tube.stations) ? tube.stations : [],
     stops: busStops && Array.isArray(busStops.stops) ? busStops.stops : [],
     cycles: cycles && Array.isArray(cycles.stops) ? cycles.stops : [],
+    listed: listed && Array.isArray(listed.buildings) ? listed.buildings : [],
   };
 }
 async function loadAssets() { const [people, vehicles, surfaces, skies, layers] = await Promise.all([loadPeople(getJSON, PHONE ? 512 : 0), loadVehicles(getJSON), loadSurfaces(getJSON, PHONE ? 512 : 0), loadSkies(getJSON, PHONE ? 1024 : 0), loadLayers()]); return { people, vehicles, surfaces, skies, layers }; }
@@ -353,6 +354,18 @@ for (const b of buildings) {
   const p = b.p; for (let i = 0; i < p.length; i++) { const a = p[i], c = p[(i + 1) % p.length]; gAdd(eGrid, Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.max(a[0], c[0]), Math.max(a[1], c[1]), [a[0], a[1], c[0], c[1], !!b.hand]); }
 }
 function buildingAt(x, z) { for (const b of gGet(bGrid, x, z)) { if (x < b.bb[0] || x > b.bb[2] || z < b.bb[1] || z > b.bb[3]) continue; if (pip(b.p, x, z)) return b; } return null; }
+// Historic England listed-building points layer (tools/fetch_listed_buildings.py): keep a spatial list for HUD hints and
+// mark the nearest map building with its grade so low listed buildings are not randomly promoted to glass towers.
+const listedInfo = []; let listedMatched = 0;
+if (A.layers && A.layers.listed && A.layers.listed.length) {
+  for (const r of A.layers.listed) {
+    if (Math.abs(r.x) < WORLD - 30 && Math.abs(r.z) < WORLD - 30) listedInfo.push(r);
+    let best = null, bd = 20;
+    for (const b of gGet(bGrid, r.x, r.z)) { const d = pip(b.p, r.x, r.z) ? 0 : Math.hypot((b.bb[0] + b.bb[2]) / 2 - r.x, (b.bb[1] + b.bb[3]) / 2 - r.z); if (d < bd) { bd = d; best = b; } }
+    if (!best) for (const dx of [-25, 0, 25]) for (const dz of [-25, 0, 25]) for (const b of gGet(bGrid, r.x + dx, r.z + dz)) { const d = Math.hypot((b.bb[0] + b.bb[2]) / 2 - r.x, (b.bb[1] + b.bb[3]) / 2 - r.z); if (d < bd) { bd = d; best = b; } }
+    if (best) { if (!best.listed) best.listed = r.grade || 'II'; listedMatched++; }
+  }
+}
 const waters = data.w.map(p => ({ p, bb: bbox(p) })); const wGrid = new Map();
 for (const w of waters) gAdd(wGrid, w.bb[0], w.bb[1], w.bb[2], w.bb[3], w);
 const lightSpots = [], farLights = [0, 1].map(() => new THREE.MeshBasicMaterial({ color: 0xff3b30 }));
@@ -765,6 +778,9 @@ await (async function buildCity() {
   let seed = 0, nid = 0;
   for (const b of buildings) { b.style = isGothic(b) ? 2 : (b.h >= 40 || (b.h >= 24 && rand() < 0.12)) ? 1 : 0; b.col = pick(b.style === 2 ? PAL.gothic : b.style === 1 ? PAL.modern : PAL.classic); b.seed = seed = (seed + 1) % 997; b.id = nid++;
     if (b.style === 1 && /Cathedral|Church|Abbey|Palace|Museum|Gallery|St Martin|Royal Courts/.test(b.n)) { b.style = 0; b.col = '#ded3bb'; } }
+  // Listed buildings under 40 m keep the stone/brick palette instead of the random modern promotion above; tall listed
+  // towers (40 m+) keep the height-driven modern style.
+  for (const b of buildings) if (b.listed && b.style === 1 && b.h < 40) { b.style = 0; b.col = PAL.classic[b.id % PAL.classic.length]; b.brick = false; }
   const NAMED = { white: '#e8e4da', cream: '#e2d6b8', beige: '#d6c4a0', brown: '#8f5e45', red: '#a9503c', orange: '#bd6f48', yellow: '#d9bf80', grey: '#b3b2ac', gray: '#b3b2ac', lightgrey: '#cfcec8', lightgray: '#cfcec8', darkgrey: '#76777a', black: '#57575a', blue: '#8aa0b4', green: '#8aa58a', pink: '#d9b0a4', tan: '#c9ab7c', silver: '#c8cdd0' };
   const MAT = { brick: ['#a8583f', '#b4644a', '#9f5640', '#c0704f'], stone: ['#d8cdb2', '#d0c4a6'], limestone: ['#ddd5bf'], sandstone: ['#d2b98a'], concrete: ['#bdbab2'], plaster: ['#e8e3d4'], stucco: ['#e8e3d4'], glass: ['#c4ccd1'], metal: ['#c1c6c8'] };
   buildings.forEach((b, i) => { b.brick = b.style === 0 && /^#(b|a|9|c0)/i.test(b.col) && !/^#c9/i.test(b.col);
@@ -3829,12 +3845,15 @@ function hud(dt) {
   if (started && !indoors && busStopInfo.length) for (const s of busStopInfo) { const dx = s.x - player.x, dz = s.z - player.z; if (dx > 13 || dx < -13 || dz > 13 || dz < -13) continue; const d = dx * dx + dz * dz; if (d < nearStopD) { nearStopD = d; nearStop = s; } }
   let nearCycle = null, nearCycleD = 256;
   if (started && !indoors && cycleInfo.length) for (const s of cycleInfo) { const dx = s.x - player.x, dz = s.z - player.z; if (dx > 16 || dx < -16 || dz > 16 || dz < -16) continue; const d = dx * dx + dz * dz; if (d < nearCycleD) { nearCycleD = d; nearCycle = s; } }
+  let nearListed = null, nearListedD = 676;
+  if (started && !indoors && listedInfo.length) for (const r of listedInfo) { const dx = r.x - player.x, dz = r.z - player.z; if (dx > 26 || dx < -26 || dz > 26 || dz < -26) continue; const d = dx * dx + dz * dz; if (d < nearListedD) { nearListedD = d; nearListed = r; } }
   let hint = '';
   if (started && indoors) hint = town.hint(); else if (started) { if (pc) { if (pc.over) hint = isTouch ? 'Press Go to flip back over' : '<kbd>W</kbd> flip back over'; else if (Math.hypot(pc.vx, pc.vz) < 9 && !isTouch) hint = '<kbd>E</kbd> get out'; } else if (!player.swim) { let nearC = null; for (const c of cars) { if (!c.sink && Math.hypot(c.x - player.x, c.z - player.z) < 5) { nearC = c; break; } }
     if (nearC) hint = isTouch ? 'Tap Get in' : '<kbd>E</kbd> get in'; const there = town.hint(); if (there) hint = there; }
     if (!hint && !photoOpen && photos.length && !isTouch) { for (const p of photos) if (Math.hypot(p[0] - player.x, p[1] - player.z) < 20) { hint = '<kbd>V</kbd> real street photo here'; break; } }
     if (!hint && nearStop) { const routes = nearStop.lines.length ? ' · ' + escHtml(nearStop.lines.slice(0, 5).join(', ')) + (nearStop.lines.length > 5 ? '…' : '') : ''; hint = 'Bus stop: ' + escHtml(nearStop.name) + (nearStop.letter ? ' (' + escHtml(nearStop.letter) + ')' : '') + routes; }
     if (!hint && nearCycle) hint = 'Santander Cycles: ' + escHtml(nearCycle.name) + ' · ' + nearCycle.bikes + ' bikes · ' + nearCycle.empty + ' free docks';
+    if (!hint && nearListed) { const gn = nearListed.grade || 'II', ln = nearListed.name ? ': ' + escHtml(nearListed.name.length > 64 ? nearListed.name.slice(0, 61) + '…' : nearListed.name) : ''; hint = 'Grade ' + escHtml(gn) + ' listed' + ln; }
     if (photoOpen && Math.hypot(photoOpen[0] - player.x, photoOpen[1] - player.z) > 70) closePhoto();
     }
   if ($('hint').innerHTML !== hint) $('hint').innerHTML = hint;
@@ -3944,7 +3963,7 @@ stream(player.x, player.z, 1e9);
 window.__game = { get town() { return town; }, get cityMap() { return cityMap; }, get menu() { return menu; }, interact, teleport, step(dt) { started = true; $('start').hidden = true; tick(dt); }, camera, keys, update, collide, buildingAt, inWaterRaw, onRoad, carNet, toggleCar, cells: { eGrid, tGrid, wallGrid, GW, ci }, SPAWN,
   // advance the simulation without waiting for the screen, for testing
   sim(seconds, each) { started = true; $('start').hidden = true; const dt = 1 / 60; for (let t = 0; t < seconds; t += dt) { now += dt; if (each && each(t) === false) break; update(dt); } },
-  get state() { return { night, raining }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, chooseBusRoute, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
+  get state() { return { night, raining }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, listedCount: listedInfo.length, listedMatched, chooseBusRoute, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
   get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, arches, info() { return renderer.info.render; } };
 requestAnimationFrame(frame);
 progress(100, 'Ready'); $('prog').hidden = true; go.disabled = false; $('goW').disabled = false; go.textContent = 'Start'; try { go.focus({ preventScroll: true }); } catch (e) { go.focus(); }

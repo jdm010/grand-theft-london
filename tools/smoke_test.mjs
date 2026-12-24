@@ -58,6 +58,8 @@ try {
     ok(stopInfo.n >= 950 && stopInfo.flags >= 950, `TfL bus stops loaded (${stopInfo.n} in layer, ${stopInfo.flags} usable bus-stop flags replace the map's un-named bus nodes)`);
     const cycleInfo = await page.evaluate(() => __game.dbg.cycleStopCount);
     ok(cycleInfo >= 280, `TfL cycle hire stations loaded (${cycleInfo} docking stations in the playable square)`);
+    const listedInfo = await page.evaluate(() => ({ n: __game.dbg.listedCount, m: __game.dbg.listedMatched }));
+    ok(listedInfo.n >= 5000 && listedInfo.m >= 2500, `Historic England listed buildings loaded (${listedInfo.n} points, ${listedInfo.m} joined to map buildings)`);
     const before = await page.evaluate(() => [__game.player.x, __game.player.z]);
     await page.click('#go');
     await page.waitForTimeout(2000);

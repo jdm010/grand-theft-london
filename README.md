@@ -16,6 +16,7 @@ Built from open data rather than invented streets: OpenStreetMap roads, parks, b
 - **Traffic and streets** — cars keep left, obey one-way streets and cycle through working traffic lights. Parked cars face the right way. Buses pause at real TfL stop positions and show routes that serve nearby stops. Roads stream in short sections so long streets never vanish, bridge decks and parapets meet the banks cleanly, and London's road tunnels (Strand, Piccadilly, Euston underpasses and more) open through proper portal mouths with named signs instead of ending abruptly.
 - **Cycle hire and real stops** — Santander Cycles docking stations at TfL's published locations, with station names, available bikes and free docks in the HUD; bus stop flags moved to TfL bus stop positions and now carry the published stop letter/indicator on a shared atlas, with names and route lists shown when you stand nearby.
 - **Tube detail** — station name plates carry a band of official TfL line colours, nearby hints name the lines, and the Tube menu shows line details alongside distance.
+- **Listed buildings** — 5,843 Historic England listed-building points; low listed buildings keep stone/brick styling instead of random modern upgrades, and nearby hints show the listing grade and name (e.g. `Grade I listed: The Admiralty and the Admiralty Screen`).
 - **The city** — full map with pan and zoom, waypoints and routes, Tube travel, walk-in pubs, cafés and shops, and a phone for taxis, car drop-off, day/night and rain.
 - **Atmosphere** — day/night, rain, photographic skies, two graphics quality modes (`G`) and two art styles (`T`).
 - **Phone version** — the central 2 km is playable on phones and tablets with on-screen touch controls.
@@ -74,7 +75,8 @@ npm run fetch:bus     # refresh the TfL bus route snapshot in westminster/layers
 npm run fetch:tube    # refresh central Tube stations, lines and entrances from the TfL API
 npm run fetch:stops   # refresh central bus stops (33 paginated TfL requests, ~30 s)
 npm run fetch:cycles  # refresh central Santander Cycles docking stations + bike/dock counts
-npm run fetch:layers  # all four TfL layers
+npm run fetch:listed  # refresh Historic England listed-building points (4 paginated requests)
+npm run fetch:layers  # all five layers (TfL + Historic England)
 npm run test:tiles    # compile twice, decode every tile, rebuild the legacy city and check exact preservation
 npm run shots         # fixed-camera golden screenshots to shots/latest (--compare <dir> adds ffmpeg SSIM)
 ```
@@ -100,7 +102,7 @@ westminster/
     template.html       page shell and HUD markup/CSS
     retry.js            download retry helpers
   map.json phone.json world-*.json   map data (OSM/lidar derived)
-  layers/               fetched semantic layers (TfL bus routes, Tube stations/entrances, bus stops, cycle hire)
+  layers/               fetched semantic layers (TfL bus routes, Tube stations/entrances, bus stops, cycle hire, listed buildings)
   people/ vehicles/ surfaces/ skies/  assets
 tools/                  build script, data-conversion scripts and map validation
   compile_london.py     map.json -> semantic tiles + manifest
@@ -112,6 +114,7 @@ tools/                  build script, data-conversion scripts and map validation
   fetch_tube_entrances.py   TfL central Tube stations + entrances -> tube_entrances.json
   fetch_bus_stops.py        TfL central bus stops (names, letters, routes) -> bus_stops.json
   fetch_cycle_hire.py       TfL Santander Cycles docking stations -> cycle_hire.json
+  fetch_listed_buildings.py Historic England NHLE listed-building points -> listed_buildings.json
 ```
 
 ## How it is made
@@ -120,6 +123,7 @@ tools/                  build script, data-conversion scripts and map validation
 - **Ground and building heights, trees:** Environment Agency lidar, [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
 - **Tree species and extra trees:** London Public Realm Trees, Greater London Authority / GiGL, OGL v3.
 - **Bus routes, stops, Tube stations and cycle hire:** Transport for London Unified API snapshots in `westminster/layers/` — 158 central bus routes including night routes (`bus_routes.json`), 52 central stations with 148 entrances and line memberships (`tube_entrances.json`), 1,024 central bus stops with names, letters and filtered bus-route lists (`bus_stops.json`), and 320 Santander Cycles docking stations with bike/dock capacity (`cycle_hire.json`) — fetched by `tools/fetch_bus_routes.py`, `tools/fetch_tube_entrances.py`, `tools/fetch_bus_stops.py` and `tools/fetch_cycle_hire.py`. © Transport for London.
+- **Listed buildings:** Historic England National Heritage List for England (NHLE) points, [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/), fetched by `tools/fetch_listed_buildings.py` into `westminster/layers/listed_buildings.json`. Contains Historic England data © Crown copyright and database right.
 - **Surface textures:** [Poly Haven](https://polyhaven.com), CC0. Leaf photos from [ambientCG](https://ambientcg.com), CC0.
 - **People:** Microsoft Rocketbox avatars, © Microsoft, MIT.
 - **Cars:** ["Generic passenger car pack"](https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5) by Comrade1280, CC BY 4.0, modified.

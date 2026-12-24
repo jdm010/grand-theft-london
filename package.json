@@ -15,7 +15,8 @@
     "fetch:tube": "python3 tools/fetch_tube_entrances.py",
     "fetch:stops": "python3 tools/fetch_bus_stops.py",
     "fetch:cycles": "python3 tools/fetch_cycle_hire.py",
-    "fetch:layers": "npm run fetch:bus && npm run fetch:tube && npm run fetch:stops && npm run fetch:cycles",
+    "fetch:listed": "python3 tools/fetch_listed_buildings.py",
+    "fetch:layers": "npm run fetch:bus && npm run fetch:tube && npm run fetch:stops && npm run fetch:cycles && npm run fetch:listed",
     "test:tiles": "node tools/tile_roundtrip.mjs",
     "shots": "node tools/golden_shots.mjs"
   },
