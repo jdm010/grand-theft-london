@@ -2804,7 +2804,8 @@ function chooseBusRoute() {
 }
 const busAds = [['SEE LONDON BY RIVER', '#12395f', '#f2efe4'], ['THE NIGHT MARKET · FRIDAYS', '#2a1840', '#ffd166'], ['TEA. PROPERLY.', '#ece3cd', '#7a1f1f']].map(([t, bg, fg]) => new THREE.MeshStandardMaterial({ map: busSign(t, 512, 56, bg, fg, 'bold 30px Georgia'), roughness: 0.6 }));
 function makeBus() {
-  if (motors) return motors.bus(chooseBusRoute());
+  const routeIndex = chooseBusRoute();
+  if (motors) { const g = motors.bus(routeIndex); g.userData.busRoute = busRouteIds[routeIndex] || ''; return g; }
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const red = paint('#c4161f'), black = trimD, cream = flat(0xe9dfc2), r = 0.5;
   add(body, profile([[-5.2, 0.42], [5.2, 0.42], [5.27, 1.2], [5.2, 2.9], [5.08, 4.15], [4.7, 4.42], [-4.75, 4.42], [-5.14, 4.15], [-5.24, 1.3]], 2.52, 0.24, [[-3.3, 0.6], [3.4, 0.6]], 0.025, 2.6, 0, 10.4), red, 0, 0, 0);
@@ -2823,7 +2824,7 @@ function makeBus() {
   for (const z of [1.75, 3.0]) { add(body, new THREE.BoxGeometry(0.012, 1.95, 1.05), black, 1.27, 1.5, z - 0.3, false); for (const k of [-0.25, 0.25]) add(body, new THREE.BoxGeometry(0.014, 1.6, 0.4), carGlass, 1.278, 1.58, z - 0.3 + k, false); }
   add(body, new THREE.BoxGeometry(2.12, 1.12, 0.04), carGlass, 0, 2.02, 5.232, false); add(body, new THREE.BoxGeometry(2.1, 0.8, 0.04), carGlass, 0, 3.72, 5.12, false).rotation.x = -0.085;
   add(body, new THREE.BoxGeometry(0.05, 1.12, 0.05), black, 0, 2.02, 5.245, false); add(body, new THREE.BoxGeometry(0.05, 0.8, 0.05), black, 0, 3.72, 5.14, false);
-  const route = busRoutes[chooseBusRoute()];
+  const route = busRoutes[routeIndex]; g.userData.busRoute = busRouteIds[routeIndex] || '';
   add(body, new THREE.PlaneGeometry(1.7, 0.32), route, 0, 2.98, 5.285, false); add(body, new THREE.PlaneGeometry(0.9, 0.18), route, 0, 3.0, -5.255, false).rotation.y = PI;
   add(body, new THREE.BoxGeometry(1.3, 1.4, 0.03), carGlass, -0.35, 3.05, -5.2, false).rotation.z = 0.5;
   add(body, new RoundedBoxGeometry(2.3, 0.26, 0.18, 2, 0.07), black, 0, 0.58, 5.2); add(body, new THREE.BoxGeometry(0.52, 0.12, 0.025), plateW, 0, 0.82, 5.285, false); add(body, new THREE.BoxGeometry(0.52, 0.12, 0.025), plateY, 0, 0.82, -5.27, false);
@@ -3117,7 +3118,7 @@ function rejoin(c) {
 const armedDot = new THREE.MeshBasicMaterial({ color: 0xffd400 });
 function arm(c) { c.armed = true; const dot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.03, 20), armedDot); dot.position.set(0, c.m.userData.pips[0].parent.position.y - 0.035, -0.95); c.m.add(dot); note('Armed response unit on its way'); }
 function removeCar(c) { scene.remove(c.m); cars.splice(cars.indexOf(c), 1); }
-function placeAiCar(c) { c.held = null; const st = spawnOnNet(carNet, player.x, player.z, 90, 230); if (!st) return false; c.rail = st; c.mode = 'ai'; c.driver = true; c.ox = c.oz = c.dodge = c.dodging = 0; c.pass = c.who = null; c.spd = c.tSpeed; c.px = c.sy = c.q = c.pitch = undefined; c.dmg = 0; c.over = c.air = false; const o = railPos(carNet, st, carNet.lines[st.li].w / 4, {}); c.gy = carNet.lines[st.li].br ? undefined : hAt(o.x, o.z) + 0.1; c.x = o.x; c.z = o.z; c.h = Math.atan2(o.dx, o.dz); c.vx = c.vz = 0; return true; }
+function placeAiCar(c) { c.held = null; const st = spawnOnNet(carNet, player.x, player.z, 90, 230); if (!st) return false; c.rail = st; c.mode = 'ai'; c.driver = true; c.ox = c.oz = c.dodge = c.dodging = 0; c.pass = c.who = null; c.spd = c.tSpeed; c.px = c.sy = c.q = c.pitch = undefined; c.dmg = 0; c.over = c.air = false; c.busWait = 0; c.busScan = 0; c.lastStop = null; const o = railPos(carNet, st, carNet.lines[st.li].w / 4, {}); c.gy = carNet.lines[st.li].br ? undefined : hAt(o.x, o.z) + 0.1; c.x = o.x; c.z = o.z; c.h = Math.atan2(o.dx, o.dz); c.vx = c.vz = 0; return true; }
 function newPed() { const p = { m: makePerson(1 + ((rand() * (CIVILIANS - 1)) | 0)), x: 0, z: 0, y: 0, h: 0, mode: 'rail', rail: null, off: 0, spd: 1.2 + rand() * .5, vx: 0, vy: 0, vz: 0, t: 0, cur: 0 }; if (rand() < 0.72) { p.brolly = new THREE.Mesh(brollyGeo, brollyMats[(rand() * brollyMats.length) | 0]); p.brolly.castShadow = true; p.brolly.visible = wetU.value > 0; p.m.add(p.brolly); p.m.userData.brolly = p.brolly; } peds.push(p); return p; }
 function placePed(p, minD) { const st = spawnOnNet(pedNet, player.x, player.z, minD, 140); if (!st) return false; p.hp = undefined; p.struck = p.angry = false; p.m.userData.act = null; p.rail = st; p.mode = 'rail'; p.gy = p.px = p.sy = p.q = undefined; p.ox = p.oz = 0; p.off = (rand() < .5 ? -1 : 1) * (pedNet.lines[st.li].w / 2 + 1.4); p.y = 0; p.m.rotation.set(0, 0, 0); const o = railPos(pedNet, st, p.off, {}); p.x = o.x; p.z = o.z; p.m.position.set(p.x, settle(p), p.z); return true; }
 
@@ -3672,7 +3673,22 @@ function update(dt) {
       if (c.dodging > 0 && c.spd > 1) c.dodging -= dt;
       c.dodge = (c.dodge || 0) + clamp((c.dodging > 0 ? 3 : 0) - (c.dodge || 0), -1, 1) * Math.min(1, (0.5 + c.spd * 0.35) * dt);
       const turning = Math.hypot(c.ox || 0, c.oz || 0) > 0.8 || Math.abs(angDiff(c.h, Math.atan2(o.dx, o.dz))) > 0.4;
-      const want = Math.min(turning ? Math.min(c.tSpeed, 5.5) : c.tSpeed, who ? Math.sqrt(14 * Math.max(0, gap - 1)) : 1e9);
+      // Buses pause briefly at TfL stops that serve their route: scan every 0.2 s for a matching stop just ahead.
+      let want = Math.min(turning ? Math.min(c.tSpeed, 5.5) : c.tSpeed, who ? Math.sqrt(14 * Math.max(0, gap - 1)) : 1e9);
+      if (c.type === 'bus' && c.m.userData.busRoute) {
+        if (c.busWait > 0) { c.busWait -= dt; want = 0; }
+        else if ((c.busScan = (c.busScan || 0) - dt) <= 0) {
+          c.busScan = 0.2; const sx = Math.sin(c.h), sz = Math.cos(c.h); let hit = null, hd = 1e9;
+          for (const s of busStopInfo) {
+            if (s === c.lastStop) continue; const dx = s.x - c.x, dz = s.z - c.z; if (dx > 14 || dx < -14 || dz > 14 || dz < -14) continue;
+            // Stop at TfL stops along the kerb; a bus whose blind is for another route still pulls in at a shared stop,
+            // matching the common London case where several routes serve one stop.
+            const ahead = dx * sx + dz * sz, lat = Math.abs(dx * sz - dz * sx);
+            if (ahead > 1.5 && ahead < 13 && lat < 5.5 && ahead < hd) { hd = ahead; hit = s; }
+          }
+          if (hit) { c.busWait = 2.8; c.lastStop = hit; c.busScan = 1; want = 0; }
+        }
+      }
       c.spd += clamp(want - c.spd, (who ? -22 : -9) * dt, 4 * dt);
       const aim = followRail(c, net, lane, c.spd * dt, dt), swing = angDiff(c.h, aim) * Math.min(1, dt * 5), most = (0.04 + c.spd * 0.34) * dt;
       c.h += clamp(swing, -most, most); c.vx = Math.sin(c.h) * c.spd; c.vz = Math.cos(c.h) * c.spd;
