@@ -97,7 +97,7 @@ if (A.layers && A.layers.stops && A.layers.stops.length) {
   const kx = 111320 * Math.cos(LAT0 * PI / 180), ky = 110540, stops = [];
   for (const s of A.layers.stops) {
     const x = (s.lon - LON0) * kx, z = (LAT0 - s.lat) * ky;
-    if (Math.abs(x) < WORLD - 30 && Math.abs(z) < WORLD - 30) { stops.push([x, z]); busStopInfo.push({ x, z, name: s.name || '', letter: s.letter || s.indicator || '', lines: s.lines || [] }); }
+    if (Math.abs(x) < WORLD - 30 && Math.abs(z) < WORLD - 30) { const q = [x, z]; q.label = s.letter || s.indicator || ''; stops.push(q); busStopInfo.push({ x, z, name: s.name || '', letter: s.letter || s.indicator || '', lines: s.lines || [] }); }
   }
   if (stops.length) { data.x = data.x || {}; data.x.bus = stops; }
 }
@@ -1586,6 +1586,31 @@ await (async function buildStreet() {
   sig.forEach((list, phase) => swapped(list, Object.assign(() => ({ m: kit.street.signal(phase), at: q => [q[0], groundAt(q[0], q[1]), q[1], q[2]] }), { kind: 'signal' }), [[new THREE.CylinderGeometry(0.07, 0.07, 3, 6), iron, sAt(1.5)], [new THREE.BoxGeometry(0.34, 0.95, 0.34), iron, sAt(3.4)], [new THREE.BoxGeometry(0.2, 0.2, 0.38), farLights[phase], sAt(3.7), false]]));
   const stops = (X.bus || []).filter(clear);
   swapped(stops, stand('busStop', facing, groundAt), [[new THREE.CylinderGeometry(0.05, 0.05, 2.8, 5), iron, at(1.4)], [new THREE.CylinderGeometry(0.34, 0.34, 0.07, 14).rotateX(PI / 2), red, at(3.1, true)]]);
+  // Real TfL stop letters/indicators on the flags: one small merged quad mesh per 200 m cell, all sharing a 1024² atlas
+  // (16×16 cells of 64 px). The 3D flag module stays instanced while each stop gets its published code on both faces.
+  { const labelled = stops.filter(q => q.label), labels = [...new Set(labelled.map(q => q.label))].slice(0, 256);
+    if (labels.length) {
+      const grid = 16, cell = 64, S = grid * cell, atlas = document.createElement('canvas'); atlas.width = atlas.height = S; const g = atlas.getContext('2d');
+      g.fillStyle = '#151515'; g.fillRect(0, 0, S, S); g.fillStyle = '#f3efe4'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      labels.forEach((t, i) => { const cx = (i % grid + 0.5) * cell, cy = (Math.floor(i / grid) + 0.5) * cell; g.font = `700 ${t.length <= 2 ? 38 : t.length <= 4 ? 27 : 18}px Arial, sans-serif`; g.fillText(t, cx, cy + 2, cell - 8); });
+      const tex = new THREE.CanvasTexture(atlas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+      const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.FrontSide });   // basic: stop codes stay readable at night
+      const idx = new Map(labels.map((t, i) => [t, i]));
+      for (const c of cellMap(labelled, q => q, 200)) {
+        const P = [], U = [];
+        for (const q of c.list) {
+          const [x, z] = q, h = facing(q), i = idx.get(q.label), u0 = (i % grid) / grid, u1 = u0 + 1 / grid, v1 = 1 - Math.floor(i / grid) / grid, v0 = v1 - 1 / grid;
+          const y = groundAt(x, z) + 2.72, e = 0.16;
+          for (const side of [1, -1]) {
+            const fx = side * Math.sin(h), fz = side * Math.cos(h), tx = side * Math.cos(h), tz = -side * Math.sin(h), cx = x + fx * 0.065, cz = z + fz * 0.065;
+            for (const [sx, sy, u, v] of [[-e, -e, u0, v0], [e, -e, u1, v0], [e, e, u1, v1], [-e, -e, u0, v0], [e, e, u1, v1], [-e, e, u0, v1]]) { P.push(cx + tx * sx, y + sy, cz + tz * sx); U.push(u, v); }
+          }
+        }
+        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); geo.computeBoundingSphere();
+        const mesh = new THREE.Mesh(geo, mat); scene.add(mesh); culls.push({ o: mesh, x: c.x, z: c.z, range: 260 });
+      }
+    }
+  }
   // Santander Cycles docking stations from the TfL layer (layers/cycle_hire.json): a short row of bikes oriented along
   // the nearest road. Detailed near, two boxes far; the HUD reports the snapshot station name and live bike/dock counts.
   { const cycleDocks = [];

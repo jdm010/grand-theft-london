@@ -14,7 +14,7 @@ Built from open data rather than invented streets: OpenStreetMap roads, parks, b
 - **Free roam** — no missions or scores. Drive, walk, explore and watch the city go by.
 - **Driving and walking** — get into almost any vehicle on the street, including black cabs, vans and double-deckers, or explore on foot. Third-person camera, sprinting and jumping.
 - **Traffic and streets** — cars keep left, obey one-way streets and cycle through working traffic lights. Parked cars face the right way. Roads stream in short sections so long streets never vanish, bridge decks and parapets meet the banks cleanly, and London's road tunnels (Strand, Piccadilly, Euston underpasses and more) open through proper portal mouths with named signs instead of ending abruptly.
-- **Cycle hire and real stops** — Santander Cycles docking stations at TfL's published locations, with station names, available bikes and free docks in the HUD; bus stop flags moved to TfL bus stop positions with names, letters and route lists.
+- **Cycle hire and real stops** — Santander Cycles docking stations at TfL's published locations, with station names, available bikes and free docks in the HUD; bus stop flags moved to TfL bus stop positions and now carry the published stop letter/indicator on a shared atlas, with names and route lists shown when you stand nearby.
 - **The city** — full map with pan and zoom, waypoints and routes, Tube travel, walk-in pubs, cafés and shops, and a phone for taxis, car drop-off, day/night and rain.
 - **Atmosphere** — day/night, rain, photographic skies, two graphics quality modes (`G`) and two art styles (`T`).
 - **Phone version** — the central 2 km is playable on phones and tablets with on-screen touch controls.
