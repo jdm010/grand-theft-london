@@ -706,7 +706,7 @@ function splitWide(parent, meshes, cell = 400) {
 }
 function optimiseScene() {
   scene.updateMatrixWorld(true);
-  const moving = new Set([sky, water, headlight, headlight.target, sun, sun.target, sunFar, sunFar.target, ...cars.map(c => c.m), ...peds.map(q => q.m), player.m, ...boats.map(b => b.m)]);
+  const moving = new Set([sky, photoSky.mesh, water, headlight, headlight.target, sun, sun.target, sunFar, sunFar.target, ...cars.map(c => c.m), ...peds.map(q => q.m), player.m, ...boats.map(b => b.m)]);
   for (const l of lazy) { if (l.far) moving.add(l.far); if (l.objs) l.objs.forEach(o => moving.add(o)); }
   for (const c of culls) moving.add(c.o);
   const still = [], walk = o => { if (moving.has(o) || o === eyeWheel || !o.visible) return; if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh) still.push(o); for (const ch of o.children) walk(ch); };
