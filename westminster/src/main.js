@@ -3306,6 +3306,10 @@ function applyAtmosphere() {
   if (clearDay) { sun.intensity = 6.6; sun.color.set(0xffdcb0); hemi.intensity = 0.46; hemi.color.set(0xd0d9ea); hemi.groundColor.set(0xa8906c); scene.environmentIntensity = 0.9; hemi.intensity = 0.22; renderer.toneMappingExposure = 0.62; scene.fog.color.copy(photoSky.horizon('day')); scene.fog.near = 320; scene.fog.far = VIEW(3100, 4000); }
   if (photo && v) { scene.environmentIntensity = 1.4; hemi.intensity = 1.25; hemi.color.set(0x55648c); hemi.groundColor.set(0x6a4a30); sun.intensity = 0.5; renderer.toneMappingExposure = 1.6; scene.fog.color.setRGB(0.034, 0.028, 0.032); }
   if (photo && r && !v) { sun.intensity = 0.7; hemi.intensity = 0.35; scene.environmentIntensity = 1.25; scene.fog.color.copy(photoSky.horizon('rain')); }
+  // Fully fogged geometry is invisible: pull camera.far to just beyond the fog and scale the sky domes to fit inside
+  // it, so rain/night views skip whole far cells instead of transforming and rasterising them.
+  const far = Math.min(6000, scene.fog.far + 60); camera.far = far; camera.updateProjectionMatrix();
+  const skyScale = far * 0.96 / 4500; sky.scale.setScalar(skyScale); photoSky.mesh.scale.setScalar(skyScale);
   scene.traverse(o => { const m = o.material; if (m && m.userData && m.userData.nightGlow !== undefined) m.emissiveIntensity = v ? m.userData.nightGlow : 0; });
   setWet(r);
 }

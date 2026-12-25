@@ -75,6 +75,10 @@ try {
     const modes = [];
     for (let i = 0; i < 3; i++) { await page.keyboard.press('g'); await page.waitForTimeout(250); modes.push(await page.evaluate(() => ({ q: document.getElementById('q').textContent, ds: __game.dbg.detailScale }))); }
     ok(modes[0].q === 'full' && modes[0].ds > 1 && modes[1].q === 'low' && modes[1].ds < 1 && modes[2].q === 'smart' && modes[2].ds === 1, `G cycles quality and detail reach (${modes.map(m => m.q + ' ' + m.ds).join(' → ')})`);
+    await page.keyboard.press('r'); await page.waitForTimeout(250);
+    const rainFar = await page.evaluate(() => __game.camera.far);
+    await page.keyboard.press('r'); await page.waitForTimeout(250);
+    ok(rainFar > 500 && rainFar < 1700, `fog-aware far culling narrows the camera in rain (camera.far=${Math.round(rainFar)} m)`);
     await page.keyboard.down('w'); await page.waitForTimeout(2200); await page.keyboard.up('w');
     const after = await page.evaluate(() => [__game.player.x, __game.player.z]);
     ok(Math.hypot(after[0] - before[0], after[1] - before[1]) > 0.25, 'W walks the player');
