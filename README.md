@@ -17,6 +17,7 @@ Built from open data rather than invented streets: OpenStreetMap roads, parks, b
 - **Cycle hire and real stops** — Santander Cycles docking stations at TfL's published locations, with station names, available bikes and free docks in the HUD; bus stop flags moved to TfL bus stop positions and now carry the published stop letter/indicator on a shared atlas, with names and route lists shown when you stand nearby.
 - **Tube detail** — station name plates carry a band of official TfL line colours, nearby hints name the lines, and the Tube menu shows line details alongside distance.
 - **Listed buildings** — 5,843 Historic England listed-building points; low listed buildings keep stone/brick styling instead of random modern upgrades, and nearby hints show the listing grade and name (e.g. `Grade I listed: The Admiralty and the Admiralty Screen`).
+- **Building typology** — 24,298 buildings join raw OSM tags (class, material, start date, listed status, use) to a deterministic London typology classifier (Georgian/Victorian/Edwardian, mews, civic classical, Gothic revival, modern office, post-war estate, City tower, railway arch, place of worship, industrial); strong calls steer stone/brick vs modern styling instead of height + random alone.
 - **The city** — full map with pan and zoom, waypoints and routes, Tube travel, walk-in pubs, cafés and shops, and a phone for taxis, car drop-off, day/night and rain.
 - **Atmosphere** — day/night, rain, photographic skies, two graphics quality modes (`G`) and two art styles (`T`).
 - **Phone version** — the central 2 km is playable on phones and tablets with on-screen touch controls.
@@ -76,7 +77,9 @@ npm run fetch:tube    # refresh central Tube stations, lines and entrances from 
 npm run fetch:stops   # refresh central bus stops (33 paginated TfL requests, ~30 s)
 npm run fetch:cycles  # refresh central Santander Cycles docking stations + bike/dock counts
 npm run fetch:listed  # refresh Historic England listed-building points (4 paginated requests)
-npm run fetch:layers  # all five layers (TfL + Historic England)
+npm run fetch:osmtags # refresh raw OSM building tags (16 tiled Overpass requests, resumable cache)
+npm run test:typology # Node checks for the typology classifier
+npm run fetch:layers  # all six layers (TfL + Historic England + OSM building tags)
 npm run test:tiles    # compile twice, decode every tile, rebuild the legacy city and check exact preservation
 npm run bake:facades  # re-bake precompiled Whitehall facade render batches (needs game.html built)
 npm run shots         # fixed-camera golden screenshots to shots/latest (--compare <dir> adds ffmpeg SSIM)
@@ -100,10 +103,11 @@ westminster/
     detail.js landmarks.js people.js vehicles.js surfaces.js skies.js lod.js taa.js
     tiles.js            decoder for compiled gtl-tiles/1 semantic tiles
     tileAdapter.js      rebuilds the legacy data object from spine + tiles (?tiles=1)
+    typology.js         deterministic London building typology classifier
     template.html       page shell and HUD markup/CSS
     retry.js            download retry helpers
   map.json phone.json world-*.json   map data (OSM/lidar derived)
-  layers/               fetched semantic layers (TfL bus routes, Tube stations/entrances, bus stops, cycle hire, listed buildings)
+  layers/               fetched semantic layers (TfL bus routes, Tube stations/entrances, bus stops, cycle hire, listed buildings, OSM building tags)
   render-tiles/         precompiled render payloads (Whitehall facade pilot)
   people/ vehicles/ surfaces/ skies/  assets
 tools/                  build script, data-conversion scripts and map validation
@@ -117,6 +121,8 @@ tools/                  build script, data-conversion scripts and map validation
   fetch_bus_stops.py        TfL central bus stops (names, letters, routes) -> bus_stops.json
   fetch_cycle_hire.py       TfL Santander Cycles docking stations -> cycle_hire.json
   fetch_listed_buildings.py Historic England NHLE listed-building points -> listed_buildings.json
+  fetch_osm_building_tags.py OSM building class/material/date/use tags -> osm_building_tags.json
+  typology_check.mjs   Node checks for the typology classifier
   bake_facade_tiles.mjs     precompiles Whitehall facade instance batches -> render-tiles/*.json.gz
 ```
 

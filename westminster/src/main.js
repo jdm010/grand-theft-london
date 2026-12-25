@@ -24,6 +24,7 @@ import { createCity } from './city.js';
 import { withRetry } from './retry.js';
 import { parseTile } from './tiles.js';
 import { loadCityFromTiles } from './tileAdapter.js';
+import { classifyBuilding, summarizeTypologies } from './typology.js';
 
 const $ = id => document.getElementById(id);
 const PI = Math.PI, TAU = PI * 2;
@@ -78,13 +79,17 @@ async function loadLayer(name, embedded) {
 }
 async function loadLayers() {
   // Versioned semantic layers fetched by tools/fetch_*.py; offline pages embed them as window.BUS_ROUTES etc.
-  const [bus, tube, busStops, cycles, listed] = await Promise.all([loadLayer('bus_routes', window.BUS_ROUTES), loadLayer('tube_entrances', window.TUBE_ENTRANCES), loadLayer('bus_stops', window.BUS_STOPS), loadLayer('cycle_hire', window.CYCLE_HIRE), loadLayer('listed_buildings', window.LISTED_BUILDINGS)]);
+  const [bus, tube, busStops, cycles, listed, osmTags] = await Promise.all([
+    loadLayer('bus_routes', window.BUS_ROUTES), loadLayer('tube_entrances', window.TUBE_ENTRANCES), loadLayer('bus_stops', window.BUS_STOPS), loadLayer('cycle_hire', window.CYCLE_HIRE), loadLayer('listed_buildings', window.LISTED_BUILDINGS),
+    PHONE ? Promise.resolve(null) : loadLayer('osm_building_tags', window.OSM_BUILDING_TAGS),
+  ]);
   return {
     bus: bus && Array.isArray(bus.routes) ? bus.routes : [],
     tube: tube && Array.isArray(tube.stations) ? tube.stations : [],
     stops: busStops && Array.isArray(busStops.stops) ? busStops.stops : [],
     cycles: cycles && Array.isArray(cycles.stops) ? cycles.stops : [],
     listed: listed && Array.isArray(listed.buildings) ? listed.buildings : [],
+    osmTags: osmTags && Array.isArray(osmTags.buildings) ? osmTags.buildings : [],
   };
 }
 async function loadBakedFacades() {
@@ -370,6 +375,21 @@ if (A.layers && A.layers.listed && A.layers.listed.length) {
     for (const b of gGet(bGrid, r.x, r.z)) { const d = pip(b.p, r.x, r.z) ? 0 : Math.hypot((b.bb[0] + b.bb[2]) / 2 - r.x, (b.bb[1] + b.bb[3]) / 2 - r.z); if (d < bd) { bd = d; best = b; } }
     if (!best) for (const dx of [-25, 0, 25]) for (const dz of [-25, 0, 25]) for (const b of gGet(bGrid, r.x + dx, r.z + dz)) { const d = Math.hypot((b.bb[0] + b.bb[2]) / 2 - r.x, (b.bb[1] + b.bb[3]) / 2 - r.z); if (d < bd) { bd = d; best = b; } }
     if (best) { if (!best.listed) best.listed = r.grade || 'II'; listedMatched++; }
+  }
+}
+// Raw OSM building tags layer (tools/fetch_osm_building_tags.py): join by bbox centre (same basis as fetch stats),
+// preferring the same building name when two footprints are close. Supplies building class, material, start date,
+// listed status and use to the typology classifier.
+let osmTagged = 0;
+if (A.layers && A.layers.osmTags && A.layers.osmTags.length) {
+  for (const r of A.layers.osmTags) {
+    let best = null, bs = 1e9; const rn = r.tags && r.tags.name;
+    for (const dx of [-25, 0, 25]) for (const dz of [-25, 0, 25]) for (const b of gGet(bGrid, r.x + dx, r.z + dz)) {
+      const d = Math.hypot((b.bb[0] + b.bb[2]) / 2 - r.x, (b.bb[1] + b.bb[3]) / 2 - r.z); if (d > 12) continue;
+      const s = d - (rn && b.n && rn === b.n ? 2 : 0);
+      if (s < bs) { bs = s; best = b; }
+    }
+    if (best) { best.osm = r.tags; osmTagged++; }
   }
 }
 const waters = data.w.map(p => ({ p, bb: bbox(p) })); const wGrid = new Map();
@@ -779,6 +799,7 @@ for (const w of whitehallWalls) { w.base = w.b.base; w.banq = w.b.n === 'Banquet
 const HQ = /^(Banqueting House|Royal United Service|Office of the Secretary of State for Wales|Horse Guards$)/, hqSites = buildings.filter(b => HQ.test(b.n) && !b.hand);
 for (const b of hqSites) b.hq = true;
 await breathe(34, 'Raising buildings');
+let typologySummary = null;
 await (async function buildCity() {
   const col = new THREE.Color();
   let seed = 0, nid = 0;
@@ -787,6 +808,23 @@ await (async function buildCity() {
   // Listed buildings under 40 m keep the stone/brick palette instead of the random modern promotion above; tall listed
   // towers (40 m+) keep the height-driven modern style.
   for (const b of buildings) if (b.listed && b.style === 1 && b.h < 40) { b.style = 0; b.col = PAL.classic[b.id % PAL.classic.length]; b.brick = false; }
+  // London typology pass (westminster/src/typology.js): classify every building from raw OSM tags, existing map tags,
+  // listed status, height, footprint and name, then let strong calls steer modern/classic style and brick walls.
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i], t = b.osm || {}, old = (data.bt || {})[i] || {}, tags = Object.assign({}, t);
+    if (old.m && !tags['building:material']) tags['building:material'] = old.m;
+    if (old.c && !tags['building:colour']) tags['building:colour'] = old.c;
+    if (old.rs && !tags['roof:shape']) tags['roof:shape'] = old.rs;
+    if (old.l && !tags['building:levels']) tags['building:levels'] = old.l;
+    b.typo = classifyBuilding({ name: b.n, height: b.h, footprintArea: polyArea(b.p), bbox: b.bb, tags, listed: b.listed || tags.listed_status || tags.heritage, styleHint: b.style === 1 ? 'modern' : 'classic' });
+    if (b.hand || b.style === 2) continue;
+    const ty = b.typo, id = ty.id, strong = ty.confidence >= 0.55, keepClassic = !!(b.listed && b.h < 40);
+    if (!strong) continue;
+    if (id === 'place-of-worship' || id === 'gothic-revival') { if (b.style !== 0) { b.style = 0; b.col = b.listed ? b.col : ['#d9ceb4', '#d2c6aa', '#e0d6bf'][b.id % 3]; } b.brick = false; }
+    else if (id === 'city-tower' || id === 'modern-office' || id === 'postwar-estate') { if (b.style !== 1 && !keepClassic) { b.style = 1; b.col = PAL.modern[b.id % PAL.modern.length]; b.brick = false; } }
+    else if (id === 'civic-classical' || id === 'georgian' || id === 'victorian' || id === 'edwardian' || id === 'mews') { if (b.style === 1 && !keepClassic && b.h < 40) { b.style = 0; b.col = PAL.classic[b.id % PAL.classic.length]; } if (ty.wall === 'brick' && b.style === 0) b.brick = true; }
+  }
+  typologySummary = summarizeTypologies(buildings.map(b => b.typo));
   const NAMED = { white: '#e8e4da', cream: '#e2d6b8', beige: '#d6c4a0', brown: '#8f5e45', red: '#a9503c', orange: '#bd6f48', yellow: '#d9bf80', grey: '#b3b2ac', gray: '#b3b2ac', lightgrey: '#cfcec8', lightgray: '#cfcec8', darkgrey: '#76777a', black: '#57575a', blue: '#8aa0b4', green: '#8aa58a', pink: '#d9b0a4', tan: '#c9ab7c', silver: '#c8cdd0' };
   const MAT = { brick: ['#a8583f', '#b4644a', '#9f5640', '#c0704f'], stone: ['#d8cdb2', '#d0c4a6'], limestone: ['#ddd5bf'], sandstone: ['#d2b98a'], concrete: ['#bdbab2'], plaster: ['#e8e3d4'], stucco: ['#e8e3d4'], glass: ['#c4ccd1'], metal: ['#c1c6c8'] };
   buildings.forEach((b, i) => { b.brick = b.style === 0 && /^#(b|a|9|c0)/i.test(b.col) && !/^#c9/i.test(b.col);
@@ -4009,7 +4047,7 @@ function bakeFacades(box) {
 window.__game = { get town() { return town; }, get cityMap() { return cityMap; }, get menu() { return menu; }, interact, teleport, step(dt) { started = true; $('start').hidden = true; tick(dt); }, camera, keys, update, collide, buildingAt, inWaterRaw, onRoad, carNet, toggleCar, cells: { eGrid, tGrid, wallGrid, GW, ci }, SPAWN,
   // advance the simulation without waiting for the screen, for testing
   sim(seconds, each) { started = true; $('start').hidden = true; const dt = 1 / 60; for (let t = 0; t < seconds; t += dt) { now += dt; if (each && each(t) === false) break; update(dt); } },
-  get state() { return { night, raining }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, listedCount: listedInfo.length, listedMatched, chooseBusRoute, bakeFacades, get facadeStats() { return { available: bakedFacades.size, matched: bakedFacadeMatched, built: bakedFacadeBuilt }; }, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
+  get state() { return { night, raining }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, listedCount: listedInfo.length, listedMatched, osmTagged, typologySummary, chooseBusRoute, bakeFacades, get facadeStats() { return { available: bakedFacades.size, matched: bakedFacadeMatched, built: bakedFacadeBuilt }; }, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
   get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, arches, info() { return renderer.info.render; } };
 requestAnimationFrame(frame);
 progress(100, 'Ready'); $('prog').hidden = true; go.disabled = false; $('goW').disabled = false; go.textContent = 'Start'; try { go.focus({ preventScroll: true }); } catch (e) { go.focus(); }

@@ -16,8 +16,10 @@
     "fetch:stops": "python3 tools/fetch_bus_stops.py",
     "fetch:cycles": "python3 tools/fetch_cycle_hire.py",
     "fetch:listed": "python3 tools/fetch_listed_buildings.py",
-    "fetch:layers": "npm run fetch:bus && npm run fetch:tube && npm run fetch:stops && npm run fetch:cycles && npm run fetch:listed",
+    "fetch:osmtags": "python3 tools/fetch_osm_building_tags.py",
+    "fetch:layers": "npm run fetch:bus && npm run fetch:tube && npm run fetch:stops && npm run fetch:cycles && npm run fetch:listed && npm run fetch:osmtags",
     "test:tiles": "node tools/tile_roundtrip.mjs",
+    "test:typology": "node tools/typology_check.mjs",
     "bake:facades": "node tools/bake_facade_tiles.mjs",
     "shots": "node tools/golden_shots.mjs"
   },
