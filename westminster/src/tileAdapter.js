@@ -147,7 +147,7 @@ export function reconstructPilotData(manifest, spine, tiles, half = 900) {
 const bboxOf = p => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const q of p) { if (q[0] < a) a = q[0]; if (q[1] < b) b = q[1]; if (q[0] > c) c = q[0]; if (q[1] > d) d = q[1]; } return [a, b, c, d]; };
 
 export async function loadPilotFromTiles(manifest, spine, loadTile, half = 900, concurrency = 8) {
-  const recs = manifest.tiles.filter(rec => rec.x0 + rec.size >= -half && rec.x0 <= half && rec.z0 + rec.size >= -half && rec.z0 <= half);
+  const recs = manifest.tiles.filter(rec => rec.x0 + rec.size > -half && rec.x0 < half && rec.z0 + rec.size > -half && rec.z0 < half);
   const out = new Array(recs.length); let next = 0, failure = null;
   async function worker() { while (!failure && next < recs.length) { const at = next++; try { out[at] = await loadTile(recs[at]); } catch (e) { failure = failure || e; } } }
   await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, recs.length)) }, worker));

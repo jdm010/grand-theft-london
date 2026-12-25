@@ -62,6 +62,9 @@ try {
     ok(listedInfo.n >= 5000 && listedInfo.m >= 2500, `Historic England listed buildings loaded (${listedInfo.n} points, ${listedInfo.m} joined to map buildings)`);
     const facadeInfo = await page.evaluate(() => __game.dbg.facadeStats);
     ok(facadeInfo.available >= 20 && facadeInfo.matched >= 20, `precompiled facade render tiles loaded (${facadeInfo.available} Whitehall cells baked, ${facadeInfo.matched} matched to runtime cells)`);
+    ok(facadeInfo.loadedDistricts.length === 1 && facadeInfo.pendingDistricts.includes('soho') && facadeInfo.pendingDistricts.includes('city'), `Soho/City facade districts wait to stream on demand (${facadeInfo.loadedDistricts.join(', ')} loaded; ${facadeInfo.pendingDistricts.join(', ')} pending)`);
+    const aoChannels = await page.evaluate(() => ({ n: __game.dbg.groundAO, ch: __game.dbg.aoChannels }));
+    ok(aoChannels.n && aoChannels.ch === 2, 'baked ground AO + sky-visibility map loaded (2 channels)');
     const typoInfo = await page.evaluate(() => ({ tagged: __game.dbg.osmTagged, s: __game.dbg.typologySummary, grammar: __game.dbg.typologyGrammar, ao: __game.dbg.groundAO }));
     ok(typoInfo.ao, 'baked ground ambient-occlusion map loaded');
     const g = typoInfo.grammar || {}, grammarTotal = Object.values(g).reduce((a, b) => a + b, 0);
@@ -97,6 +100,32 @@ try {
     // map fast travel
     const travel = await page.evaluate(() => { const p = __game.player, before = [p.x, p.z]; const ok = __game.cityMap.travelTo(120, -700); return { ok, before, after: [p.x, p.z] }; });
     ok(travel.ok && Math.hypot(travel.after[0] - 120, travel.after[1] + 700) < 180 && Math.hypot(travel.after[0] - travel.before[0], travel.after[1] - travel.before[1]) > 100, `map Travel mode jumps the player to the clicked area (${Math.round(travel.after[0])}, ${Math.round(travel.after[1])})`);
+    // approaching Soho streams its precompiled facade district on demand
+    await page.evaluate(() => __game.cityMap.travelTo(-280, -1300));
+    await page.waitForFunction(() => __game.dbg.facadeStats.loadedDistricts.includes('soho'), undefined, { timeout: 15000 });
+    const districtInfo = await page.evaluate(() => __game.dbg.facadeStats);
+    ok(districtInfo.available >= 51 && districtInfo.loadedDistricts.includes('soho') && !districtInfo.loadedDistricts.includes('city'), `Soho facade district streamed on approach (${districtInfo.available} cells cached; city still pending)`);
+    // collision solids use ground-floor prisms and leave arches open
+    const collideInfo = await page.evaluate(() => { const marble = (__game.data.pts || []).find(p => p[0] === 'Marble Arch'); const inside = __game.solidAt(316, -250); return { marbleOpen: marble ? __game.solidAt(marble[1], marble[2]) === null : false, hasSolids: typeof inside !== 'undefined' }; });
+    ok(collideInfo.marbleOpen && collideInfo.hasSolids, 'ground-solid collision keeps Marble Arch open (arches/passages passable)');
+    // first-person camera toggle
+    await page.keyboard.press('c'); await page.waitForTimeout(350);
+    const fp = await page.evaluate(() => ({ first: __game.camera.position.distanceTo(__game.player.m.position), hidden: !__game.player.m.visible }));
+    await page.keyboard.press('c'); await page.waitForTimeout(250);
+    ok(fp.first < 3 && fp.hidden, `C switches to a first-person camera (eye ${fp.first.toFixed(2)} m from player, body hidden)`);
+    // save/resume snapshot
+    const saved = await page.evaluate(() => { const ok = __game.saveGame(true); const s = __game.readSave(); return { ok, s, hasState: !!(s && typeof s.x === 'number' && s.world && s.gfx) }; });
+    ok(saved.ok && saved.hasState, `save snapshot stores position, car, world cycle and settings (${Math.round(saved.s.x)}, ${Math.round(saved.s.z)})`);
+    // settings menu and auto cycle
+    await page.keyboard.press('p'); await page.waitForTimeout(300);
+    await page.evaluate(() => { const b = [...document.querySelectorAll('#menu ol button')].find(x => /Settings/.test(x.textContent)); if (b) b.click(); });
+    await page.waitForTimeout(200);
+    const settingsOpen = await page.evaluate(() => document.querySelector('#menu h2').textContent === 'Settings');
+    ok(settingsOpen, 'Phone Settings menu opens (graphics, reduced motion, sound, save/load)');
+    await page.evaluate(() => { const b = [...document.querySelectorAll('#menu ol button')].find(x => /Reduced motion/.test(x.textContent)); if (b) b.click(); });
+    const rm = await page.evaluate(() => { const on = document.documentElement.classList.contains('reduced-motion'); const b = [...document.querySelectorAll('#menu ol button')].find(x => /Reduced motion/.test(x.textContent)); if (b) b.click(); return on; });
+    ok(rm === true, 'Reduced motion setting toggles without errors');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(200);
     // automatic day/night and weather progression
     const auto = await page.evaluate(() => { const s0 = __game.state, c0 = __game.worldCycle; __game.advanceAuto(420); const n1 = __game.state.night; __game.advanceAuto(210); const n2 = __game.state.night; const c2 = __game.worldCycle; return { n0: s0.night, n1, n2, phase: c2.phase, weatherT: c2.weatherT, w0: c0.weatherT }; });
     ok(auto.n0 === false && auto.n1 === true && auto.n2 === false, `day/night cycles automatically (${auto.n0} → ${auto.n1} → ${auto.n2}, phase ${auto.phase.toFixed(2)})`);
@@ -143,6 +172,23 @@ try {
     await page.keyboard.press('Escape'); await page.waitForTimeout(200);
     const unexpected = errors.filter(e => !/status of 503/.test(e));   // the injected tile 503 is logged by Chrome itself
     ok(unexpected.length === 0, '?tiles=1 has no unexpected console or page errors' + (unexpected.length ? ': ' + unexpected.slice(0, 3).join(' | ') : ''));
+    await page.close();
+  }
+  // 1c. pilot district mode: ?tiles=1&pilot=1 loads only the 6x6 tiles around Whitehall (36 files, cropped terrain)
+  {
+    const page = await browser.newPage({ viewport: { width: 1152, height: 720 } });
+    const errors = [];
+    page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+    await page.goto(base + '/westminster/game.html?tiles=1&pilot=1', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await ready(page);
+    const info = await page.evaluate(() => ({ b: __game.data.b.length, half: __game.data.c.half, hgN: __game.data.hg.n, tiles: window.__tileStore?.stats.fetched || 0, workers: window.__tileStore?.workers.length || 0, manifest: performance.getEntriesByType('resource').some(e => /\/tiles\/manifest\.json/.test(e.name)) }));
+    ok(info.b > 1000 && info.b < 38538 && info.half === 900 && info.hgN === 451 && info.manifest && info.tiles >= 30 && info.tiles <= 40 && info.workers === 4, `?pilot=1 boots the Whitehall pilot from ${info.tiles} tiles (${info.b} buildings, cropped ${info.hgN}x${info.hgN} terrain) instead of all 400`);
+    await page.click('#go');
+    await page.waitForTimeout(1200);
+    const frames = await page.evaluate(() => new Promise(r => { let n = 0; const tick = () => (++n >= 3 ? r(n) : requestAnimationFrame(tick)); requestAnimationFrame(tick); }));
+    ok(frames >= 3, 'Whitehall pilot enters the game and renders frames');
+    ok(errors.length === 0, 'pilot mode has no console or page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
     await page.close();
   }
   // 2. a temporary 503 on a map part and a texture is retried and the game still loads

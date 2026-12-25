@@ -693,7 +693,7 @@ function mergeMeshes(parent, meshes, cell = 0) {
 // a mesh that spans the whole map is always partly in view, so all of it is always drawn. Cut it into tiles that share
 // its vertices: the picture is the same, and tiles out of sight (or outside a shadow's reach) are skipped
 function splitWide(parent, meshes, cell = 400) {
-  for (const m of meshes) { const g = m.geometry, pos = g.attributes.position; if (m.parent !== parent || !pos || !pos.array || Array.isArray(m.material) || m.children.length || g.groups.length > 1 || g.drawRange.count !== Infinity || g.morphAttributes.position) continue;
+  for (const m of meshes) { const g = m.geometry, pos = g.attributes.position; if (m.parent !== parent || !pos || !pos.array || Array.isArray(m.material) || m.children.length || g.groups.length > 1 || g.drawRange.count !== Infinity || g.morphAttributes.position || m.userData.farTerrain || g.userData.noSplit) continue;
     const idx = g.index ? g.index.array : null, n = idx ? idx.length : pos.count; if (n < 60000) continue;
     if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere.radius < cell * 1.5) continue;
     const tiles = new Map(), v = new THREE.Vector3();
@@ -742,7 +742,7 @@ function stream(px, pz, budget) {
   for (const [, l] of todo) {
     if (built && performance.now() - t0 > budget) break;   // check before starting, so one slow cell cannot drag in another
     const mark = new THREE.BufferGeometry().id;
-    try { l.objs = l.build(); } catch (e) { console.error('stream build failed', e); l.failed = true; l.objs = []; l.build = () => []; }
+    try { l.objs = l.build(); } catch (e) { console.error('stream build failed', (e && e.stack) || e, l.kind || 'terrain', l.x, l.z); l.failed = true; l.objs = []; l.build = () => []; }
     if (!l.failed) {
       l.objs.forEach(freeze); l.objs.forEach(o => o.traverse(m => { if (releasable(m) && m.geometry.id > mark) release(m.geometry); }));
       if (l.far) l.far.visible = false;
@@ -1020,7 +1020,7 @@ float farLit = 0.0;
     const m = new THREE.Mesh(g, farMat); scene.add(m); return m;
   }
   for (const c of cellMap(buildings.filter(b => !b.hand && byThames((b.bb[0] + b.bb[2]) / 2, (b.bb[1] + b.bb[3]) / 2, 110)), b => [(b.bb[0] + b.bb[2]) / 2, (b.bb[1] + b.bb[3]) / 2], 300)) { await breathe(38, 'Raising buildings'); { const m = simple(c.list); scene.remove(m); culls.push({ o: mirror(m), x: c.x, z: c.z, range: 1100 }); } }
-  for (const c of cellMap(buildings.filter(b => !b.hand), b => [(b.bb[0] + b.bb[2]) / 2, (b.bb[1] + b.bb[3]) / 2], 300)) { await breathe(46, 'Raising buildings'); addLazy(c.x, c.z, 150, VIEW(420, 800), () => detail(c.list), simple(c.list)); }
+  for (const c of cellMap(buildings.filter(b => !b.hand), b => [(b.bb[0] + b.bb[2]) / 2, (b.bb[1] + b.bb[3]) / 2], 400)) { await breathe(46, 'Raising buildings'); addLazy(c.x, c.z, 200, VIEW(360, 720), () => detail(c.list), simple(c.list)); }
 })();
 
 await breathe(54, 'Building landmarks');
@@ -1241,14 +1241,15 @@ const PUDDLE = (xz, mask) => `#include <emissivemap_fragment>
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); geo.setIndex(I);
     const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; scene.add(m); return m;
   }
-  const CH = 64, last = HG.n - 1, at = i => HG.x0 + i * HG.step, OUT = 3000;
+  const CH = 128, last = HG.n - 1, at = i => HG.x0 + i * HG.step, OUT = 3000;
   const steps = (a, b, d) => { const r = []; for (let i = a; i < b; i += d) r.push(at(i)); r.push(at(b)); return r; };
+  // One global low-resolution terrain fallback (one draw call) sits slightly below the detailed chunks; it keeps far
+  // ground continuous across the whole map without hundreds of per-cell coarse meshes.
+  { const xs = [at(0) - OUT, ...steps(0, last, 8), at(last) + OUT], zs = [at(0) - OUT, ...steps(0, last, 8), at(last) + OUT];
+    const coarse = chunk(xs, zs); coarse.userData.farTerrain = true; coarse.position.y = -0.35; coarse.castShadow = false; }
   for (let j = 0; j < last; j += CH) for (let i = 0; i < last; i += CH) {
-    const i1 = Math.min(i + CH, last), j1 = Math.min(j + CH, last), cx = steps(i, i1, 4), cz = steps(j, j1, 4);
-    if (i === 0) cx.unshift(at(0) - OUT); if (i1 === last) cx.push(at(last) + OUT); if (j === 0) cz.unshift(at(0) - OUT); if (j1 === last) cz.push(at(last) + OUT);
-    const coarse = chunk(cx, cz), half = (at(i1) - at(i)) / 2;
-    addLazy(at(i) + half, at(j) + (at(j1) - at(j)) / 2, half, 650, () => [chunk(steps(i, i1, 1), steps(j, j1, 1))], i === 0 || j === 0 || i1 === last || j1 === last ? null : coarse);
-    if (i === 0 || j === 0 || i1 === last || j1 === last) coarse.position.y = -0.05;
+    const i1 = Math.min(i + CH, last), j1 = Math.min(j + CH, last), half = (at(i1) - at(i)) / 2;
+    addLazy(at(i) + half, at(j) + (at(j1) - at(j)) / 2, half, 600, () => [chunk(steps(i, i1, 1), steps(j, j1, 1))]);
   }
 })();
 // water: calm teal with a slow sheen
@@ -1272,7 +1273,7 @@ waters.forEach(w => { if (w.y === data.th) return; const m = new THREE.Mesh(shap
 // stone river walls from below the waterline up to the street, with a parapet along the Thames
 const riverStone = () => new THREE.MeshStandardMaterial({ map: surf.pic('river', 2, 1), normalMap: surf.pic('river_n', 2, 1), color: surf.tint('river', new THREE.Color().setRGB(0.4, 0.35, 0.28)), vertexColors: true, roughness: 0.92, side: THREE.DoubleSide });
 const quadPush = (O, a, b, c, d, ua, ub, uc, ud, col) => { for (const [v, u] of [[a, ua], [b, ub], [c, uc], [c, uc], [b, ub], [d, ud]]) { O.p.push(...v); O.u.push(...u); O.c.push(col, col, col); } };
-const soup = (O, mat) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(O.p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(O.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(O.c, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; scene.add(m); return m; };
+const soup = (O, mat, noSplit = true) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(O.p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(O.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(O.c, 3)); g.computeVertexNormals(); g.userData.noSplit = noSplit; const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; scene.add(m); return m; };
 (function riverWalls() {
   const O = { p: [], u: [], c: [] };
   for (const w of waters) { const river = w.y === data.th;
@@ -1335,7 +1336,7 @@ const soup = (O, mat) => { const g = new THREE.BufferGeometry(); g.setAttribute(
         quadPush(O, [a[0], gEnd - 0.2, a[2]], [b[0], gEnd - 0.2, b[2]], [a[0], a[1] + 0.9, a[2]], [b[0], a[1] - 0.05, b[2]], [0, 0], [1, 0], [0, 1], [1, 1], 0.82); } }
   }
   mirror(soup(stone, riverStone()));
-  groups.forEach((O, hex) => mirror(soup(O, new THREE.MeshStandardMaterial({ color: hex, vertexColors: true, roughness: 0.65, side: THREE.DoubleSide }))));
+  groups.forEach((O, hex) => mirror(soup(O, new THREE.MeshStandardMaterial({ color: hex, vertexColors: true, roughness: 0.65, side: THREE.DoubleSide }), false)));
   // lamp standards along both parapets of the road bridges
   const posts = [], globes = [];
   for (const B of list) { if (B.rail || !B.d.car) continue; let run = 6;
@@ -1631,12 +1632,12 @@ await (async function buildStreet() {
       return [...near, Ll];
     });
     const near = lazy[lazy.length - 1]; near.slack = 40;
-    for (const [K, list] of byKind) {
-      const Cr = new THREE.InstancedMesh(K.farCrown, K.farLeafMat, list.length), Tr = new THREE.InstancedMesh(K.trunk, K.barkMat, list.length);
-      list.forEach((q, i) => { treeMatrix(q); Cr.setMatrixAt(i, dm.matrix); Tr.setMatrixAt(i, dm.matrix); Cr.setColorAt(i, paint(q, K, 1)); });
+    // Far trees use one shared far-crown/trunk geometry per super-cell with per-instance species colour; near trees
+    // keep their four distinct species. Cuts distant tree draw calls from 8 per cell to 2.
+    { const K0 = KINDS[0], Cr = new THREE.InstancedMesh(K0.farCrown, K0.farLeafMat, mine.length), Tr = new THREE.InstancedMesh(K0.trunk, K0.barkMat, mine.length);
+      mine.forEach((q, i) => { treeMatrix(q); Cr.setMatrixAt(i, dm.matrix); Tr.setMatrixAt(i, dm.matrix); Cr.setColorAt(i, paint(q, KINDS[q[3]], 1)); });
       Cr.castShadow = Tr.castShadow = true; Cr.receiveShadow = true; Cr.computeBoundingSphere(); Tr.computeBoundingSphere(); scene.add(Cr, Tr); treeChunks.push(Cr, Tr);
-      culls.push({ o: Cr, x: sx, z: sz, range: 900, near }, { o: Tr, x: sx, z: sz, range: 500, near });
-    }
+      culls.push({ o: Cr, x: sx, z: sz, range: 900, near }, { o: Tr, x: sx, z: sz, range: 500, near }); }
   }
   function treeMatrix([x, z, s]) { const h = hashAt(x * 0.13, z * 0.17); dm.position.set(x, hAt(x, z) - 0.15, z); dm.rotation.set(0, h * TAU, 0); dm.scale.set(s, s * (0.9 + hashAt(z, x) * 0.25), s); dm.updateMatrix(); }
   await breathe(74, 'Furnishing streets');
@@ -2328,7 +2329,7 @@ async function ensureFacadeDistrict(def) {
     const payload = JSON.parse(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text());
     for (const c of payload.cells || []) {
       const key = (c.kind || 'n') + '|' + c.x + ',' + c.z; bakedFacades.set(key, c);
-      const L = facadeLazies.get(key); if (L && !L.baked) { L.cellList = c.list; L.bakeCell = c; L.build = () => buildBakedFacades(L.cellList, L.bakeCell); L.baked = true; bakedFacadeMatched++; }
+      const L = facadeLazies.get(key); if (L && !L.baked) { L.bakeCell = c; L.build = () => buildBakedFacades(L.cellList, L.bakeCell); L.baked = true; bakedFacadeMatched++; }
     }
     loadedFacadeDistricts.add(def.name);
   } catch (e) { facadeDistrictFailed.add(def.name); console.warn('render-tile district unavailable:', def.name, e); }
@@ -4354,10 +4355,10 @@ function setReducedMotion(v) {
   try { const m = JSON.parse(localStorage.getItem(META_KEY) || '{}'); m.reducedMotion = reducedMotion; localStorage.setItem(META_KEY, JSON.stringify(m)); } catch (e) {}
 }
 addEventListener('pagehide', () => { if (started) saveGame(); });
-window.__game = { get town() { return town; }, get cityMap() { return cityMap; }, get menu() { return menu; }, interact, teleport, step(dt) { started = true; $('start').hidden = true; tick(dt); }, camera, keys, update, collide, buildingAt, inWaterRaw, onRoad, carNet, toggleCar, saveGame, readSave, applySave, cells: { eGrid, tGrid, wallGrid, GW, ci }, SPAWN,
+window.__game = { get town() { return town; }, get cityMap() { return cityMap; }, get menu() { return menu; }, interact, teleport, step(dt) { started = true; $('start').hidden = true; tick(dt); }, camera, keys, update, collide, buildingAt, solidAt, inWaterRaw, onRoad, carNet, toggleCar, saveGame, readSave, applySave, cells: { eGrid, tGrid, wallGrid, GW, ci }, SPAWN,
   // advance the simulation without waiting for the screen, for testing
   sim(seconds, each) { started = true; $('start').hidden = true; const dt = 1 / 60; for (let t = 0; t < seconds; t += dt) { now += dt; if (each && each(t) === false) break; update(dt); } },
-  get state() { return { night, raining }; }, get worldCycle() { return { phase: AUTO.phase, weatherT: AUTO.weatherT, pauseNight: AUTO.pauseNight, pauseRain: AUTO.pauseRain }; }, advanceAuto(sec) { for (let t = 0; t < sec; t += 10) autoAtmosphere(Math.min(10, sec - t)); return { night, raining, ...AUTO }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, listedCount: listedInfo.length, listedMatched, osmTagged, typologySummary, typologyGrammar, groundAO: !!(A.layers && A.layers.ao), chooseBusRoute, bakeFacades, get facadeStats() { return { available: bakedFacades.size, matched: bakedFacadeMatched, built: bakedFacadeBuilt, loadedDistricts: [...loadedFacadeDistricts], pendingDistricts: facadeDistrictDefs.filter(d => !loadedFacadeDistricts.has(d.name)).map(d => d.name) }; }, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
+  get state() { return { night, raining }; }, get worldCycle() { return { phase: AUTO.phase, weatherT: AUTO.weatherT, pauseNight: AUTO.pauseNight, pauseRain: AUTO.pauseRain }; }, advanceAuto(sec) { for (let t = 0; t < sec; t += 10) autoAtmosphere(Math.min(10, sec - t)); return { night, raining, ...AUTO }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, listedCount: listedInfo.length, listedMatched, osmTagged, typologySummary, typologyGrammar, groundAO: !!(A.layers && A.layers.ao), aoChannels: (A.layers && A.layers.ao && A.layers.ao.channels) || 0, chooseBusRoute, bakeFacades, get facadeStats() { return { available: bakedFacades.size, matched: bakedFacadeMatched, built: bakedFacadeBuilt, loadedDistricts: [...loadedFacadeDistricts], pendingDistricts: facadeDistrictDefs.filter(d => !loadedFacadeDistricts.has(d.name)).map(d => d.name) }; }, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
   get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, arches, info() { return renderer.info.render; } };
 requestAnimationFrame(frame);
 progress(100, 'Ready'); $('prog').hidden = true; go.disabled = false; $('goW').disabled = false; go.textContent = 'Start'; try { if (readSave()) $('goC').hidden = false; } catch (e) {} try { go.focus({ preventScroll: true }); } catch (e) { go.focus(); }
