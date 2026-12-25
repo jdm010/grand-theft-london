@@ -4304,7 +4304,7 @@ function note(text) { $('note').textContent = text; $('note').classList.add('on'
       }
       teleport(x, z, camYaw); camPitch = 0.16; big('Travelled', 'Fast travel', '#ffb020'); return true;
     },
-    cycleGraphics, toggleSound, saveNow() { return saveGame(true); }, loadSaved() { return applySave(readSave()); },
+    cycleGraphics, toggleSound, saveNow() { return saveGame(true); }, loadSaved() { const ok = applySave(readSave()); if (ok) menu.close(); return ok; },
     get settings() { return { quality: HIGH ? GFX : 'low', reducedMotion, sound }; },
     setReducedMotion(v) { setReducedMotion(v); saveGame(); }
   };
@@ -4356,6 +4356,7 @@ function applySave(s) {
   setQuality(s.gfx ? s.gfx.HIGH !== false : HIGH);
   if (typeof s.sound === 'boolean') sound = s.sound;
   if (s.world) { AUTO.phase = Number.isFinite(s.world.phase) ? s.world.phase : AUTO.phase; AUTO.weatherT = Number.isFinite(s.world.weatherT) ? s.world.weatherT : AUTO.weatherT; AUTO.pauseNight = s.world.pauseNight || 0; AUTO.pauseRain = s.world.pauseRain || 0; setNight(!!s.world.night); setRain(!!s.world.raining); }
+  if (player.car) { const old = player.car; old.mode = 'loose'; old.driver = false; old.vx = old.vz = old.spd = 0; player.car = null; player.m.visible = true; }
   if (s.car) {
     const c = newCar('civ', s.car.type); c.mode = 'player'; c.driver = true; c.x = s.car.x; c.z = s.car.z; c.h = s.car.h; c.gy = undefined; c.sy = undefined; c.q = undefined; c.px = undefined; c.vx = c.vz = c.spd = 0;
     player.car = c; player.m.visible = false; player.x = c.x; player.z = c.z; player.h = c.h; camYaw = c.h; camPitch = 0.16; camInit = false; lastLook = now; collide(player, 0.4); stream(player.x, player.z, TELEPORT_BUILD_MS);
