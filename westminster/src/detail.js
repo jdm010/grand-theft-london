@@ -259,6 +259,11 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   const surround = (w, h, kind) => module(`sur${w}_${h}_${kind}`, B => { const r = w / 2;
     if (kind === 'gauged') { sill(B, r, false); const n = 11, s = (w + 0.1) / n; for (let k = 0; k < n; k++) { const j = k - (n - 1) / 2, key = j === 0, x = j * s; prism(B, key ? M.trim : cRub, [[x - s * 0.47, h], [x + s * 0.47, h], [x * 1.17 + s * 0.55, h + (key ? 0.37 : 0.29)], [x * 1.17 - s * 0.55, h + (key ? 0.37 : 0.29)]], key ? 0.12 : 0.055, -0.005, 0.007); } return; }
     if (kind === 'sill') { sill(B, r); box(B, M.trim, 0, h + 0.08, 0.02, w + 0.2, 0.16, 0.07, 0.012); return; }
+    if (kind === 'gothic') { sill(B, r); const rise = Math.min(0.72, Math.max(0.28, r * 0.62)), arc = [];
+      for (let k = 0; k <= 8; k++) { const t = k / 8, x = r * Math.pow(1 - t, 1.32); arc.push([x, h + rise * t]); }
+      for (let k = 7; k >= 0; k--) { const t = k / 8, x = r * Math.pow(1 - t, 1.32); arc.push([-x, h + rise * t]); }
+      sweep(B, M.trim, [[r, 0], ...arc, [-r, 0]], ARCHI.map(([o, d]) => [-o, d]), 0.0);
+      const g = prism(B, M.trim, [[-0.06, 0], [0.06, 0], [0.09, 0.34], [-0.09, 0.34]], 0.2, -0.02, 0.014); g.translate(0, h + rise + 0.02, 0); return; }
     sill(B, r); sweep(B, M.trim, [[r, 0], [r, h], [-r, h], [-r, 0]], ARCHI.map(([o, d]) => [-o, d]), 0.0);
     if (kind === 'archi') { const g = prism(B, M.trim, [[-0.08, 0], [0.08, 0], [0.12, 0.32], [-0.12, 0.32]], 0.2, -0.02, 0.014); g.translate(0, h - 0.04, 0); return; }
     const hy = h + 0.18; box(B, M.trim, 0, hy + 0.08, 0.035, w + 0.3, 0.16, 0.09); run(B, M.trim, -r - 0.27, r + 0.27, hy + 0.17, 0, [[0, 0.12], [0.04, 0.2], [0.09, 0.23], [0.12, 0.23]]);
@@ -283,6 +288,13 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     for (const e of [-0.22, 0.22]) sweep(B, M.door, [[e - 0.15, 0.17], [e - 0.15, 0.75], [e + 0.15, 0.75], [e + 0.15, 0.17]], [[0, 0], [0, 0.03], [-0.025, 0.035], [-0.045, 0]], z, true);
     box(B, M.brass, 0.31, 1.1, z + 0.09, 0.035, 0.34, 0.035, 0.012); box(B, M.brass, 0, 0.07, z + 0.05, 0.86, 0.1, 0.02); box(B, M.granite, 0, 0.02, -0.08, 1.12, 0.05, 0.42, 0.012); });
   const console_ = () => module('console', B => { const g = prism(B, M.trim, [[0, 0], [0.09, 0.02], [0.1, 0.18], [0.22, 0.3], [0.31, 0.52], [0.33, 0.7], [0, 0.7]], 0.2, -0.1, 0.015); g.rotateY(-PI / 2); g.translate(0, 0, 0.14); box(B, M.trim, 0, 0.75, 0.3, 0.28, 0.1, 0.4, 0.015); });
+  // mews carriage doors: tall timber double doors with plank seams, a heavy frame and iron strap hinges
+  const carriage = () => module('carriage', B => { const w = 2.6, h = 2.75, z = 0.05;
+    box(B, M.door, 0, h / 2, z, w, h, 0.08);
+    for (const e of [-0.65, 0.65]) for (const y of [0.42, 1.02, 1.62, 2.22]) box(B, M.door, e, y, z + 0.05, 1.1, 0.05, 0.03, 0.008);
+    for (const x of [-1.3, 0, 1.3]) box(B, M.trim, x, h / 2, z + 0.04, 0.13, h, 0.11, 0.012);
+    box(B, M.trim, 0, h + 0.08, z + 0.03, w + 0.3, 0.16, 0.14, 0.014);
+    for (const e of [-1, 1]) for (const y of [0.55, 1.45, 2.3]) box(B, M.iron, e * 0.62, y, z + 0.08, 0.34, 0.06, 0.035); });
   const houseDoor = () => module('hdoor', B => { const w = 1.12, h = 2.2, z = 0.04;
     box(B, M.door, 0, h / 2, z, w, h, 0.07);
     for (const e of [-0.27, 0.27]) for (const [py, ph] of [[0.16, 0.55], [0.86, 0.66], [1.68, 0.36]]) { sweep(B, M.door, [[e - 0.18, py], [e - 0.18, py + ph], [e + 0.18, py + ph], [e + 0.18, py]], [[0, 0], [0, 0.032], [-0.025, 0.038], [-0.055, 0.008]], z + 0.034, true); box(B, M.door, e, py + ph / 2, z + 0.045, 0.2, ph - 0.18, 0.025, 0.01); }
@@ -331,13 +343,13 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     else if ((m = /^span([\d.]+)$/.exec(key))) spandrel(+m[1]);
     else if ((m = /^shop([\d.]+)_([\d.]+)$/.exec(key))) shopfront(+m[1], +m[2]);
     else if ((m = /^shopdoor([\d.]+)$/.exec(key))) shopDoor(+m[1]);
-    else if (key === 'door') doorway(); else if (key === 'hdoor') houseDoor(); else if (key === 'console') console_();
+    else if (key === 'door') doorway(); else if (key === 'hdoor') houseDoor(); else if (key === 'console') console_(); else if (key === 'carriage') carriage();
     else if (key.startsWith('mould')) moulding(key.slice(5));
     else if (key === 'chip') chip(); else if (key === 'tooth') tooth(); else if (key === 'pil') pil(); else if (key === 'pilcap') pilCap(); else if (key === 'pilbase') pilBase();
     else if (key === 'colbase') colBase(); else if (key === 'shaft') shaft(); else if (key === 'capital') capital(); else if (key === 'baluster') baluster(); else if (key === 'pier') pier();
     else if (key === 'chimney') chimney(''); else if (key === 'chimtop') chimneyTop(); else if (key === 'dormer') dormer(); else if (key === 'arearail') areaRail(); else if (key === 'sconce') sconce();
   }
-  const city = { doorway, baluster, pier, colBase, shaft, capital, CAP, collector, cSash, surround, metalWin, spandrel, fin, shopfront, shopDoor, console: console_, houseDoor, moulding, chip, tooth, pil, pilCap, pilBase, chimney, chimneyTop, dormer, areaRail, sconce, wallStucco, wallAshlar, baked: (key, role) => bakeGeos.get(key + '|' + (role || '')), warmBaked };
+  const city = { doorway, baluster, pier, colBase, shaft, capital, CAP, collector, cSash, surround, metalWin, spandrel, fin, shopfront, shopDoor, console: console_, houseDoor, carriage, moulding, chip, tooth, pil, pilCap, pilBase, chimney, chimneyTop, dormer, areaRail, sconce, wallStucco, wallAshlar, baked: (key, role) => bakeGeos.get(key + '|' + (role || '')), warmBaked };
   // ------------------------------------------------------------ street furniture, modelled once and stood wherever the map puts it
   const redP = new THREE.MeshPhysicalMaterial({ color: 0xa50f14, roughness: 0.42, clearcoat: 0.8, clearcoatRoughness: 0.18 }), oak = std({ color: 0x8a5f3c, roughness: 0.7, normalMap: grey.normalMap }), ivory = std({ color: 0xefe9da, roughness: 0.5, emissive: 0xfff2cc, emissiveIntensity: 0.2 }), pane = std({ color: 0x27343a, roughness: 0.08, metalness: 0.7, transparent: true, opacity: 0.62 }), black = std({ color: 0x101214, roughness: 0.5, metalness: 0.4 });
   const lit = c => std({ color: c, emissive: c, emissiveIntensity: c === 0xff3b30 ? 1.2 : 0.06, roughness: 0.35 }), phases = [0, 1].map(() => [lit(0x4a0f0c), lit(0x4a3500), lit(0x08401a)]);

@@ -18,9 +18,9 @@
     "fetch:listed": "python3 tools/fetch_listed_buildings.py",
     "fetch:osmtags": "python3 tools/fetch_osm_building_tags.py",
     "fetch:layers": "npm run fetch:bus && npm run fetch:tube && npm run fetch:stops && npm run fetch:cycles && npm run fetch:listed && npm run fetch:osmtags",
-    "test:tiles": "node tools/tile_roundtrip.mjs",
+    "test:tiles": "node tools/tile_roundtrip.mjs && node tools/tile_store_check.mjs",
     "test:typology": "node tools/typology_check.mjs",
-    "bake:facades": "node tools/bake_facade_tiles.mjs",
+    "bake:facades": "node tools/bake_render_tiles.mjs",
     "bake:ao": "python3 tools/bake_ground_ao.py",
     "shots": "node tools/golden_shots.mjs"
   },

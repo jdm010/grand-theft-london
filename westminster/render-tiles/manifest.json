@@ -1,0 +1,67 @@
+{
+ "format": "gtl-render/manifest/1",
+ "version": 1,
+ "districts": [
+  {
+   "name": "whitehall",
+   "file": "whitehall-facades.json.gz",
+   "box": [
+    60,
+    -600,
+    540,
+    -60
+   ],
+   "cells": 35,
+   "items": 1020,
+   "instances": 192269,
+   "meshes": 116,
+   "vertices": 9129024,
+   "bytes": 5904933,
+   "gzipBytes": 5904933,
+   "rawBytes": 83502527
+  },
+  {
+   "name": "soho",
+   "file": "soho-facades.json.gz",
+   "box": [
+    -500,
+    -1520,
+    -60,
+    -1080
+   ],
+   "cells": 16,
+   "items": 1013,
+   "instances": 323591,
+   "meshes": 80,
+   "vertices": 13516200,
+   "bytes": 9474180,
+   "gzipBytes": 9474180,
+   "rawBytes": 134022770
+  },
+  {
+   "name": "city",
+   "file": "city-facades.json.gz",
+   "box": [
+    1780,
+    -1640,
+    2260,
+    -1200
+   ],
+   "cells": 16,
+   "items": 833,
+   "instances": 228792,
+   "meshes": 70,
+   "vertices": 15135120,
+   "bytes": 7636460,
+   "gzipBytes": 7636460,
+   "rawBytes": 120295239
+  }
+ ],
+ "files": [
+  "whitehall-facades.json.gz",
+  "soho-facades.json.gz",
+  "city-facades.json.gz"
+ ],
+ "totalGzipBytes": 23015573,
+ "totalCells": 67
+}

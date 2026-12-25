@@ -62,9 +62,11 @@ try {
     ok(listedInfo.n >= 5000 && listedInfo.m >= 2500, `Historic England listed buildings loaded (${listedInfo.n} points, ${listedInfo.m} joined to map buildings)`);
     const facadeInfo = await page.evaluate(() => __game.dbg.facadeStats);
     ok(facadeInfo.available >= 20 && facadeInfo.matched >= 20, `precompiled facade render tiles loaded (${facadeInfo.available} Whitehall cells baked, ${facadeInfo.matched} matched to runtime cells)`);
-    const typoInfo = await page.evaluate(() => ({ tagged: __game.dbg.osmTagged, s: __game.dbg.typologySummary, ao: __game.dbg.groundAO }));
+    const typoInfo = await page.evaluate(() => ({ tagged: __game.dbg.osmTagged, s: __game.dbg.typologySummary, grammar: __game.dbg.typologyGrammar, ao: __game.dbg.groundAO }));
     ok(typoInfo.ao, 'baked ground ambient-occlusion map loaded');
+    const g = typoInfo.grammar || {}, grammarTotal = Object.values(g).reduce((a, b) => a + b, 0);
     ok(typoInfo.tagged >= 15000 && typoInfo.s.total >= 38000 && typoInfo.s.byId['place-of-worship'] >= 30 && typoInfo.s.byId['city-tower'] >= 10, `OSM building tags + typology joined (${typoInfo.tagged} tagged buildings; ${typoInfo.s.byId['place-of-worship']} places of worship, ${typoInfo.s.byId['city-tower']} towers, ${typoInfo.s.byId['civic-classical']} civic classical, ${typoInfo.s.byId.victorian} Victorian)`);
+    ok(grammarTotal >= 6000 && (g['civic-classical'] || 0) >= 1000 && (g.mews || 0) >= 5 && (g['gothic-revival'] || 0) >= 3 && (g.industrial || 0) >= 100, `typology drives facade grammar on ${grammarTotal} buildings (mews carriage doors, Gothic arches, classical, industrial, modern bays)`);
     const before = await page.evaluate(() => [__game.player.x, __game.player.z]);
     await page.click('#go');
     await page.waitForTimeout(2000);
@@ -113,8 +115,9 @@ try {
       manifest: performance.getEntriesByType('resource').some(e => /\/tiles\/manifest\.json/.test(e.name)),
     }));
     ok(info.b === 38538 && info.r === 49303 && info.t === 66608 && info.hg === 1506, `?tiles=1 restores the full city (${info.b} buildings, ${info.r} roads, ${info.t} trees, ${info.fetched} tile files)`);
-    ok(info.manifest && info.fetched >= 400 + (tileHits.hit > 1 ? tileHits.hit - 1 : 0) && info.portals >= 20, `?tiles=1 fetched the manifest, spine and all 400 tiles (+ retry) and still builds tunnels`);
-    ok(tileHits.hit >= 2, `a failed tile file is retried (${tileHits.hit} requests)`);
+    const ts = await page.evaluate(() => ({ workers: window.__tileStore?.workers.length || 0, fetched: window.__tileStore?.stats.fetched || 0, retries: window.__tileStore?.stats.retries || 0, storeTiles: window.__tileStore?.size || 0 }));
+    ok(info.manifest && ts.workers === 4 && ts.fetched >= 400 && ts.storeTiles >= 400 && info.portals >= 20, `?tiles=1 fetched the manifest, spine and all 400 tiles through 4 decode workers (+ ${ts.retries} retry) and still builds tunnels`);
+    ok(tileHits.hit >= 2 && ts.retries >= 1, `a failed tile file is retried through the worker pool (${tileHits.hit} requests)`);
     await page.click('#go');
     await page.waitForTimeout(1500);
     ok(await page.evaluate(() => document.querySelector('#start').hidden), '?tiles=1 enters the game');
