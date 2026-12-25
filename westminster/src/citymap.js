@@ -5,7 +5,8 @@ export function createCityMap(G) {
   const wrap = document.getElementById('bigmap'), canvas = wrap.querySelector('canvas'), g = canvas.getContext('2d'), info = wrap.querySelector('.info');
   const view = { x: 0, z: 0, s: 0.5 };      // centre in game metres, and screen pixels per metre
   const nav = { point: null, path: null, to: null, wait: 0 };
-  let open = false, drag = null, dirty = true;
+  let open = false, drag = null, dirty = true, travelMode = false;
+  const travelBtn = wrap.querySelector('[data-map="travel"]');
 
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 120, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xc64bff, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }));
   beam.visible = false; G.scene.add(beam);
@@ -60,7 +61,7 @@ export function createCityMap(G) {
     for (const t of G.city.stations) { dot(t.x, t.z, 7, '#e1251b'); g.fillStyle = '#1c3f94'; g.fillRect(sx(t.x) - 10 * k, sz(t.z) - 2 * k, 20 * k, 4 * k); if (s > 0.45) text(t.name, sx(t.x), sz(t.z) - 14 * k, 11, '#9fc1ff'); }
     if (nav.point) { dot(nav.point.x, nav.point.z, 9, '#c64bff'); dot(nav.point.x, nav.point.z, 3, '#fff'); }
     { const c = G.player.car, h = c ? c.h : G.player.h; g.save(); g.translate(sx(G.player.x), sz(G.player.z)); g.rotate(Math.PI - h); g.scale(k, k); g.beginPath(); g.moveTo(0, -13); g.lineTo(9, 10); g.lineTo(0, 5); g.lineTo(-9, 10); g.closePath(); g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2; g.fill(); g.stroke(); g.restore(); }
-    info.textContent = nav.point ? 'Waypoint ' + distance(length()) + ' by road' : 'Click anywhere to set a waypoint';
+    info.textContent = travelMode ? 'Travel mode: click anywhere to jump there' : nav.point ? 'Waypoint ' + distance(length()) + ' by road' : 'Click anywhere to set a waypoint';
     dirty = false;
   }
   const distance = d => d < 950 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(1) + ' km';
@@ -72,14 +73,19 @@ export function createCityMap(G) {
 
   canvas.addEventListener('pointerdown', e => { if (e.button === 2) return; drag = { x: e.clientX, y: e.clientY, far: 0 }; try { canvas.setPointerCapture(e.pointerId); } catch (x) {} });
   canvas.addEventListener('pointermove', e => { if (!drag) return; const k = canvas.width / canvas.clientWidth, dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.far += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY; if (drag.far > 4) { view.x -= dx * k / view.s; view.z -= dy * k / view.s; paint(); } });
-  canvas.addEventListener('pointerup', e => { if (drag && drag.far <= 4) { const [x, z] = world(e); if (nav.point && Math.hypot(nav.point.x - x, nav.point.z - z) * view.s < 16) clearPoint(); else setPoint(G.clamp(x, -G.WORLD, G.WORLD), G.clamp(z, -G.WORLD, G.WORLD)); paint(); } drag = null; });
+  canvas.addEventListener('pointerup', e => { if (drag && drag.far <= 4) {
+      const [x, z] = world(e), cx = G.clamp(x, -G.WORLD, G.WORLD), cz = G.clamp(z, -G.WORLD, G.WORLD);
+      if (travelMode || e.shiftKey) { if (G.fastTravel(cx, cz)) { api.hide(); return; } }
+      if (nav.point && Math.hypot(nav.point.x - x, nav.point.z - z) * view.s < 16) clearPoint(); else setPoint(cx, cz); paint();
+    } drag = null; });
   canvas.addEventListener('contextmenu', e => { e.preventDefault(); clearPoint(); paint(); });
   wrap.addEventListener('wheel', e => { e.preventDefault(); e.stopPropagation(); zoom(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.006), e); }, { passive: false });
-  for (const b of wrap.querySelectorAll('[data-map]')) b.addEventListener('click', () => { const a = b.dataset.map; if (a === 'in') zoom(1.6); else if (a === 'out') zoom(1 / 1.6); else if (a === 'me') { view.x = G.player.x; view.z = G.player.z; paint(); } else if (a === 'clear') { clearPoint(); paint(); } else api.hide(); });
+  for (const b of wrap.querySelectorAll('[data-map]')) b.addEventListener('click', () => { const a = b.dataset.map; if (a === 'in') zoom(1.6); else if (a === 'out') zoom(1 / 1.6); else if (a === 'me') { view.x = G.player.x; view.z = G.player.z; paint(); } else if (a === 'clear') { clearPoint(); paint(); } else if (a === 'travel') { travelMode = !travelMode; travelBtn.classList.toggle('active', travelMode); travelBtn.setAttribute('aria-pressed', String(travelMode)); paint(); } else api.hide(); });
   addEventListener('resize', () => { if (open) { size(); draw(); } });
 
   const api = {
-    get open() { return open; }, nav, setPoint, clearPoint, update, length, target,
+    get open() { return open; }, nav, setPoint, clearPoint, update, length, target, get travelMode() { return travelMode; }, setTravelMode(v) { travelMode = !!v; if (travelBtn) { travelBtn.classList.toggle('active', travelMode); travelBtn.setAttribute('aria-pressed', String(travelMode)); } paint(); },
+    travelTo(x, z) { if (G.fastTravel(x, z)) { api.hide(); return true; } return false; },
     show() { open = true; wrap.hidden = false; if (document.pointerLockElement) document.exitPointerLock(); view.x = G.player.x; view.z = G.player.z; view.s = 1.4 * Math.min(2, devicePixelRatio || 1); size(); if (target()) plan(); draw(); },
     hide() { open = false; wrap.hidden = true; drag = null; },
     key(code) {

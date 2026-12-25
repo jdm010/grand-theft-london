@@ -47,6 +47,24 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--ink);color:var(-
 #note.on{opacity:1}
 #fade{position:fixed;inset:0;z-index:7;display:grid;place-items:center;background:#04070a;color:var(--fg);font-family:var(--display);font-size:26px;letter-spacing:.08em;opacity:0;pointer-events:none;transition:opacity .6s}
 #fade.on{opacity:1;pointer-events:auto}
+#fade.tube{background:radial-gradient(ellipse at 50% 45%,#101b2a,#030609 72%);font-size:18px}
+.tube-cs{display:flex;flex-direction:column;align-items:center;gap:16px;padding:24px;max-width:min(620px,88vw);text-align:center}
+.tube-cs .roundel{position:relative;width:150px;height:96px;display:grid;place-items:center}
+.tube-cs .roundel i{position:absolute;width:92px;height:92px;border-radius:50%;border:13px solid #e1251b;box-sizing:border-box}
+.tube-cs .roundel b{position:relative;z-index:1;background:#1c3f94;color:#fff;font:700 13px var(--display);letter-spacing:.12em;padding:7px 16px;border-radius:2px}
+.tube-cs .line{display:flex;align-items:center;gap:9px;font:600 14px var(--display);letter-spacing:.1em;text-transform:uppercase;color:#dfe7ef}
+.tube-cs .line em{display:inline-block;width:34px;height:7px;border-radius:2px;background:var(--tube-line,#1c3f94)}
+.tube-cs .route{display:flex;align-items:center;gap:14px;font:700 clamp(22px,4vw,34px) var(--display);letter-spacing:.03em}
+.tube-cs .route span{opacity:.55;font-size:.7em}
+.tube-cs .train{position:relative;width:min(500px,80vw);height:120px;border-radius:18px;border:5px solid #9ea7ad;background:linear-gradient(180deg,#d9dfe3,#b9c1c6);overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.55)}
+.tube-cs .train:before{content:"";position:absolute;left:16px;right:16px;top:15px;bottom:15px;border-radius:10px;background:#0b1218;box-shadow:inset 0 0 0 5px #aab3b9}
+.tube-cs .train:after{content:"";position:absolute;left:-60px;right:-60px;top:22px;bottom:22px;background:repeating-linear-gradient(90deg,transparent 0 70px,rgba(255,211,128,.85) 70px 94px,transparent 94px 180px);filter:blur(3px);opacity:.55;animation:tubeMove .85s linear infinite}
+@keyframes tubeMove{to{transform:translateX(-180px)}}
+.tube-cs .announce{color:#aab8c6;font:500 14px var(--body);letter-spacing:.04em}
+.tube-cs .announce:after{content:"";display:inline-block;width:7px;height:14px;margin-left:8px;background:var(--accent);vertical-align:-2px;animation:tubeBlink 1s steps(2) infinite}
+@keyframes tubeBlink{50%{opacity:0}}
+.phone #fade{font-size:16px}
+.phone .tube-cs .train{height:96px}
 #menu{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));width:min(340px,calc(100vw - 36px));max-height:min(540px,calc(100vh - 36px));display:flex;flex-direction:column;background:rgba(9,16,21,.93);border:1px solid rgba(255,255,255,.22);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.55);z-index:4;overflow:hidden}
 #menu header{display:flex;justify-content:space-between;align-items:center;padding:12px 14px 0;gap:10px}
 #menu h2{margin:0;font-family:var(--display);font-size:19px;letter-spacing:.04em}
@@ -61,7 +79,8 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--ink);color:var(-
 #bigmap{position:fixed;inset:0;z-index:6;background:var(--ink)}
 body:has(#menu:not([hidden])) #help{visibility:hidden}
 #bigmap canvas{display:block;width:100%;height:100%;cursor:crosshair;touch-action:none}
-#bigmap .bar{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:12px;display:flex;gap:7px}
+#bigmap .bar{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:12px;display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+#bigmap button.active{background:var(--accent);color:var(--ink);border-color:var(--accent)}
 #bigmap .info,#bigmap .how{position:absolute;left:12px;background:rgba(9,16,21,.84);border:1px solid var(--line);border-radius:6px;padding:8px 12px;font-size:13px;pointer-events:none}
 #bigmap .info{top:calc(12px + env(safe-area-inset-top,0px));font-family:var(--display);font-size:15px}
 #bigmap .how{bottom:calc(12px + env(safe-area-inset-bottom,0px));color:var(--muted);font-size:12px;max-width:calc(100vw - 48px)}
@@ -186,7 +205,7 @@ kbd{font-family:var(--display);background:var(--fg);color:var(--ink);border-radi
 <div class="hud" id="attr">Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · Heights &amp; trees: Environment Agency LiDAR (<a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">OGL v3</a>) · Tree records: © GLA / GiGL (OGL v3) · Textures and skies: Poly Haven, ambientCG (CC0) · People: Microsoft Rocketbox (<a href="https://github.com/microsoft/Microsoft-Rocketbox/blob/master/LICENSE.md" target="_blank" rel="noopener">MIT</a>, © Microsoft) · Cars: <a href="https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5" target="_blank" rel="noopener">Comrade1280</a> · Bus: <a href="https://vasylpavlyuchok.com" target="_blank" rel="noopener">Vasyl Pavlyuchok</a> (both <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modified)</div>
 <div id="photo" hidden><img id="pimg" alt="Street-level photo near your position"><div class="cap"><span><b id="ptag">Real photo</b> <span id="pinfo"></span></span><span><a id="plink" target="_blank" rel="noopener"></a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a> <button type="button" id="pclose">Close</button></span></div></div>
 <div id="menu" hidden><header><h2></h2><button type="button" class="x">Close</button></header><p></p><ol></ol></div>
-<div id="bigmap" hidden><canvas aria-label="Map of central London"></canvas><div class="info"></div><div class="bar"><button type="button" data-map="in" aria-label="Zoom in">+</button><button type="button" data-map="out" aria-label="Zoom out">−</button><button type="button" data-map="me">Find me</button><button type="button" data-map="clear">Clear waypoint</button><button type="button" data-map="close">Close</button></div><div class="how">Click to set a waypoint · drag to move · scroll to zoom · right-click clears · M or Esc closes</div></div>
+<div id="bigmap" hidden><canvas aria-label="Map of central London"></canvas><div class="info"></div><div class="bar"><button type="button" data-map="in" aria-label="Zoom in">+</button><button type="button" data-map="out" aria-label="Zoom out">−</button><button type="button" data-map="travel" aria-pressed="false">Travel here</button><button type="button" data-map="me">Find me</button><button type="button" data-map="clear">Clear waypoint</button><button type="button" data-map="close">Close</button></div><div class="how">Click to set a waypoint · Travel mode jumps on click · drag to move · scroll to zoom · right-click clears · M or Esc closes</div></div>
 <div id="fade"></div>
 <div id="touch">
   <div id="stick"><div id="knob"></div></div>

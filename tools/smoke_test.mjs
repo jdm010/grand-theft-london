@@ -94,6 +94,21 @@ try {
     await page.keyboard.press('p'); await page.waitForTimeout(500);
     ok(await page.evaluate(() => __game.menu.open), 'P opens the phone');
     await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+    // map fast travel
+    const travel = await page.evaluate(() => { const p = __game.player, before = [p.x, p.z]; const ok = __game.cityMap.travelTo(120, -700); return { ok, before, after: [p.x, p.z] }; });
+    ok(travel.ok && Math.hypot(travel.after[0] - 120, travel.after[1] + 700) < 180 && Math.hypot(travel.after[0] - travel.before[0], travel.after[1] - travel.before[1]) > 100, `map Travel mode jumps the player to the clicked area (${Math.round(travel.after[0])}, ${Math.round(travel.after[1])})`);
+    // automatic day/night and weather progression
+    const auto = await page.evaluate(() => { const s0 = __game.state, c0 = __game.worldCycle; __game.advanceAuto(420); const n1 = __game.state.night; __game.advanceAuto(210); const n2 = __game.state.night; const c2 = __game.worldCycle; return { n0: s0.night, n1, n2, phase: c2.phase, weatherT: c2.weatherT, w0: c0.weatherT }; });
+    ok(auto.n0 === false && auto.n1 === true && auto.n2 === false, `day/night cycles automatically (${auto.n0} → ${auto.n1} → ${auto.n2}, phase ${auto.phase.toFixed(2)})`);
+    ok(auto.weatherT !== auto.w0 || auto.phase > 0, `weather clock advances automatically (timer ${auto.w0} → ${auto.weatherT})`);
+    // swimming physics: teleport into the Thames and move
+    const swim = await page.evaluate(() => { __game.teleport(520, -200, 0); __game.sim(0.5); const a = { swim: __game.player.swim, y: __game.player.m.position.y, ry: __game.player.m.rotation.x, gy: __game.player.gy }; return a; });
+    ok(swim.swim === true && swim.ry > 0.4 && Math.abs(swim.y - swim.gy) < 1.2, `player floats/swims prone in water (swim=${swim.swim}, tilt=${swim.ry.toFixed(2)}, y=${swim.y.toFixed(2)})`);
+    // Tube cutscene: open Westminster's Tube menu, choose the nearest station, watch the cutscene transition
+    const tube = await page.evaluate(() => { __game.teleport(297.4, -340.5, 0); __game.sim(0.1); const s = __game.town.stations.find(o => o.name === 'Westminster'); __game.town.tubeMenu(s); const first = document.querySelector('#menu ol button'); const label = first ? first.querySelector('span').textContent : ''; if (first) first.click(); return { label, tube: document.getElementById('fade').classList.contains('tube'), text: document.getElementById('fade').textContent }; });
+    ok(tube.tube && /UNDERGROUND/.test(tube.text) && /Mind the gap/.test(tube.text), `Tube journey plays a carriage cutscene to ${tube.label}`);
+    await page.waitForTimeout(3700);
+    ok(await page.evaluate(() => !document.getElementById('fade').classList.contains('on')), 'Tube cutscene finishes and returns to the street');
     ok(errors.length === 0, 'no console or page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
     await page.close();
   }

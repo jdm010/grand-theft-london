@@ -476,10 +476,10 @@ const wallGrid = new Map();   // river-wall segments, filled when the walls are 
 function roadGap(x, z) { let d = 1e9, qx = x, qz = z; for (const s of gGet(rGrid, x, z)) { if (s[4] < 5) continue; const q = closestOnSeg(s[0], s[1], s[2], s[3], x, z), g = Math.hypot(q[0] - x, q[1] - z) - (s[4] / 2 - 0.2); if (g < d) { d = g; qx = q[0]; qz = q[1]; } } return [d, qx, qz]; }
 function collide(o, r) {
   let nx = 0, nz = 0, hit = false;
-  let b = buildingAt(o.x, o.z);
+  let b = solidAt(o.x, o.z);
   const gap = b && !b.hand ? roadGap(o.x, o.z) : null; if (gap && gap[0] <= 0) b = null;   // an archway or passage
-  if (b) { let best = 1e9, bx = 0, bz = 0; const p = b.p;
-    for (let i = 0; i < p.length; i++) { const a = p[i], c = p[(i + 1) % p.length]; const q = closestOnSeg(a[0], a[1], c[0], c[1], o.x, o.z); const d = Math.hypot(q[0] - o.x, q[1] - o.z); if (d < best) { best = d; bx = q[0]; bz = q[1]; } }
+  if (b) { let best = 1e9, bx = 0, bz = 0; const ps = b.solids && b.solids.length ? b.solids : [b.p];
+    for (const p of ps) for (let i = 0; i < p.length; i++) { const a = p[i], c = p[(i + 1) % p.length]; const q = closestOnSeg(a[0], a[1], c[0], c[1], o.x, o.z); const d = Math.hypot(q[0] - o.x, q[1] - o.z); if (d < best) { best = d; bx = q[0]; bz = q[1]; } }
     if (gap && gap[0] < best) { const l = Math.hypot(gap[1] - o.x, gap[2] - o.z) || 1; bx = o.x + (gap[1] - o.x) / l * gap[0]; bz = o.z + (gap[2] - o.z) / l * gap[0]; best = Math.hypot(bx - o.x, bz - o.z); }
     const d = best || 1e-3; nx = (bx - o.x) / d; nz = (bz - o.z) / d; o.x = bx + nx * (r + 0.05); o.z = bz + nz * (r + 0.05); hit = true; }
   for (let i = ci(o.x - r); i <= ci(o.x + r); i++) for (let j = ci(o.z - r); j <= ci(o.z + r); j++) {
@@ -782,6 +782,16 @@ for (const b of buildings) {
 }
 // where a roof stands over (x, z), how high it reaches
 const roofAt = (b, x, z) => { let y = 0; if (b.roofs) for (const r of b.roofs) if (pip(r.lo, x, z)) y = Math.max(y, r.y1); return y; };
+// Ground-level building solids for collision: use the actual ground-floor prism footprints (after archways were cut,
+// roofs split off and mapped parts added) instead of the full OSM outline. Passages stay walkable, overhanging upper
+// floors no longer block the pavement, and buildings without LiDAR fall back to their footprint.
+eGrid.clear();
+for (const b of buildings) {
+  const prisms = b.prisms && b.prisms.length ? b.prisms : (b.p && b.p.length >= 3 ? [[b.p, 0, b.h]] : []);
+  b.solids = prisms.filter(([poly, y0, y1]) => poly && poly.length >= 3 && y0 <= 1.4 && y1 > 1.0).map(([poly]) => poly);
+  for (const poly of b.solids) for (let i = 0; i < poly.length; i++) { const a = poly[i], c = poly[(i + 1) % poly.length]; gAdd(eGrid, Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.max(a[0], c[0]), Math.max(a[1], c[1]), [a[0], a[1], c[0], c[1], !!b.hand]); }
+}
+function solidAt(x, z) { for (const b of gGet(bGrid, x, z)) { if (x < b.bb[0] || x > b.bb[2] || z < b.bb[1] || z > b.bb[3]) continue; const ps = b.solids || EMPTY; for (let i = 0; i < ps.length; i++) if (pip(ps[i], x, z)) return b; } return null; }
 
 // which walls look onto Whitehall, so they can be given proper government fronts
 const whitehallWalls = [], statueSites = buildings.filter(b => b.n === 'Earl Roberts' || b.n === 'Viscount Wolseley');
@@ -1831,6 +1841,7 @@ await breathe(78, 'Carving stonework');
     const bb = b.bb, inside = e => [0, 2].every(i => e[i] >= bb[0] - 0.5 && e[i] <= bb[2] + 0.5 && e[i + 1] >= bb[1] - 0.5 && e[i + 1] <= bb[3] + 0.5);
     for (const [k, list] of eGrid) if (list.some(inside)) eGrid.set(k, list.filter(e => !inside(e)));   // drop the old solid outline
     b.prisms = [];
+    b.solids = [];
     const a = -axis, ca = Math.cos(a), sa = Math.sin(a); const edges = [-w / 2, ...openings.flatMap(([ox, ow]) => [ox - ow / 2, ox + ow / 2]).sort((p, q) => p - q), w / 2];
     for (let i = 0; i < edges.length; i += 2) { const x0 = edges[i], x1 = edges[i + 1], c = [[x0, -d / 2], [x1, -d / 2], [x1, d / 2], [x0, d / 2]].map(([u, v]) => [x + u * ca + v * sa, z - u * sa + v * ca]);   // solid piers, open archways
       for (let k = 0; k < 4; k++) { const p = c[k], q = c[(k + 1) % 4]; gAdd(eGrid, Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1]), [p[0], p[1], q[0], q[1], true]); } }
@@ -1845,7 +1856,7 @@ await breathe(78, 'Carving stonework');
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.center.set(0.5, 0.5); t.rotation = Math.PI / 2; const flagMat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, side: THREE.DoubleSide });
       for (const s of [-1, 1]) for (const o of [-1, 0, 1]) { const f = new THREE.PlaneGeometry(0.95, 2.7, 8, 10), v = f.attributes.position; for (let i = 0; i < v.count; i++) v.setZ(i, Math.sin(v.getX(i) * 13) * 0.07 * (0.7 - v.getY(i) * 0.4)); f.computeVertexNormals(); const mesh = add(g, f, flagMat, s * 1.72, 3.4, o * 1.2); mesh.rotation.y = s * PI / 2; mesh.rotation.z = s * 0.02; } } gAdd(tGrid, p.x - 3, p.z - 3, p.x + 3, p.z + 3, [p.x, p.z, 2.6]); } }
   // Piccadilly Circus: the winged statue on its fountain, and a bank of bright screens
-  { const p = LM['Piccadilly Circus']; const f0 = find('Shaftesbury Memorial Fountain'); if (f0) f0.prisms = [];
+  { const p = LM['Piccadilly Circus']; const f0 = find('Shaftesbury Memorial Fountain'); if (f0) { f0.prisms = []; f0.solids = []; }
     if (p) { sites.piccadilly = { x: -256, y: hAt(-256, -950), z: -950 }; const g = group(-256, -950), alu = std(0xb9bec2, { metalness: 0.8, roughness: 0.35 }), bz = std(0x4d5a48, { metalness: 0.4, roughness: 0.55 });
       add(g, new THREE.CylinderGeometry(4.2, 4.6, 0.8, 8), pale, 0, 0.4, 0); add(g, new THREE.CylinderGeometry(2.2, 2.6, 1.2, 8), bz, 0, 1.4, 0); add(g, new THREE.CylinderGeometry(0.55, 1.1, 3.4, 8), bz, 0, 3.7, 0);
       
@@ -3123,7 +3134,15 @@ function makePerson(kind) {
   const g = new THREE.Group(); g.add(inner); g.userData = { by, phase: rand() * TAU, blend: 0, run: 0, idle: rand() * 10, tall: P.tall, swing: 0.75 + rand() * 0.5, lean: (rand() - 0.4) * 0.07, phone: P.phone }; scene.add(g); animPerson(g, 0, 0.001, false); return g;
 }
 function animPerson(m, speed, dt, far) {
-  const u = m.userData; if (far) return; if (u.real) { folk.animate(m, speed, dt); return; } const k = Math.min(1, dt * 8);
+  const u = m.userData; if (far) return; if (u.swim) {
+    u.phase += dt * (2.4 + speed * 1.3); const s = Math.sin(u.phase), c = Math.cos(u.phase);
+    if (u.real) { folk.animate(m, speed * 0.55, dt); return; }
+    u.blend = 1; u.run = 0; const b = u.by; b.legL.rotation.x = s * 0.38; b.legR.rotation.x = -s * 0.38; b.shinL.rotation.x = Math.max(0, c) * 0.4; b.shinR.rotation.x = Math.max(0, -c) * 0.4;
+    b.armL.rotation.set(-1.15 - s * 0.85, 0, 0.3); b.armR.rotation.set(-1.15 + s * 0.85, 0, -0.3);
+    b.foreL.rotation.x = -0.35 + Math.max(0, -s) * 0.45; b.foreR.rotation.x = -0.35 + Math.max(0, s) * 0.45;
+    b.hips.position.y = 0.95; b.hips.rotation.set(0, 0, 0); b.chest.rotation.set(-0.08, -s * 0.06, 0); b.head.rotation.set(-0.5, 0, 0); return;
+  }
+  if (u.real) { folk.animate(m, speed, dt); return; } const k = Math.min(1, dt * 8);
   u.blend += ((speed > 0.2 ? 1 : 0) - u.blend) * k; u.run += (clamp((speed - 2.4) / 2.5, 0, 1) - u.run) * k; u.idle += dt;
   u.phase += dt * (speed > 0.2 ? speed * TAU / ((1.55 + u.run * 1.1) * u.tall) : 0);   // stride matched to ground speed, so feet don't skate
   const b = u.by, w = u.blend, r = u.run, p = u.phase, s = Math.sin(p), c = Math.cos(p), amp = w * (0.48 + r * 0.42), breathe = Math.sin(u.idle * 1.7) * 0.012;
@@ -3258,7 +3277,7 @@ function settle(o) { o.gy = o.swim ? waterY(o.x, o.z) : groundAt(o.x, o.z, o.gy 
 const ride = (o, dt) => { const y = settle(o); o.sy = o.sy === undefined || Math.abs(y - o.sy) > 1.2 ? y : o.sy + (y - o.sy) * Math.min(1, dt * 18); return o.sy; };
 const cars = [], peds = []; let carIds = 0;
 const player = { x: 0, z: 0, h: 0, car: null, swim: false, m: makePerson(PLAYER_KIND), spd: 0 };
-function newCar(kind, forceType) { const type = forceType || (kind === 'police' ? 'police' : pickType()); const c = { id: ++carIds, kind, type, m: makeCarMesh(type), x: 0, z: 0, h: 0, vx: 0, vz: 0, spd: 0, mode: 'ai', driver: true, rail: null, tSpeed: 9 + rand() * 5, steer: 0, block: 0, ghost: 0, stuck: 0, rev: 0, sink: 0, y: 0, wheel: 0, maxV: kind === 'police' ? 40 : type === 'bus' ? 24 : 44 }; if (type === 'bus') c.tSpeed = 6 + rand() * 2; cars.push(c); return c; }
+function newCar(kind, forceType) { const type = forceType || (kind === 'police' ? 'police' : pickType()); const c = { id: ++carIds, kind, type, m: makeCarMesh(type), x: 0, z: 0, h: 0, vx: 0, vz: 0, spd: 0, mode: 'ai', driver: true, rail: null, tSpeed: 9 + rand() * 5, steer: 0, block: 0, ghost: 0, stuck: 0, rev: 0, sink: 0, y: 0, wheel: 0, maxV: kind === 'police' ? 40 : type === 'bus' ? 24 : 44, spawnGrace: 0, nearDetail: false }; if (type === 'bus') c.tSpeed = 6 + rand() * 2; cars.push(c); return c; }
 function rejoin(c) {
   const v = netVertex(carNet, c.x, c.z); if (!v) return; const [li, i] = v, p = carNet.lines[li].p, a = p[i];
   const along = k => k >= 0 && k < p.length ? (p[k][0] - a[0]) * Math.sin(c.h) + (p[k][1] - a[1]) * Math.cos(c.h) : -1e9;
@@ -3272,7 +3291,24 @@ function rejoin(c) {
 const armedDot = new THREE.MeshBasicMaterial({ color: 0xffd400 });
 function arm(c) { c.armed = true; const dot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.03, 20), armedDot); dot.position.set(0, c.m.userData.pips[0].parent.position.y - 0.035, -0.95); c.m.add(dot); note('Armed response unit on its way'); }
 function removeCar(c) { scene.remove(c.m); cars.splice(cars.indexOf(c), 1); }
-function placeAiCar(c) { c.held = null; const st = spawnOnNet(carNet, player.x, player.z, 90, 230); if (!st) return false; c.rail = st; c.mode = 'ai'; c.driver = true; c.ox = c.oz = c.dodge = c.dodging = 0; c.pass = c.who = null; c.spd = c.tSpeed; c.px = c.sy = c.q = c.pitch = undefined; c.dmg = 0; c.over = c.air = false; c.busWait = 0; c.busScan = 0; c.lastStop = null; const o = railPos(carNet, st, carNet.lines[st.li].w / 4, {}); c.gy = carNet.lines[st.li].br ? undefined : hAt(o.x, o.z) + 0.1; c.x = o.x; c.z = o.z; c.h = Math.atan2(o.dx, o.dz); c.vx = c.vz = 0; return true; }
+function aiSpawnSpot() {
+  // Prefer a road out of the camera's clear view cone and beyond the detailed-car LOD, so traffic never pops in close
+  // in front of the player or materialises on top of an existing vehicle.
+  const px = player.x, pz = player.z, fx = Math.sin(camYaw), fz = Math.cos(camYaw);
+  for (let tries = 0; tries < 45; tries++) {
+    const st = spawnOnNet(carNet, player.x, player.z, 115, 235); if (!st) continue;
+    const o = railPos(carNet, st, carNet.lines[st.li].w / 4, {});
+    const d = Math.hypot(o.x - player.x, o.z - player.z); if (d < 125) continue;
+    if (cars.some(q => Math.hypot(q.x - o.x, q.z - o.z) < 12)) continue;
+    const dx = o.x - px, dz = o.z - pz, l = Math.hypot(dx, dz) || 1;
+    const inFront = (dx * fx + dz * fz) / l > 0.25;
+    if (inFront && clearLine(px, pz, o.x, o.z)) continue;   // visible spawn in front: try another point
+    return { st, o };
+  }
+  return null;
+}
+function placeAiCar(c) { c.held = null; const spot = aiSpawnSpot(); if (!spot) return false; const { st, o } = spot; c.rail = st; c.mode = 'ai'; c.driver = true; c.ox = c.oz = c.dodge = c.dodging = 0; c.pass = c.who = null; c.spd = c.tSpeed; c.px = c.sy = c.q = c.pitch = undefined; c.dmg = 0; c.over = c.air = false; c.busWait = 0; c.busScan = 0; c.lastStop = null; c.spawnGrace = 3;
+  c.gy = carNet.lines[st.li].br ? undefined : hAt(o.x, o.z) + 0.1; c.x = o.x; c.z = o.z; c.h = Math.atan2(o.dx, o.dz); c.vx = c.vz = 0; return true; }
 function newPed() { const p = { m: makePerson(1 + ((rand() * (CIVILIANS - 1)) | 0)), x: 0, z: 0, y: 0, h: 0, mode: 'rail', rail: null, off: 0, spd: 1.2 + rand() * .5, vx: 0, vy: 0, vz: 0, t: 0, cur: 0 }; if (rand() < 0.72) { p.brolly = new THREE.Mesh(brollyGeo, brollyMats[(rand() * brollyMats.length) | 0]); p.brolly.castShadow = true; p.brolly.visible = wetU.value > 0; p.m.add(p.brolly); p.m.userData.brolly = p.brolly; } peds.push(p); return p; }
 function placePed(p, minD) { const st = spawnOnNet(pedNet, player.x, player.z, minD, 140); if (!st) return false; p.hp = undefined; p.struck = p.angry = false; p.m.userData.act = null; p.rail = st; p.mode = 'rail'; p.gy = p.px = p.sy = p.q = undefined; p.ox = p.oz = 0; p.off = (rand() < .5 ? -1 : 1) * (pedNet.lines[st.li].w / 2 + 1.4); p.y = 0; p.m.rotation.set(0, 0, 0); const o = railPos(pedNet, st, p.off, {}); p.x = o.x; p.z = o.z; p.m.position.set(p.x, settle(p), p.z); return true; }
 
@@ -3358,6 +3394,24 @@ function big(txt, sub, color) { $('big').innerHTML = txt + (sub ? '<small>' + su
 const headlight = new THREE.SpotLight(0xfff2d0, 0, 80, 0.5, 0.55, 1.2); scene.add(headlight, headlight.target);
 function setNight(v) { night = v; applyAtmosphere(); }
 function setRain(v) { raining = v; applyAtmosphere(); }
+// Slow automatic day/night and weather cycles. Manual toggles (N/R, phone) pause the corresponding cycle for two
+// minutes so a deliberate override sticks, then the world resumes its own rhythm.
+const AUTO = { dayLen: 720, phase: 0.20, weatherT: 55, night: true, rain: true, pauseNight: 0, pauseRain: 0 };
+function autoAtmosphere(dt) {
+  AUTO.pauseNight = Math.max(0, AUTO.pauseNight - dt);
+  if (AUTO.pauseNight <= 0) {
+    AUTO.phase = (AUTO.phase + dt / AUTO.dayLen) % 1;
+    const wantNight = AUTO.phase >= 0.72 || AUTO.phase < 0.02;
+    if (wantNight !== night) { setNight(wantNight); if (started) big(wantNight ? 'Night falls' : 'Morning', wantNight ? 'Street lamps come on' : 'A new day in London', '#8fb7ff'); }
+  }
+  AUTO.pauseRain = Math.max(0, AUTO.pauseRain - dt);
+  if (AUTO.pauseRain <= 0) {
+    AUTO.weatherT -= dt;
+    if (AUTO.weatherT <= 0) { const wantRain = !raining; setRain(wantRain); AUTO.weatherT = wantRain ? 22 + rand() * 26 : 45 + rand() * 55; if (started) big(wantRain ? 'Rain' : 'Dry spell', wantRain ? 'Showers rolling in' : 'Skies clearing', '#8fb7ff'); }
+  }
+}
+function manualNight(v) { AUTO.pauseNight = 120; setNight(v); }
+function manualRain(v) { AUTO.pauseRain = 120; setRain(v); }
 function applyAtmosphere() {
   const v = night, r = raining;
   skyU.top.value.set(v ? 0x0b1630 : 0x2f6fc0); skyU.mid.value.set(v ? 0x1b2847 : 0x82b4e4); skyU.hor.value.set(v ? 0x3d3a55 : 0xe6e0d4); skyU.glow.value = v ? 0 : 1; skyU.uRain.value = r ? 1 : 0;
@@ -3458,7 +3512,7 @@ addEventListener('keydown', e => { if (go.disabled) return;   /* the city is sti
   if (cityMap.open) { e.preventDefault(); if (!e.repeat || e.code.startsWith('Arrow') || /^Key[WASD]$/.test(e.code)) cityMap.key(e.code); return; }
   if (e.repeat) { keys[e.code] = true; return; } keys[e.code] = true;
   if (started) { if (e.code === 'KeyM') { letGo(); menu.close(); cityMap.show(); } if (e.code === 'KeyP') town.phone(); }
-  if (e.code === 'KeyE') interact(); if (e.code === 'KeyQ') horn(); if (e.code === 'KeyJ' && started && !town.inside) toWhitehall(); if (e.code === 'KeyT') { setStyle(!styleU.value); big(styleU.value ? 'Soft style' : 'Original style', 'T to switch', '#ffb020'); } if (e.code === 'KeyN') setNight(!night); if (e.code === 'KeyR') setRain(!raining); if (e.code === 'KeyU') toggleSound(); if (e.code === 'KeyG') { if (!HIGH) { GFX = PHONE ? 'full' : 'smart'; setQuality(true); } else if (GFX === 'smart') { GFX = 'full'; setQuality(true); } else setQuality(false); }
+  if (e.code === 'KeyE') interact(); if (e.code === 'KeyQ') horn(); if (e.code === 'KeyJ' && started && !town.inside) toWhitehall(); if (e.code === 'KeyT') { setStyle(!styleU.value); big(styleU.value ? 'Soft style' : 'Original style', 'T to switch', '#ffb020'); } if (e.code === 'KeyN') manualNight(!night); if (e.code === 'KeyR') manualRain(!raining); if (e.code === 'KeyU') toggleSound(); if (e.code === 'KeyG') { if (!HIGH) { GFX = PHONE ? 'full' : 'smart'; setQuality(true); } else if (GFX === 'smart') { GFX = 'full'; setQuality(true); } else setQuality(false); }
   if (e.code === 'KeyV' && started && !town.inside) showPhoto(); if (e.code === 'Escape' && photoOpen) closePhoto(); if (e.code === 'KeyH') { showHelp = !showHelp; $('help').hidden = !showHelp; }
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; });
@@ -3778,6 +3832,7 @@ function followRail(o, net, off, dist, dt, next) {
 let started = false, now = 0, last = performance.now(), spawnT = 0;
 const tmp = {};
 function update(dt) {
+  autoAtmosphere(dt);
   town.update(dt);
   if (town.inside) return updateIndoors(dt);
   cityMap.update(dt);
@@ -3796,8 +3851,12 @@ function update(dt) {
     if (isTouch && (joy.x || joy.y)) { f = -joy.y; s = joy.x; }
     if (held) f = s = 0;
     const fx = Math.sin(camYaw), fz = Math.cos(camYaw); let mx = fx * f - fz * s, mz = fz * f + fx * s; const l = Math.hypot(mx, mz);
+    const wasSwim = player.swim;
     player.swim = inWater(player.x, player.z, player.swim ? -99 : player.gy);
-    const spd = (player.swim ? 2.6 : (K('ShiftLeft') || K('ShiftRight') || (isTouch && l > 0.95)) ? 6.5 : 1.7);
+    if (player.swim !== wasSwim) { if (player.swim) { burst(260, 0.8, 0.2, 0.14); big('Swimming', 'WASD to swim · reach the bank to climb out', '#7fd3ff'); } else burst(180, 0.8, 0.12, 0.08); }
+    player.swimKick = Math.max(0, (player.swimKick || 0) - dt);
+    if (player.swim && K('Space') && !held && player.swimKick <= 0) { player.swimKick = 0.55; burst(420, 0.8, 0.09, 0.1); }
+    const spd = player.swim ? (2.1 + player.swimKick * 1.8 + ((K('ShiftLeft') || K('ShiftRight')) ? 0.7 : 0)) : (K('ShiftLeft') || K('ShiftRight') || (isTouch && l > 0.95)) ? 6.5 : 1.7;
     if (l > 0.05) { mx /= Math.max(1, l); mz /= Math.max(1, l); player.h += angDiff(player.h, Math.atan2(mx, mz)) * Math.min(1, dt * 10); } else mx = mz = 0;
     const gain = Math.min(1, dt * (player.jump > 0 ? 1.5 : l > 0.05 ? 9 : 14));
     player.vx = (player.vx || 0) + (mx * spd - (player.vx || 0)) * gain; player.vz = (player.vz || 0) + (mz * spd - (player.vz || 0)) * gain;
@@ -3805,13 +3864,30 @@ function update(dt) {
     if (K('Space') && !held && !player.swim && !(player.jump > 0)) { player.jump = 0.001; player.rise = 4.1; }
     if (player.jump > 0) { player.rise -= 12 * dt; player.jump += player.rise * dt; if (player.jump <= 0 || player.swim) { player.jump = 0; burst(220, 0.8, 0.16, 0.1); } }
     collide(player, 0.4);
-    for (const c of cars) if (Math.abs(player.x - c.x) <= 8 && Math.abs(player.z - c.z) <= 8) offCar(player, c, c.type === 'bus' || c.type === 'truck' || c.type === 'garbage-truck' ? 1.7 : 1.32);
+    for (const c of cars) if (c.spawnGrace <= 0 && Math.abs(player.x - c.x) <= 8 && Math.abs(player.z - c.z) <= 8) offCar(player, c, c.type === 'bus' || c.type === 'truck' || c.type === 'garbage-truck' ? 1.7 : 1.32);
     for (const p of peds) { if (!p.m.visible || p.mode === 'down') continue; const dx = player.x - p.x, dz = player.z - p.z; if (Math.abs(dx) > 0.7 || Math.abs(dz) > 0.7) continue; const d = Math.hypot(dx, dz); if (d >= 0.62 || d < 0.001) continue;
       const push = (0.62 - d) / d, theirs = player.spd > 4 ? 0.75 : 0.45; nudge(player, dx * push * (1 - theirs), dz * push * (1 - theirs)); nudge(p, -dx * push * theirs, -dz * push * theirs); }
     for (const q of gGet(standGrid, player.x, player.z)) { const dx = player.x - q[0], dz = player.z - q[1], d = Math.hypot(dx, dz); if (d < 0.62 && d > 0.001) nudge(player, dx / d * (0.62 - d), dz / d * (0.62 - d)); }
-    const py = ride(player, dt); player.m.position.set(player.x, player.swim ? py - 1.25 : py + (player.jump || 0), player.z); player.m.rotation.order = 'YXZ'; player.m.rotation.y = player.h; player.m.rotation.x += (0 - player.m.rotation.x) * Math.min(1, dt * 8); animPerson(player.m, player.jump > 0 ? 0.6 : player.spd, dt, false);
+    const py = ride(player, dt);
+    if (player.swim) {
+      const bob = Math.sin(now * 2.1) * 0.065, stroke = Math.sin(now * 2.8) * 0.05;
+      player.m.position.set(player.x, py - 0.52 + bob, player.z);
+      player.m.rotation.order = 'YXZ'; player.m.rotation.y = player.h;
+      player.m.rotation.x += (1.02 + stroke - player.m.rotation.x) * Math.min(1, dt * 4.5);
+      player.m.rotation.z += ((player.h - player.m.rotation.y) * 0 - Math.sin(now * 2.1) * 0.06 - player.m.rotation.z) * Math.min(1, dt * 4);
+      player.m.userData.swim = true;
+      animPerson(player.m, player.spd, dt, false);
+    } else {
+      player.m.userData.swim = false;
+      player.m.position.set(player.x, py + (player.jump || 0), player.z);
+      player.m.rotation.order = 'YXZ'; player.m.rotation.y = player.h;
+      player.m.rotation.x += (0 - player.m.rotation.x) * Math.min(1, dt * 8);
+      player.m.rotation.z += (0 - player.m.rotation.z) * Math.min(1, dt * 8);
+      animPerson(player.m, player.jump > 0 ? 0.6 : player.spd, dt, false);
+    }
   }
   for (const c of cars.slice()) {
+    if (c.spawnGrace > 0) c.spawnGrace = Math.max(0, c.spawnGrace - dt);
     if (c.sink) { c.sink += dt; c.y -= dt * 1.6; c.vx *= 0.95; c.vz *= 0.95; c.x += c.vx * dt; c.z += c.vz * dt;
       if (c === player.car && c.sink > 1.2) { player.car = null; player.x = c.x; player.z = c.z; player.swim = true; player.gy = waterY(c.x, c.z); player.px = undefined; player.m.visible = true; }
       if (c.sink > 5) { removeCar(c); continue; } }
@@ -3860,6 +3936,7 @@ function update(dt) {
   if (player.car) player.gy = player.car.gy;
   for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
     const a = cars[i], b = cars[j]; if (a.mode === 'ai' && b.mode === 'ai') continue;
+    if (a.spawnGrace > 0 || b.spawnGrace > 0) continue;
     if (Math.abs(b.x - a.x) > 12 || Math.abs(b.z - a.z) > 12) continue;
     let d = 1e9, dx = 0, dz = 0, ia = 0, ib = 0; for (const i of hull(a)) for (const j of hull(b)) { const ex = b.x + Math.sin(b.h) * j - a.x - Math.sin(a.h) * i, ez = b.z + Math.cos(b.h) * j - a.z - Math.cos(a.h) * i, e = Math.hypot(ex, ez); if (e < d) { d = e; dx = ex; dz = ez; ia = i / reach(a); ib = j / reach(b); } }
     if (d > 2.3 || d < 0.01) continue;
@@ -3923,7 +4000,9 @@ function render(dt) {
     else if (!c.sink) { c.m.rotation.z = 0; const fx = Math.sin(c.h) * 1.7, fz = Math.cos(c.h) * 1.7; const tilt = clamp(Math.atan2(groundAt(c.x - fx, c.z - fz, c.gy) - groundAt(c.x + fx, c.z + fz, c.gy), 3.4), -0.22, 0.22); c.m.rotation.x += (tilt - c.m.rotation.x) * Math.min(1, dt * 12); } const w = c.m.userData.wheels; c.wheel += (c.spd || 0) * dt / 0.34;
     const near = Math.hypot(c.x - player.x, c.z - player.z) < VIEW(220, 500), camD = Math.hypot(c.x - camera.position.x, c.z - camera.position.z), closeWheels = c === pc || camD < VIEW(70, 150);
     // regular cars switch to the shared instanced proxy beyond the detailed LOD; buses keep their own two-level model
-    const detailed = c === pc || c.type === 'bus' || camD < VIEW(60, 140);
+    const detailRange = c.nearDetail ? VIEW(65, 155) : VIEW(60, 140);
+    const detailed = c === pc || c.type === 'bus' || camD < detailRange;
+    c.nearDetail = detailed && c.type !== 'bus' && c !== pc;
     c.m.visible = (near || c === pc) && detailed;
     if (!detailed && near && !c.sink) farCars.push(c);
     for (let i = 0; i < w.length; i++) { w[i].rotation.x = c.wheel; if (i < 2) w[i].rotation.y = c.mode === 'ai' ? 0 : c.steer * 0.45; w[i].visible = closeWheels; }
@@ -3998,6 +4077,7 @@ function hud(dt) {
   if (started && indoors) hint = town.hint(); else if (started) { if (pc) { if (pc.over) hint = isTouch ? 'Press Go to flip back over' : '<kbd>W</kbd> flip back over'; else if (Math.hypot(pc.vx, pc.vz) < 9 && !isTouch) hint = '<kbd>E</kbd> get out'; } else if (!player.swim) { let nearC = null; for (const c of cars) { if (!c.sink && Math.hypot(c.x - player.x, c.z - player.z) < 5) { nearC = c; break; } }
     if (nearC) hint = isTouch ? 'Tap Get in' : '<kbd>E</kbd> get in'; const there = town.hint(); if (there) hint = there; }
     if (!hint && !photoOpen && photos.length && !isTouch) { for (const p of photos) if (Math.hypot(p[0] - player.x, p[1] - player.z) < 20) { hint = '<kbd>V</kbd> real street photo here'; break; } }
+    if (!hint && player.swim) hint = isTouch ? 'Swim to the bank to climb out' : 'Swim with <kbd>W</kbd> · <kbd>Shift</kbd> faster · <kbd>Space</kbd> kick · reach the bank to climb out';
     if (!hint && nearStop) { const routes = nearStop.lines.length ? ' · ' + escHtml(nearStop.lines.slice(0, 5).join(', ')) + (nearStop.lines.length > 5 ? '…' : '') : ''; hint = 'Bus stop: ' + escHtml(nearStop.name) + (nearStop.letter ? ' (' + escHtml(nearStop.letter) + ')' : '') + routes; }
     if (!hint && nearCycle) hint = 'Santander Cycles: ' + escHtml(nearCycle.name) + ' · ' + nearCycle.bikes + ' bikes · ' + nearCycle.empty + ' free docks';
     if (!hint && nearListed) { const gn = nearListed.grade || 'II', ln = nearListed.name ? ': ' + escHtml(nearListed.name.length > 64 ? nearListed.name.slice(0, 61) + '…' : nearListed.name) : ''; hint = 'Grade ' + escHtml(gn) + ' listed' + ln; }
@@ -4094,7 +4174,7 @@ function note(text) { $('note').textContent = text; $('note').classList.add('on'
     seated(x, y, z, h, r) { const P = PEOPLE[1 + (r * (CIVILIANS - 1) | 0)]; return P.real === undefined ? null : folk.place(P.real, 'sit', x, y, z, h, P.tall); },
     holdIn(m, thing) { if (m.userData.real) folk.hold(m, thing); else { thing.position.set(0, -0.28, 0); m.userData.by.foreR.add(thing); } },
 
-    toggle(what) { if (what === 'night') setNight(!night); else setRain(!raining); },
+    toggle(what) { if (what === 'night') manualNight(!night); else manualRain(!raining); },
     // the nearest stretch of road: the point on it beside you, and which way it runs
     kerb(reach = 35) { let best = null, bd = reach; for (const dx of [-CELL, 0, CELL]) for (const dz of [-CELL, 0, CELL]) for (const [li, i] of gGet(carNet.sg, player.x + dx, player.z + dz)) { const L = carNet.lines[li], a = L.p[i], b = L.p[i + 1], q = closestOnSeg(a[0], a[1], b[0], b[1], player.x, player.z), d = Math.hypot(q[0] - player.x, q[1] - player.z); if (d < bd) { bd = d; best = { L, q, h: Math.atan2(b[0] - a[0], b[1] - a[1]) }; } } return best; },
     roadBeside() { return !!G.kerb(); },
@@ -4103,7 +4183,27 @@ function note(text) { $('note').textContent = text; $('note').classList.add('on'
       const h = L.ow ? k.h + (L.ow < 0 ? PI : 0) : k.h + (side < 0 ? PI : 0);
       let x = q[0] + sx * side * L.w / 4, z = q[1] + sz * side * L.w / 4;
       for (const m of [0, 6, -6, 12, -12]) { const px = q[0] + sx * side * L.w / 4 + Math.sin(h) * m, pz = q[1] + sz * side * L.w / 4 + Math.cos(h) * m; if (!cars.some(c => Math.hypot(c.x - px, c.z - pz) < 5.5)) { x = px; z = pz; break; } }
-      const c = newCar('civ', type); Object.assign(c, { x, z, h, mode: 'loose', driver: false, gy: L.br ? undefined : hAt(x, z) + 0.1 }); return c; }
+      const c = newCar('civ', type); Object.assign(c, { x, z, h, mode: 'loose', driver: false, gy: L.br ? undefined : hAt(x, z) + 0.1 }); return c; },
+    // Instant map travel: snaps clicks out of buildings to the nearest open spot/road, moves the car too, and streams
+    // the destination immediately. Called by the full map's Travel mode (or Shift+click).
+    fastTravel(x, z) {
+      x = clamp(x, -WORLD + 4, WORLD - 4); z = clamp(z, -WORLD + 4, WORLD - 4);
+      const openAt = (px, pz) => Math.abs(px) < WORLD - 4 && Math.abs(pz) < WORLD - 4 && !buildingAt(px, pz) && !solidAt(px, pz);
+      if (!openAt(x, z)) {
+        const g = roadGap(x, z); if (g[0] < 1e9) { const qx = g[1], qz = g[2]; if (openAt(qx, qz)) { x = qx; z = qz; } }
+      }
+      if (!openAt(x, z)) {
+        search: for (let r = 4; r <= 120; r += 4) for (let k = 0; k < 24; k++) { const a = k / 24 * TAU, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (openAt(px, pz)) { x = px; z = pz; break search; } }
+      }
+      if (!openAt(x, z)) return false;
+      const c = player.car;
+      if (c) {
+        const v = netVertex(carNet, x, z);
+        if (v) { const L = carNet.lines[v[0]], i = v[1], a = L.p[i], b = L.p[i + 1] || L.p[i - 1], face = L.ow || 1, h = Math.atan2((b[0] - a[0]) * face, (b[1] - a[1]) * face);
+          x = a[0]; z = a[1]; Object.assign(c, { x, z, h, vx: 0, vz: 0, spd: 0, steer: 0, gy: undefined, sy: undefined, q: undefined, px: undefined, ends: null }); place(x, z, h); stream(player.x, player.z, TELEPORT_BUILD_MS); big('Travelled', 'Fast travel', '#ffb020'); return true; }
+      }
+      teleport(x, z, camYaw); camPitch = 0.16; big('Travelled', 'Fast travel', '#ffb020'); return true;
+    }
   };
   menu = G.menu = createMenu(); G.city = town = createCity(G); G.map = cityMap = createCityMap(G); }
 stream(player.x, player.z, 1e9);
@@ -4132,7 +4232,7 @@ function bakeFacades(box) {
 window.__game = { get town() { return town; }, get cityMap() { return cityMap; }, get menu() { return menu; }, interact, teleport, step(dt) { started = true; $('start').hidden = true; tick(dt); }, camera, keys, update, collide, buildingAt, inWaterRaw, onRoad, carNet, toggleCar, cells: { eGrid, tGrid, wallGrid, GW, ci }, SPAWN,
   // advance the simulation without waiting for the screen, for testing
   sim(seconds, each) { started = true; $('start').hidden = true; const dt = 1 / 60; for (let t = 0; t < seconds; t += dt) { now += dt; if (each && each(t) === false) break; update(dt); } },
-  get state() { return { night, raining }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, listedCount: listedInfo.length, listedMatched, osmTagged, typologySummary, typologyGrammar, groundAO: !!(A.layers && A.layers.ao), chooseBusRoute, bakeFacades, get facadeStats() { return { available: bakedFacades.size, matched: bakedFacadeMatched, built: bakedFacadeBuilt }; }, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
+  get state() { return { night, raining }; }, get worldCycle() { return { phase: AUTO.phase, weatherT: AUTO.weatherT, pauseNight: AUTO.pauseNight, pauseRain: AUTO.pauseRain }; }, advanceAuto(sec) { for (let t = 0; t < sec; t += 10) autoAtmosphere(Math.min(10, sec - t)); return { night, raining, ...AUTO }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, listedCount: listedInfo.length, listedMatched, osmTagged, typologySummary, typologyGrammar, groundAO: !!(A.layers && A.layers.ao), chooseBusRoute, bakeFacades, get facadeStats() { return { available: bakedFacades.size, matched: bakedFacadeMatched, built: bakedFacadeBuilt }; }, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
   get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, arches, info() { return renderer.info.render; } };
 requestAnimationFrame(frame);
 progress(100, 'Ready'); $('prog').hidden = true; go.disabled = false; $('goW').disabled = false; go.textContent = 'Start'; try { go.focus({ preventScroll: true }); } catch (e) { go.focus(); }

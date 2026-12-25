@@ -66,9 +66,24 @@ export function createCity(G) {
     }
   }
   const fade = document.getElementById('fade'); let trip = null;
-  function journey(title, x, z, h) { trip = { t: 0, x, z, h, moved: false }; fade.textContent = title; fade.classList.add('on'); menu.close(); }
+  function journey(title, x, z, h, opts = {}) {
+    trip = { t: 0, x, z, h, moved: false, dur: opts.dur || 1.9, at: opts.at || 0.7 };
+    fade.className = opts.tube ? 'on tube' : 'on'; fade.innerHTML = opts.html || title; menu.close();
+  }
   function ride(from, to) {
-    const [x, z] = openSpot(to.x - 1.2, to.z + 0.4, 0.5); journey('Tube to ' + to.name, x, z, Math.atan2(to.x - x, to.z - z) + PI);
+    const [x, z] = openSpot(to.x - 1.2, to.z + 0.4, 0.5);
+    const shared = (from.lines || []).filter(l => (to.lines || []).includes(l));
+    const line = shared[0] || (from.lines || [])[0] || (to.lines || [])[0] || 'London Underground';
+    const col = LINE_COLOURS[line] || '#1c3f94';
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const html = `<div class="tube-cs" style="--tube-line:${col}">
+      <div class="roundel"><i></i><b>UNDERGROUND</b></div>
+      <div class="line"><em></em>${esc(line)} line</div>
+      <div class="route">${esc(from.name)} <span>→</span> ${esc(to.name)}</div>
+      <div class="train"></div>
+      <div class="announce">Mind the gap · alighting at ${esc(to.name)}</div>
+    </div>`;
+    journey('Tube to ' + to.name, x, z, Math.atan2(to.x - x, to.z - z) + PI, { tube: true, html, dur: 3.25, at: 1.55 });
   }
   const lineNote = s => (s.lines && s.lines.length) ? ' · ' + s.lines.slice(0, 2).join(', ') + (s.lines.length > 2 ? ' +' + (s.lines.length - 2) : '') : '';
   const tubeMenu = from => menu.show('tube', () => ({ title: from.name + ' station', sub: 'Travel across London', rows: stations.filter(s => s !== from).map(s => ({ s, d: Math.hypot(s.x - from.x, s.z - from.z) })).sort((a, b) => a.d - b.d).map(({ s, d }) => ({ label: s.name, note: (d / 1000).toFixed(1) + ' km' + lineNote(s), act: () => ride(from, s) })) }));
@@ -230,7 +245,7 @@ export function createCity(G) {
     return false;
   }
   function update(dt) {
-    if (trip) { trip.t += dt; if (!trip.moved && trip.t > 0.7) { trip.moved = true; G.teleport(trip.x, trip.z, trip.h); } if (trip.t > 1.9) { fade.classList.remove('on'); trip = null; } }
+    if (trip) { trip.t += dt; if (!trip.moved && trip.t > trip.at) { trip.moved = true; G.teleport(trip.x, trip.z, trip.h); } if (trip.t > trip.dur) { fade.classList.remove('on', 'tube'); trip = null; } }
     if (menu.open && menu.kind === 'tube' && !station()) menu.close();
     look -= dt; if (look > 0 || inside) return; look = 0.25;
     near = player.car ? [] : doorsIn(player.x, player.z, 28).sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z));
