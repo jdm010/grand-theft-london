@@ -1270,6 +1270,14 @@ waterMat.onBeforeCompile = sh => { sh.uniforms.uT = waterU;
 const water = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000), waterMat); water.rotation.x = -PI / 2; water.position.y = data.th; water.receiveShadow = true; scene.add(water);
 { const uv = water.geometry.attributes.uv, pos = water.geometry.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i), pos.getY(i)); }
 waters.forEach(w => { if (w.y === data.th) return; const m = new THREE.Mesh(shapeGeo([w.p]), waterMat); m.rotation.x = -PI / 2; m.position.y = w.y; m.receiveShadow = true; scene.add(m); });
+// Non-river water bodies share one geometry/material draw instead of one mesh per pond/dock (all carry their own height).
+{ const W = waters.filter(w => w.y !== data.th); if (W.length > 1) {
+  const P = [], N = [], U = []; let anyUv = true;
+  for (const w of W) { const g = shapeGeo([w.p]); g.rotateX(-PI / 2); g.translate(0, w.y, 0); const q = g.index ? g.toNonIndexed() : g; P.push(...q.attributes.position.array); N.push(...q.attributes.normal.array); if (q.attributes.uv) U.push(...q.attributes.uv.array); else anyUv = false; q.dispose(); g.dispose(); }
+  const merged = new THREE.BufferGeometry(); merged.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); merged.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); if (anyUv) merged.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+  const mesh = new THREE.Mesh(merged, waterMat); mesh.receiveShadow = true; scene.add(mesh);
+  for (let i = scene.children.length - 1; i >= 0; i--) { const o = scene.children[i]; if (!o.isMesh || o.material !== waterMat || o === water || o === mesh) continue; scene.remove(o); o.geometry.dispose(); }
+} }
 // stone river walls from below the waterline up to the street, with a parapet along the Thames
 const riverStone = () => new THREE.MeshStandardMaterial({ map: surf.pic('river', 2, 1), normalMap: surf.pic('river_n', 2, 1), color: surf.tint('river', new THREE.Color().setRGB(0.4, 0.35, 0.28)), vertexColors: true, roughness: 0.92, side: THREE.DoubleSide });
 const quadPush = (O, a, b, c, d, ua, ub, uc, ud, col) => { for (const [v, u] of [[a, ua], [b, ub], [c, uc], [c, uc], [b, ub], [d, ud]]) { O.p.push(...v); O.u.push(...u); O.c.push(col, col, col); } };
