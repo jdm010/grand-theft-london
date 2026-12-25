@@ -70,6 +70,8 @@ try {
     const g = typoInfo.grammar || {}, grammarTotal = Object.values(g).reduce((a, b) => a + b, 0);
     ok(typoInfo.tagged >= 15000 && typoInfo.s.total >= 38000 && typoInfo.s.byId['place-of-worship'] >= 30 && typoInfo.s.byId['city-tower'] >= 10, `OSM building tags + typology joined (${typoInfo.tagged} tagged buildings; ${typoInfo.s.byId['place-of-worship']} places of worship, ${typoInfo.s.byId['city-tower']} towers, ${typoInfo.s.byId['civic-classical']} civic classical, ${typoInfo.s.byId.victorian} Victorian)`);
     ok(grammarTotal >= 6000 && (g['civic-classical'] || 0) >= 1000 && (g.mews || 0) >= 5 && (g['gothic-revival'] || 0) >= 3 && (g.industrial || 0) >= 100, `typology drives facade grammar on ${grammarTotal} buildings (mews carriage doors, Gothic arches, classical, industrial, modern bays)`);
+    const trafficInfo = await page.evaluate(() => { const g2 = __game, ai = g2.cars.filter(c => c.mode === 'ai'); return { n: ai.length, min: Math.min(...ai.map(c => Math.hypot(c.x - g2.player.x, c.z - g2.player.z))), grace: ai.filter(c => c.spawnGrace > 0).length }; });
+    ok(trafficInfo.n >= 15 && trafficInfo.min >= 110 && trafficInfo.grace >= 10, `AI traffic spawns beyond the detail LOD with a collision grace period (${trafficInfo.n} cars, nearest ${Math.round(trafficInfo.min)} m)`);
     const before = await page.evaluate(() => [__game.player.x, __game.player.z]);
     await page.click('#go');
     await page.waitForTimeout(2000);
@@ -116,6 +118,8 @@ try {
     // save/resume snapshot
     const saved = await page.evaluate(() => { const ok = __game.saveGame(true); const s = __game.readSave(); return { ok, s, hasState: !!(s && typeof s.x === 'number' && s.world && s.gfx) }; });
     ok(saved.ok && saved.hasState, `save snapshot stores position, car, world cycle and settings (${Math.round(saved.s.x)}, ${Math.round(saved.s.z)})`);
+    const restored = await page.evaluate(() => { __game.teleport(0, 0, 0); __game.applySave(__game.readSave()); return { x: __game.player.x, z: __game.player.z }; });
+    ok(Math.hypot(restored.x - saved.s.x, restored.z - saved.s.z) < 2, `applySave restores the saved position (${Math.round(restored.x)}, ${Math.round(restored.z)})`);
     // settings menu and auto cycle
     await page.keyboard.press('p'); await page.waitForTimeout(300);
     await page.evaluate(() => { const b = [...document.querySelectorAll('#menu ol button')].find(x => /Settings/.test(x.textContent)); if (b) b.click(); });
@@ -189,6 +193,22 @@ try {
     const frames = await page.evaluate(() => new Promise(r => { let n = 0; const tick = () => (++n >= 3 ? r(n) : requestAnimationFrame(tick)); requestAnimationFrame(tick); }));
     ok(frames >= 3, 'Whitehall pilot enters the game and renders frames');
     ok(errors.length === 0, 'pilot mode has no console or page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
+    await page.close();
+  }
+  // 1d. phone profile: touch UI appears and the game enters/renders without errors
+  {
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+    const errors = [];
+    page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+    await page.goto(base + '/westminster/game.html?phone=1', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await ready(page);
+    const phoneInfo = await page.evaluate(() => ({ phone: document.documentElement.classList.contains('phone'), touch: document.getElementById('touch').classList.contains('on'), stick: !!document.getElementById('stick') }));
+    ok(phoneInfo.phone && phoneInfo.touch && phoneInfo.stick, 'phone profile shows touch controls and joystick');
+    await page.click('#go'); await page.waitForTimeout(1200);
+    const frames = await page.evaluate(() => new Promise(r => { let n = 0; const tick = () => (++n >= 3 ? r(n) : requestAnimationFrame(tick)); requestAnimationFrame(tick); }));
+    ok(frames >= 3 && await page.evaluate(() => document.querySelector('#start').hidden), 'phone profile enters the game and renders');
+    ok(errors.length === 0, 'phone profile has no console or page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
     await page.close();
   }
   // 2. a temporary 503 on a map part and a texture is retried and the game still loads

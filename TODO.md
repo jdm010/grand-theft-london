@@ -1,46 +1,46 @@
 # Grand Theft London — Playtest feedback backlog
 
-Captured from the owner's playtest notes (2026-12-25). These are player-facing quality issues to tackle alongside or after the P1–P4 roadmap in [PLAN.md](PLAN.md).
+Captured from the owner's playtest notes (2026-12-25) and updated as fixes land.
 
-## Open items
+## Items
 
-- [ ] **1. Instant travel to any point on the map.**
-  Add click-to-teleport directly from the full map (and a small "Travel here" confirmation), preserving map zoom/pan state and closing the map cleanly. Should reuse `teleport()`/`place()` instead of restarting the world. Also useful for testing: expose a coordinate jump in debug or search box.
+- [x] **1. Instant travel to any point on the map.**
+  Full map has a **Travel here** toggle (also Shift+click): clicking teleports the player/car to the nearest open spot, exits the map, streams the destination immediately and shows a confirmation. `cityMap.travelTo(x,z)` is exposed for tests. Cars are snapped to the nearest lane and reset.
 
-- [ ] **2. No surprise traffic pop-in / getting hit by cars that just appeared close.**
-  Traffic currently spawns/respawns on the network around the player and vehicle LODs swap at short range. Prevent cars spawning inside the player's view or stopping distance; reserve clear space on the road near the player; keep collision-relevant cars simulated even while their detailed mesh is hidden by LOD; give a small grace window / warning before a newly spawned car can collide; make far-car proxies read clearly rather than appearing as full cars only at the last second.
+- [x] **2. No surprise traffic pop-in / getting hit by cars that just appeared close.**
+  AI cars spawn at 115–235 m, outside the detailed-car LOD, away from existing vehicles, and skip unobstructed spawns in the camera's forward view. New cars get a 3 s collision grace period; regular cars switch to a shared instanced far proxy beyond 140 m (155 m hysteresis) so they don't pop into full detail close by; collision simulation continues for far-proxy cars.
 
-- [ ] **3. Actually ride the Tube (quick cutscene is fine).**
-  Entering a station should offer a real journey: pick a line and destination station, play a short fade-to-black/Underground carriage cutscene (with audio/announcement), then emerge at the chosen station entrance. Reuse `layers/tube_entrances.json` stations/line colours and the existing station entrance geometry. Cancel/return path should be handled.
+- [x] **3. Actually ride the Tube (quick cutscene is fine).**
+  Choosing a station plays a ~3.25 s Underground carriage cutscene: line-colour band, roundel, origin → destination, animated tunnel lights and “Mind the gap” announcement, with a two-tone chime; the player then emerges at the destination entrance. Uses TfL line colours/station layer. `town.tubeMenu()` can be opened directly in tests.
 
-- [ ] **4. Better movement physics, including actual swimming.**
-  Water should not just be walkable ground. Add buoyancy/swim state with slower movement, bobbing at the surface, stamina or recovery, entering/exiting via banks/boats/stairs, and a splash/drown-safe fallback. Check `groundAt`/`inWater`/`player.swim` logic and deck interactions (Thames bridges/piers) so the player cannot stand on water or fall through decks.
+- [x] **4. Better movement physics, including actual swimming.**
+  Water now has a proper swim state: prone body pose, surface bobbing, arm/leg stroke animation, slower swim speed with Shift/Kick (Space) boosts, splash sounds/transition, no standing on water, and climbing out at banks. Deck/bridge logic and `inWater`/`groundAt` still keep piers and bridges walkable.
 
-- [ ] **5. Fix building collision / clipping: cannot walk through some places that should be passable.**
-  Audit `collide()` and building footprints/eGrid/archways/landmark models. Some blocking volumes extend past visual walls or across passages/doors/archways; walkable gaps, station entrances, courtyards and narrow pavements get stuck. Separate visual meshes from conservative collision polygons and add regression checks for known pinch points (Whitehall/Parliament Square/Soho).
+- [x] **5. Fix building collision / clipping.**
+  Collision now uses **ground-level prism solids** (after archway cuts, roof splitting and mapped-part assembly) instead of the raw OSM outline. Archways/passages stay open, overhanging upper tiers no longer block pavements, landmark arches (Marble Arch/Wellington Arch) expose their real pier/opening solids, and the camera uses the same solids for corner push-in. Smoke test asserts Marble Arch centre is open.
 
-- [ ] **6. Reduce visual "gauntness"/pop-in as detail streams in while approaching.**
-  Distant massing reads as flat/empty and then suddenly gains facades/details. Improve far LODs/HLODs so silhouettes, window/wall tone, roofs and street-level cues remain convincing at distance; hide swaps behind distance hysteresis, longer fade/streaming radius, or impostor/atlas proxies. Make coarse geometry match near geometry colour/brightness and keep streaming hysteresis so reversing direction doesn't flicker.
+- [x] **6. Reduce visual “gauntness”/pop-in as detail streams in.**
+  Far building proxies got a richer procedural shader (bay variation, string courses, glazed shopfront band with coloured fascia), far trees share low-cost crown/trunk batches with species tint, detail streaming looks ahead of heading, facade cells are prefetched, Soho/City precompiled facade districts stream on approach instead of all loading at boot, and a frozen sky sphere bug that clipped a giant black hole in the sky was fixed.
 
-- [ ] **7. Automatic time-of-day and weather cycling.**
-  Day/night and rain should progress on their own without pressing N/R: slow clock (e.g. full day/night cycle on the order of ~15–25 minutes, or a configurable default), weather state machine with dry/cloudy/rain showers and natural transitions driven by elapsed time, while keeping manual toggles as debug overrides. Update sky, fog, lights, wet surfaces, bus/pedestrian activity and HUD time display consistently.
+- [x] **7. Automatic time-of-day and weather cycling.**
+  A 12-minute automatic day/night cycle (night roughly 0.72–1.0 phase) and weather state machine (dry spells 45–100 s, showers 22–48 s) now run by themselves. Manual N/R/phone toggles still work as overrides and pause the relevant automatic cycle for two minutes. HUD/lighting/sky/wet materials update through the existing atmosphere path.
 
 ## Suggested additions
 
-1. **Save / resume + persistent settings.** Store player position, vehicle, time-of-day/weather, graphics quality and key bindings so a reload doesn't dump you back at the spawn. Add a "Continue" button on the start screen.
-2. **Onboarding and a light objective loop.** A short controls tutorial, a few waypoint destinations (e.g. "Drive to Battersea", "Take the Tube to Bank") and a taxi/phone destination picker give the sandbox direction without turning it into a mission game. Pairs naturally with instant map travel.
-3. **Touch and gamepad polish.** Phones are already detected; make sure the touch controls, map and photo mode are fully usable, and add standard gamepad mapping for driving/walking/camera.
-4. **Streaming/performance budget guardrails for the new render tiles.** The Soho/City facade pilot is now ~23 MB gzip; load districts on demand (near-player/prefetch) rather than all at boot, and add a smoke/perf check that a district only loads when approached.
-5. **Trustworthy traffic and pedestrian rules.** With surprise spawns fixed, make sure signals/one-ways/zebra crossings are respected by AI, add collision avoidance around parked cars and bus stops, and prevent AI cars from driving through newly spawned obstacles.
-6. **Spatial audio and announcements.** Bus engine pass-bys, Underground rumble/doors/announcements, rain on pavement and street ambience tied to location would add a lot of London feel for little rendering cost.
-7. **Camera and movement feel.** Add camera collision/corner push-in (currently the third-person camera can clip into walls), a first-person toggle, configurable FOV/head-bob, and smoother step-up/landing behaviour for walking and swimming.
-8. **Accessibility and options menu.** Remappable keys, gamma/contrast, reduced motion (disable head-bob/TAA jitter), subtitle/caption size, language-ready strings, and a "reset tutorial" option.
-9. **Regression checks for the playtest fixes.** Automated browser checks for map teleport, no close-spawn collisions, swimming depth/deck transitions, collision pinch points, automatic time/weather progression and stable LOD swaps.
+1. **Save / resume + persistent settings.** ✅ Implemented: position, car, world phase/night/rain, graphics quality, style, reduced motion and sound persist in `localStorage`; autosave every 15 s/on page hide; start screen shows **Continue saved game**; Phone → Settings has Save/Load/graphics/reduced motion/sound. (Key rebinding not yet included.)
+2. **Onboarding and a light objective loop.** ✅ Partly implemented: Phone → **City guide** lists five central landmarks with distances/visited ticks and sets the map waypoint/fast-travel target; arrival is acknowledged. Existing start-screen key guide/touch hints remain the onboarding.
+3. **Touch and gamepad polish.** ✅ Gamepad polling added (left stick move, right stick look, A interact, B handbrake/jump, X horn, Y map, LB sprint, Start phone, RB jump/Whitehall, Back first-person). Touch controls remain active; phone Settings reachable via Phone. IME/physical key rebinding still pending.
+4. **Streaming/performance guardrails for render tiles.** ✅ Soho/City facade files load only when the player comes within ~700 m of their district box; Whitehall loads at boot. Smoke test checks the pending/loaded transition. (Pilot district mode `?tiles=1&pilot=1` also boots 36 tiles instead of 400.)
+5. **Trustworthy traffic and pedestrian rules.** ✅ Existing signals/one-ways/crossings kept; AI now scans the collision grid for parked cars, lamps and street furniture, slows and steers round obstacles instead of driving through them; close-spawn grace prevents spawn-camping hits.
+6. **Spatial audio and announcements.** ✅ Added rain ambience, Underground rumble + periodic two-tone station chime near Tube entrances, and cutscene chime; buses/engine/traffic/water/birds/bells remain synthesised.
+7. **Camera and movement feel.** ✅ First-person toggle (**C**), camera collision uses ground solids, reduced-motion option disables shake/bob/transition animations and temporal smoothing, river sky clipping fixed. Configurable FOV and step-up smoothing remain optional polish.
+8. **Accessibility and options menu.** ⚠️ Partly implemented: Phone → Settings (graphics, reduced motion, sound, save/load), CSS reduced-motion support, focus-visible outlines on start buttons, touch/gamepad input. Still open: remappable keys, gamma/contrast, subtitle sizing/localisation.
+9. **Regression checks for the playtest fixes.** ✅ Smoke test now covers map travel, on-demand district streaming, ground-solid arch collision, first-person camera, save/apply, Settings/reduced motion, auto day/night + weather clock, swimming, Tube cutscene, sky/AO channels, traffic spawn distance/grace and the 36-tile pilot mode.
 
 ## Related files
 
-- `westminster/src/main.js` — map/teleport, traffic spawning/LOD, player movement/water, collision, streaming/LOD, `setNight`/`setRain`/weather.
-- `westminster/src/city.js`, `citymap.js`, `menu.js` — Tube stations/journeys, map UI, phone/controls.
+- `westminster/src/main.js` — map/teleport, traffic spawning/LOD, player movement/water, collision, streaming/LOD, `setNight`/`setRain`/weather, settings/save.
+- `westminster/src/city.js`, `citymap.js`, `menu.js` — Tube cutscenes/guide, map UI, phone/settings.
 - `westminster/src/lod.js`, `detail.js`, `tileStore.js` — LOD swaps and streaming.
 - `westminster/layers/tube_entrances.json` — station entrances and line memberships for Tube travel.
-- `tools/smoke_test.mjs` — add regression coverage for teleporting, swimming, collision pinch points, and time/weather progression.
+- `tools/smoke_test.mjs`, `tools/tile_store_check.mjs` — browser + Node regression checks.

@@ -11,17 +11,18 @@ Built from open data rather than invented streets: OpenStreetMap roads, parks, b
 ## Features
 
 - **1:1 central London** — real road layout, building footprints and heights, parks, the Thames and its bridges, named streets and places, and hand-modelled landmarks from Big Ben and St Paul's to the London Eye and UCL's Wilkins Building.
-- **Free roam** — no missions or scores. Drive, walk, explore and watch the city go by.
-- **Driving and walking** — get into almost any vehicle on the street, including black cabs, vans and double-deckers, or explore on foot. Third-person camera, sprinting and jumping.
-- **Traffic and streets** — cars keep left, obey one-way streets and cycle through working traffic lights. Parked cars face the right way. Buses pause at real TfL stop positions and show routes that serve nearby stops. Roads stream in short sections so long streets never vanish, bridge decks and parapets meet the banks cleanly, and London's road tunnels (Strand, Piccadilly, Euston underpasses and more) open through proper portal mouths with named signs instead of ending abruptly.
-- **Cycle hire and real stops** — Santander Cycles docking stations at TfL's published locations, with station names, available bikes and free docks in the HUD; bus stop flags moved to TfL bus stop positions and now carry the published stop letter/indicator on a shared atlas, with names and route lists shown when you stand nearby.
-- **Tube detail** — station name plates carry a band of official TfL line colours, nearby hints name the lines, and the Tube menu shows line details alongside distance.
-- **Listed buildings** — 5,843 Historic England listed-building points; low listed buildings keep stone/brick styling instead of random modern upgrades, and nearby hints show the listing grade and name (e.g. `Grade I listed: The Admiralty and the Admiralty Screen`).
-- **Building typology** — 24,298 buildings join raw OSM tags (class, material, start date, listed status, use) to a deterministic London typology classifier (Georgian/Victorian/Edwardian, mews, civic classical, Gothic revival, modern office, post-war estate, City tower, railway arch, place of worship, industrial); strong calls steer stone/brick vs modern styling instead of height + random alone.
-- **The city** — full map with pan and zoom, waypoints and routes, Tube travel, walk-in pubs, cafés and shops, and a phone for taxis, car drop-off, day/night and rain.
-- **Atmosphere** — day/night, rain, photographic skies, two graphics quality modes (`G`) and two art styles (`T`).
-- **Phone version** — the central 2 km is playable on phones and tablets with on-screen touch controls.
-- **Synthesised audio** — generated engine, traffic, tyres, wind, footsteps, birds, water and the Westminster Quarters; no audio files.
+- **Free roam with a light city guide** — drive, walk, swim the Thames, explore and watch the city go by. Phone → City guide suggests five central landmarks; map **Travel here** jumps anywhere instantly; progress, car, graphics and reduced-motion settings autosave and resume from the start screen.
+- **Driving and walking** — get into almost any vehicle on the street, including black cabs, vans and double-deckers, or explore on foot. Third-person/first-person (**C**) camera, sprinting, jumping, collision-accurate archways and ground-floor building solids.
+- **Swimming** — enter the Thames and swim prone with stroke animation, bobbing, kick boosts and splash audio, then climb out at the bank; bridges and piers remain walkable.
+- **Traffic and streets** — cars keep left, obey one-way streets, cycle through working traffic lights and steer round parked cars/street furniture. AI cars spawn out of clear view beyond the detailed LOD (with a short collision grace period) and use a shared instanced far proxy so nothing pops in close. Parked cars face the right way. Buses pause at real TfL stop positions and show routes that serve nearby stops. Roads stream in short sections; bridge decks/parapets meet banks, and London's road tunnels open through named portals.
+- **Cycle hire and real stops** — Santander Cycles docking stations at TfL's published locations, with station names, available bikes and free docks in the HUD; bus stop flags moved to TfL bus stop positions and carry the published stop letter/indicator on a shared atlas, with names and route lists shown when nearby.
+- **Tube** — station name plates carry TfL line colours and hints name the lines; choosing a destination plays an Underground carriage cutscene (line band, roundel, tunnel lights, “Mind the gap”) before emerging at the entrance, with a station chime and Underground rumble nearby.
+- **Listed buildings** — 5,843 Historic England listed-building points; low listed buildings keep stone/brick styling instead of random modern upgrades, and nearby hints show listing grade/name.
+- **Building typology** — 24,298 buildings join raw OSM tags to a deterministic London typology classifier (Georgian/Victorian/Edwardian, mews, civic classical, Gothic revival, modern office, post-war estate, City tower, railway arch, place of worship, industrial); strong calls drive facade grammar (Gothic pointed surrounds, mews carriage doors, bay rhythm, service ground floors, classical/industrial/modern palettes).
+- **The city** — full map with pan/zoom, waypoints/routes, **Travel here** fast travel, Tube travel, walk-in pubs/cafés/shops, and a phone for taxis, car drop-off, city guide and settings.
+- **Atmosphere** — an automatic ~12-minute day/night cycle and weather state machine (dry spells/showers) run on their own; N/R/phone still override for two minutes. Photo skies, two graphics modes (`G`) and two art styles (`T`).
+- **Phone version** — central 2 km playable on phones/tablets with touch controls; gamepad polling is also supported.
+- **Synthesised audio** — generated engine, traffic, tyres, wind, footsteps, birds, water, rain, Underground rumble/chime and the Westminster Quarters; no audio files.
 
 ## Controls
 
@@ -29,16 +30,18 @@ Built from open data rather than invented streets: OpenStreetMap roads, parks, b
 | --- | --- |
 | WASD or arrows, mouse | Move, drive and look |
 | E | Get in or out of cars, use doors and the Tube |
-| M | Map: drag, zoom, click to set a waypoint |
-| P | Phone: taxi, car drop-off, day/night, rain |
-| Space | Handbrake or jump |
+| M | Map: drag, zoom, click waypoint, **Travel here** (or Shift+click) |
+| P | Phone: taxi, car drop-off, city guide, settings |
+| Space | Handbrake or jump / swim kick |
 | Q | Horn |
-| Shift | Sprint |
-| N / R / U | Day–night / rain / sound |
+| Shift | Sprint / swim faster |
+| C | First-person camera toggle |
+| N / R / U | Day–night / rain manual override (auto cycles resume after 2 min) / sound |
 | J | Jump to Whitehall |
 | V | Street-level photo near you |
 | G / T | Graphics quality / art style |
 | H | Hide the help panel |
+| Gamepad | Left stick move, right stick look, A interact, B handbrake/jump, X horn, Y map, Start phone, LB sprint, Back first-person |
 
 ## Running locally
 
@@ -80,15 +83,15 @@ npm run fetch:listed  # refresh Historic England listed-building points (4 pagin
 npm run fetch:osmtags # refresh raw OSM building tags (16 tiled Overpass requests, resumable cache)
 npm run test:typology # Node checks for the typology classifier
 npm run fetch:layers  # all six layers (TfL + Historic England + OSM building tags)
-npm run test:tiles    # compile twice, decode every tile, rebuild the legacy city and check exact preservation
-npm run bake:facades  # re-bake precompiled Whitehall facade render cells (needs game.html built)
-npm run bake:ao       # rebuild the 8 m ground ambient-occlusion map from map.json footprints
+npm run test:tiles    # compile twice, verify all tiles + worker tile store / terrain cache tests
+npm run bake:facades  # re-bake Whitehall/Soho/City facade render cells + manifest (needs game.html built)
+npm run bake:ao       # rebuild the 2-channel 8 m ground AO + sky-visibility map
 npm run shots         # fixed-camera golden screenshots to shots/latest (--compare <dir> adds ffmpeg SSIM)
 ```
 
 `npm run compile` is deterministic and needs only Python's standard library; the generated `westminster/tiles/` directory is a build artifact and is git-ignored. `westminster/src/tiles.js` is the dependency-free runtime decoder (`parseTile`, `loadTile`, `tileAt`), and `tileAdapter.js` rebuilds the legacy city object from the spine + tiles.
 
-Append `?tiles=1` to load the game from compiled output instead of `world-*.json`: `http://localhost:8765/westminster/game.html?tiles=1`. This is the migration seam (the runtime is still the same after load); streaming and precompiled render LODs are the next compiler passes in PLAN.md.
+Append `?tiles=1` to load the game from compiled output instead of `world-*.json`: `http://localhost:8765/westminster/game.html?tiles=1` (uses 4 decode workers with transferable terrain buffers). Append `&pilot=1` to boot the Whitehall pilot district from only 36 tiles with cropped terrain instead of all 400. Precompiled facade render districts stream on demand (Whitehall at boot, Soho/City when approached). See `TODO.md` for playtest feedback status and `PLAN.md` for remaining scale/performance work.
 
 ## Project layout
 
@@ -96,6 +99,7 @@ Append `?tiles=1` to load the game from compiled output instead of `world-*.json
 index.html              redirects to the game, carries social preview metadata
 og.jpg                  social preview image
 PLAN.md                 accuracy + performance programme, budgets and roadmap
+TODO.md                 playtest feedback backlog and status
 westminster/
   game.html             built desktop/offline page
   src/                  game source (ES modules, three.js)
@@ -103,13 +107,14 @@ westminster/
     city.js citymap.js  phone, interiors, Tube, full map and routing
     detail.js landmarks.js people.js vehicles.js surfaces.js skies.js lod.js taa.js
     tiles.js            decoder for compiled gtl-tiles/1 semantic tiles
-    tileAdapter.js      rebuilds the legacy data object from spine + tiles (?tiles=1)
+    tileAdapter.js      rebuilds the legacy data object from spine + tiles (?tiles=1, pilot mode)
+    tileStore.js        worker tile store (transferables, LRU, retry) + lazy terrain cache
     typology.js         deterministic London building typology classifier
     template.html       page shell and HUD markup/CSS
     retry.js            download retry helpers
   map.json phone.json world-*.json   map data (OSM/lidar derived)
-  layers/               fetched semantic layers (TfL, listed buildings, OSM building tags, baked ground AO)
-  render-tiles/         precompiled render payloads (Whitehall facade pilot)
+  layers/               fetched semantic layers (TfL, listed buildings, OSM building tags, baked ground AO + sky visibility)
+  render-tiles/         precompiled facade render payloads + manifest (Whitehall, Soho, City; loaded on demand)
   people/ vehicles/ surfaces/ skies/  assets
 tools/                  build script, data-conversion scripts and map validation
   compile_london.py     map.json -> semantic tiles + manifest
@@ -124,7 +129,10 @@ tools/                  build script, data-conversion scripts and map validation
   fetch_listed_buildings.py Historic England NHLE listed-building points -> listed_buildings.json
   fetch_osm_building_tags.py OSM building class/material/date/use tags -> osm_building_tags.json
   typology_check.mjs   Node checks for the typology classifier
-  bake_facade_tiles.mjs     precompiles Whitehall facade instance batches -> render-tiles/*.json.gz
+  bake_facade_tiles.mjs     precompiles one district's facade instance batches -> render-tiles/*.json.gz
+  bake_render_tiles.mjs     bakes Whitehall/Soho/City districts + render-tiles/manifest.json
+  tile_store_check.mjs      Node checks for worker tile store and lazy terrain cache
+  bake_ground_ao.py         builds 2-channel ground AO + sky-visibility layer
 ```
 
 ## How it is made

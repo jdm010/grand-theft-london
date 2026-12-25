@@ -202,7 +202,7 @@ kbd{font-family:var(--display);background:var(--fg);color:var(--ink);border-radi
 <div class="hud" id="bl"><div id="speed"></div><div id="loc">Westminster</div><div id="coords"></div></div>
 <div class="hud" id="hint"></div>
 <div class="hud" id="big"></div>
-<div class="hud" id="help"><b>WASD</b> move · <b>Mouse</b> look<br><b>E</b> car, door or Tube · <b>Space</b> handbrake / jump · <b>Q</b> horn<br><b>Shift</b> sprint · <b>N</b> day / night · <b>R</b> rain · <b>U</b> sound<br><b>M</b> map · <b>P</b> phone · <b>V</b> street photo<br><b>J</b> Whitehall · <b>T</b> style · <b>G</b> graphics: <span id="q">smart</span> · <span id="fps"></span> · <b>H</b> hide this</div>
+<div class="hud" id="help"><b>WASD</b> move · <b>Mouse</b> look · <b>C</b> first-person camera<br><b>E</b> car, door or Tube · <b>Space</b> handbrake / jump · <b>Q</b> horn<br><b>Shift</b> sprint · <b>N</b> day / night · <b>R</b> rain · <b>U</b> sound<br><b>M</b> map / Travel here · <b>P</b> phone, guide &amp; settings · <b>V</b> street photo<br><b>J</b> Whitehall · <b>T</b> style · <b>G</b> graphics: <span id="q">smart</span> · <span id="fps"></span> · <b>H</b> hide this</div>
 <div class="hud" id="attr">Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · Heights &amp; trees: Environment Agency LiDAR (<a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">OGL v3</a>) · Tree records: © GLA / GiGL (OGL v3) · Textures and skies: Poly Haven, ambientCG (CC0) · People: Microsoft Rocketbox (<a href="https://github.com/microsoft/Microsoft-Rocketbox/blob/master/LICENSE.md" target="_blank" rel="noopener">MIT</a>, © Microsoft) · Cars: <a href="https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5" target="_blank" rel="noopener">Comrade1280</a> · Bus: <a href="https://vasylpavlyuchok.com" target="_blank" rel="noopener">Vasyl Pavlyuchok</a> (both <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modified)</div>
 <div id="photo" hidden><img id="pimg" alt="Street-level photo near your position"><div class="cap"><span><b id="ptag">Real photo</b> <span id="pinfo"></span></span><span><a id="plink" target="_blank" rel="noopener"></a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a> <button type="button" id="pclose">Close</button></span></div></div>
 <div id="menu" hidden><header><h2></h2><button type="button" class="x">Close</button></header><p></p><ol></ol></div>
@@ -230,9 +230,10 @@ kbd{font-family:var(--display);background:var(--fg);color:var(--ink);border-radi
     <b>Space</b><span>handbrake / jump</span>
     <b>Q</b><span>horn</span>
     <b>V</b><span>street photo near you</span>
+    <b>C</b><span>first-person camera</span>
     <b>T</b><span>switch art style</span>
     <b>J</b><span>jump to Whitehall</span>
-    <b>N / R / U / G</b><span>night / rain / sound / graphics quality</span>
+    <b>N / R / U / G</b><span>auto weather/manual override / sound / graphics</span>
   </div>
   <div id="prog" aria-hidden="true"><i id="bar"></i></div>
   <p id="err" role="alert" hidden></p>
