@@ -255,9 +255,9 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 
   // window frames sit just proud of the glass, which is 0.24 behind the face of the wall
   const cSash = (w, h, dp) => module(`csash${w}_${h}_${dp}`, B => { const t = new Map(); sashes(t, w, h, false); for (const [mat, list] of t) for (const g of list) { g.translate(0, 0, -dp + 0.05 - FRAME_Z); add(B, g, mat); } });
-  const sill = (B, r, brackets = true) => { run(B, M.trim, -r - 0.14, r + 0.14, -0.15, 0, [[0, 0.1], [0.04, 0.16], [0.11, 0.19], [0.15, 0.19]]); if (brackets) for (const e of [-1, 1]) { const g = prism(B, M.trim, [[-0.05, 0], [0.05, 0], [0.075, 0.2], [-0.075, 0.2]], 0.11, -0.01, 0.012); g.translate(e * (r - 0.02), -0.35, 0); } };
+  const sill = (B, r, brackets = true) => { run(B, M.trim, -r - 0.14, r + 0.14, -0.15, 0, [[0, 0.1], [0.04, 0.16], [0.11, 0.19], [0.15, 0.19]]); if (brackets) for (const e of [-1, 1]) { const g = prism(B, M.trim, [[-0.05, 0], [0.05, 0], [0.075, 0.2], [-0.075, 0.2]], 0.11, -0.01, 0); g.translate(e * (r - 0.02), -0.35, 0); } };
   const surround = (w, h, kind) => module(`sur${w}_${h}_${kind}`, B => { const r = w / 2;
-    if (kind === 'gauged') { sill(B, r, false); const n = 11, s = (w + 0.1) / n; for (let k = 0; k < n; k++) { const j = k - (n - 1) / 2, key = j === 0, x = j * s; prism(B, key ? M.trim : cRub, [[x - s * 0.47, h], [x + s * 0.47, h], [x * 1.17 + s * 0.55, h + (key ? 0.37 : 0.29)], [x * 1.17 - s * 0.55, h + (key ? 0.37 : 0.29)]], key ? 0.12 : 0.055, -0.005, 0.007); } return; }
+    if (kind === 'gauged') { sill(B, r, false); const n = 9, s = (w + 0.1) / n; for (let k = 0; k < n; k++) { const j = k - (n - 1) / 2, key = j === 0, x = j * s; prism(B, key ? M.trim : cRub, [[x - s * 0.47, h], [x + s * 0.47, h], [x * 1.17 + s * 0.55, h + (key ? 0.37 : 0.29)], [x * 1.17 - s * 0.55, h + (key ? 0.37 : 0.29)]], key ? 0.11 : 0.05, -0.005, 0); } return; }
     if (kind === 'sill') { sill(B, r); box(B, M.trim, 0, h + 0.08, 0.02, w + 0.2, 0.16, 0.07, 0.012); return; }
     if (kind === 'gothic') { sill(B, r); const rise = Math.min(0.72, Math.max(0.28, r * 0.62)), arc = [];
       for (let k = 0; k <= 8; k++) { const t = k / 8, x = r * Math.pow(1 - t, 1.32); arc.push([x, h + rise * t]); }

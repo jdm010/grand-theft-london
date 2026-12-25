@@ -3876,6 +3876,10 @@ function lookAhead(c, o) {
   for (const s of gGet(stopGrid, c.x, c.z)) { const align = s.dx * o.dx + s.dz * o.dz; if (!s.on.has(c.rail.li) || Math.abs(align) < 0.8 || s.only * align < 0) continue;
     const rx = s.x - c.x, rz = s.z - c.z, g = rx * o.dx + rz * o.dz - front - s.back; if (g < -1.2 || g >= look || g >= gap || Math.abs(rx * o.dz - rz * o.dx) > s.w / 2 + 0.5) continue;
     const v = lightState(s.phase); if (v === 'green' || (v === 'amber' && g < c.spd * c.spd / 14)) continue; gap = g; who = s; }
+  // road furniture and parked vehicles already in the collision grid: slow and steer round them instead of phasing through
+  for (const t of gGet(tGrid, c.x, c.z)) { const piece = t[3]; if (piece && piece.down) continue; if (Math.abs(t[0] - c.x) > look + 10 || Math.abs(t[1] - c.z) > look + 10) continue;
+    const rad = t[2], rx = t[0] - c.x, rz = t[1] - c.z, f = rx * o.dx + rz * o.dz; if (f <= 0 || Math.abs(rx * o.dz - rz * o.dx) >= rad + 0.55) continue;
+    const g = f - front - rad; if (g < look && g < gap) { gap = g; who = { obstacle: true, kind: piece ? piece.kind : 'parked', x: t[0], z: t[1] }; } }
   return [gap, who];
 }
 // would moving from one spot to the next put somebody in front of a moving car?
@@ -3974,8 +3978,9 @@ function update(dt) {
       // a queue remembers which light is holding it, so it stops counting as a queue the moment that light turns green
       const light = who && who.signal ? who : who && who.mode === 'ai' && who.held ? who.held : null; c.held = light && lightState(light.phase) !== 'green' ? light : null;
       const waiting = who && !c.held && gap < 2.2 && c.spd < 1.5; c.block = waiting ? c.block + dt : 0;
+      if (who && who.obstacle) c.dodging = Math.max(c.dodging || 0, 1.5);
       // a car in the way can be waited out, steered round or, as a last resort, squeezed past; a person is only ever waited for
-      if (waiting && who.kind !== undefined) { const stuck = who.mode !== 'ai', first = who.who === c && c.id < who.id;
+      if (waiting && who.kind !== undefined && !who.obstacle) { const stuck = who.mode !== 'ai', first = who.who === c && c.id < who.id;
         if (c.block > (stuck ? 2.5 : first ? 1.5 : 14)) { c.block = 0;
           if (!stuck && Math.hypot(c.x - player.x, c.z - player.z) > 110) { placeAiCar(c); continue; }
           if (stuck && !(c.dodging > 0)) c.dodging = 4; c.ghost = 2.5; c.pass = who; } }
