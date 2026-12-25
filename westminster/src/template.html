@@ -122,8 +122,9 @@ kbd{font-family:var(--display);background:var(--fg);color:var(--ink);border-radi
 #go:disabled{opacity:.75;cursor:wait}
 #goW{font-family:var(--display);font-size:15px;font-weight:700;letter-spacing:.06em;background:transparent;color:var(--accent);border:1.5px solid var(--accent);border-radius:6px;padding:10px;margin-top:8px;cursor:pointer}
 #goW:disabled{opacity:.5;cursor:wait}
-#goW:focus-visible{outline:3px solid #fff;outline-offset:2px}
-#go:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#goC{font-family:var(--display);font-size:15px;font-weight:700;letter-spacing:.06em;background:var(--fg);color:var(--ink);border:0;border-radius:6px;padding:10px;margin-top:8px;cursor:pointer}
+#goC:focus-visible,#goW:focus-visible,#go:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.reduced-motion *{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
 #touch{position:fixed;inset:0;pointer-events:none;display:none}
 #touch.on{display:block}
 #stick{position:absolute;left:calc(24px + env(safe-area-inset-left,0px));bottom:calc(30px + env(safe-area-inset-bottom,0px));width:130px;height:130px;border-radius:50%;border:2px solid rgba(255,255,255,.3);background:rgba(0,0,0,.2);pointer-events:auto}
@@ -236,6 +237,7 @@ kbd{font-family:var(--display);background:var(--fg);color:var(--ink);border-radi
   <div id="prog" aria-hidden="true"><i id="bar"></i></div>
   <p id="err" role="alert" hidden></p>
   <button id="go" disabled>Loading…</button>
+  <button id="goC" hidden>Continue saved game</button>
   <button id="goW" disabled>Start on Whitehall</button>
 </div></div>
 

@@ -23,7 +23,7 @@ import { createCityMap } from './citymap.js';
 import { createCity } from './city.js';
 import { withRetry } from './retry.js';
 import { parseTile } from './tiles.js';
-import { loadCityFromTiles } from './tileAdapter.js';
+import { loadCityFromTiles, loadPilotFromTiles } from './tileAdapter.js';
 import { TileStore } from './tileStore.js';
 import { classifyBuilding, summarizeTypologies } from './typology.js';
 
@@ -51,11 +51,14 @@ const getBuffer = f => withRetry(async attempt => (await checkResponse(await fet
 // ?tiles=1 boots from the compiled gtl-tiles/1 output (tiles/manifest.json + spine.json + tile-*.ltl) through an
 // adapter that rebuilds the legacy data object. Default stays on the split world-*.json while the runtime migrates.
 const USE_TILES = !window.MAP_DATA && new URLSearchParams(location.search).get('tiles') === '1';
+const PILOT = USE_TILES && new URLSearchParams(location.search).get('pilot') === '1';
 let tileStore = null;
 const loadCompiled = () => { const base = 'tiles/'; return Promise.all([getJSON(base + 'manifest.json'), getJSON(base + 'spine.json')]).then(([man, spine]) => {
   // Worker-backed tile store: decode and decompress in four workers, transfer terrain Int16 buffers, retry failures.
   tileStore = new TileStore({ manifest: man, base, workers: PHONE ? 2 : 4, cacheSize: man.tiles.length + 8 });
   window.__tileStore = tileStore;
+  // ?pilot=1 loads only the 6×6 tiles around Whitehall (36 files) with a cropped terrain grid, instead of all 400.
+  if (PILOT) return loadPilotFromTiles(man, spine, rec => tileStore.getTileRecord(rec), 900);
   return loadCityFromTiles(man, spine, rec => tileStore.getTileRecord(rec));
 }); };
 const loadData = window.MAP_DATA ? Promise.resolve(window.MAP_DATA) : USE_TILES ? loadCompiled() : getJSON(PHONE ? 'phone.json' : 'world.json').then(async m => {   // a manifest plus the map split into parts
@@ -102,10 +105,17 @@ async function loadLayers() {
   };
 }
 async function loadBakedFacades() {
-  // Precompiled facade cells for the pilot districts (baked by tools/bake_render_tiles.mjs): manifest + gzip files.
+  // Precompiled facade cells for the pilot districts (baked by tools/bake_render_tiles.mjs). Only the manifest and
+  // the Whitehall district load at boot; Soho/City are fetched lazily as the player approaches them.
   if (window.FACADE_TILES) return window.FACADE_TILES;
-  const gunzip = async f => { const r = await fetch('render-tiles/' + f, { cache: 'no-store' }); if (!r.ok) throw new Error(f + ' ' + r.status); return JSON.parse(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text()); };
-  try { const man = await (await fetch('render-tiles/manifest.json', { cache: 'no-store' })).json(); const parts = await Promise.all((man.files || []).map(gunzip)); const cells = parts.flatMap(p => p.cells || []); return { format: 'gtl-render/manifest/1', districts: man.districts || [], cells }; }
+  const gunzip = async f => { const r = await fetch('render-tiles/' + f, { cache: 'no-store' }); if (!r.ok) throw new Error(f + ' ' + r.status); return JSON.parse(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text());
+  };
+  try {
+    const man = await (await fetch('render-tiles/manifest.json', { cache: 'no-store' })).json();
+    const first = (man.districts || []).find(d => d.name === 'whitehall') || (man.districts || [])[0];
+    const parts = first ? [await gunzip(first.file)] : [];
+    return { format: 'gtl-render/manifest/1', districts: man.districts || [], cells: parts.flatMap(p => p.cells || []), loadedDistricts: first ? [first.name] : [] };
+  }
   catch (e) { try { return await gunzip('whitehall-facades.json.gz'); } catch (e2) { return null; } }
 }
 async function loadAssets() { const [people, vehicles, surfaces, skies, layers, facades] = await Promise.all([loadPeople(getJSON, PHONE ? 512 : 0), loadVehicles(getJSON), loadSurfaces(getJSON, PHONE ? 512 : 0), loadSkies(getJSON, PHONE ? 1024 : 0), loadLayers(), loadBakedFacades()]); return { people, vehicles, surfaces, skies, layers, facades }; }
@@ -972,11 +982,23 @@ float frn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 varying vec3 vFw; varying vec3 vFn; uniform float uNight; float fh(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }`).replace('#include <color_fragment>', `#include <color_fragment>
 float farLit = 0.0;
 { vec3 n = normalize(vFn);
-  if (abs(n.y) < 0.3) { vec2 t = normalize(vec2(n.z, -n.x)); vec2 g = vec2(dot(vFw.xz, t) / 3.3, (vFw.y - 0.4) / 3.5), f = fract(g), w = fwidth(g);
+  if (abs(n.y) < 0.3) { vec2 t = normalize(vec2(n.z, -n.x)); float along = dot(vFw.xz, t); vec2 g = vec2(along / 3.3, (vFw.y - 0.4) / 3.5), f = fract(g), w = fwidth(g);
     float wx = smoothstep(0.3 - w.x, 0.3 + w.x, f.x) - smoothstep(0.7 - w.x, 0.7 + w.x, f.x), wy = smoothstep(0.3 - w.y, 0.3 + w.y, f.y) - smoothstep(0.84 - w.y, 0.84 + w.y, f.y);
     float far = smoothstep(0.35, 0.9, max(w.x, w.y)), win = mix(wx * wy, 0.22, far), tone = fh(floor(g) + floor(dot(vFw.xz, n.xz) * 0.2));
+    // Slight bay-to-bay wall variation + floor string courses keep large far blocks from reading as flat slabs.
+    diffuseColor.rgb *= 0.94 + 0.10 * fh(vec2(floor(along / 3.3), 2.0));
+    diffuseColor.rgb *= 1.0 - 0.10 * (1.0 - smoothstep(0.0, 0.08, fract(vFw.y / 3.5)));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.085, 0.11) * (0.7 + tone), win * 0.82);
     diffuseColor.rgb *= 1.0 + (1.0 - far) * 0.16 * (smoothstep(0.9 - w.y, 0.9 + w.y, f.y) - 0.1);
+    // Shopfront band near street level: glazing, doorway gaps and a coloured fascia strip.
+    float base = 1.0 - smoothstep(3.55, 3.85, vFw.y), shop = base * step(0.08, vFw.y);
+    if (shop > 0.01) {
+      float bay = floor(along / 4.4), sf = fract(along / 4.4), sg = fh(vec2(bay, 7.0));
+      float pane = smoothstep(0.10, 0.18, sf) * (1.0 - smoothstep(0.78, 0.86, sf)) * step(0.20, vFw.y) * (1.0 - smoothstep(2.35 + 0.2 * sg, 2.55 + 0.2 * sg, vFw.y));
+      vec3 fascia = mix(vec3(0.10, 0.12, 0.14), vec3(0.36 + 0.24 * sg, 0.16 + 0.15 * step(0.5, sg), 0.10 + 0.16 * step(0.7, sg)), 0.7);
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.05, 0.065, 0.08), vec3(0.18, 0.20, 0.21), sg * 0.6), shop * (0.55 + 0.25 * pane));
+      diffuseColor.rgb = mix(diffuseColor.rgb, fascia, shop * smoothstep(2.62, 2.75, vFw.y) * (1.0 - smoothstep(3.18, 3.32, vFw.y)));
+    }
     farLit = win * step(0.7, tone) * uNight; }
   else diffuseColor.rgb *= 0.86 + 0.28 * fh(floor(vFw.xz / 4.0)) * (1.0 - smoothstep(1.5, 4.0, fwidth(vFw.x) + fwidth(vFw.z))) + 0.12; }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.8, 0.5) * farLit * 1.2;'); };
   function simple(list) {
@@ -1169,10 +1191,10 @@ const PUDDLE = (xz, mask) => `#include <emissivemap_fragment>
   for (const r of roads) { if (r.w < 5 || r.br) continue; g.lineWidth = r.w * 0.85 * k; g.beginPath(); r.p.forEach((q, i) => g[i ? 'lineTo' : 'moveTo']((q[0] - HG.x0) * k, (q[1] - HG.x0) * k)); g.stroke(); }
   fill(data.w, '#0f0');
   const mask = new THREE.CanvasTexture(c); mask.flipY = false; mask.anisotropy = 4;
-  // Baked ground ambient occlusion (tools/bake_ground_ao.py): 8 m byte grid, sampled once per ground fragment.
+  // Baked ground ambient occlusion + sky visibility (tools/bake_ground_ao.py): 8 m byte grid, sampled once per fragment.
   const aoL = A.layers && A.layers.ao; let aoTex;
-  if (aoL && aoL.data) { const bin = atob(aoL.data), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); aoTex = new THREE.DataTexture(bytes, aoL.n, aoL.n, THREE.RedFormat, THREE.UnsignedByteType); aoTex.unpackAlignment = 1; }
-  else aoTex = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat, THREE.UnsignedByteType);
+  if (aoL && aoL.data) { const bin = atob(aoL.data), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); aoTex = new THREE.DataTexture(bytes, aoL.n, aoL.n, (aoL.channels || 1) >= 2 ? THREE.RGFormat : THREE.RedFormat, THREE.UnsignedByteType); aoTex.unpackAlignment = 1; }
+  else aoTex = new THREE.DataTexture(new Uint8Array([255, 255]), 1, 1, THREE.RGFormat, THREE.UnsignedByteType);
   aoTex.minFilter = aoTex.magFilter = THREE.LinearFilter; aoTex.needsUpdate = true;
   const aoX0 = aoL ? aoL.x0 : -3000, aoSpan = aoL ? (aoL.n - 1) * aoL.step : 6000;
   paveTex.repeat.set(1, 1);
@@ -1202,7 +1224,7 @@ const PUDDLE = (xz, mask) => `#include <emissivemap_fragment>
       grass *= mix(vec3(1.0), blades, 0.62) * mix(1.0, dot(broad, vec3(0.333)), 0.35); }
     diffuseColor.rgb = mix(diffuseColor.rgb, grass, smoothstep(0.35, 0.65, mk.r));
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.075, 0.082, 0.095), vec3(0.15, 0.145, 0.142), uSoft), smoothstep(0.35, 0.65, mk.b));
-    { float ao = texture2D(uAO, (vXZ - uAOX0) / uAOSpan).r; diffuseColor.rgb *= mix(0.66, 1.0, ao); } }`)
+    { vec2 ao = texture2D(uAO, (vXZ - uAOX0) / uAOSpan).rg; diffuseColor.rgb *= mix(0.66, 1.0, ao.r) * mix(0.78, 1.0, ao.g); } }`)
       .replace('#include <normal_fragment_maps>', `{ vec4 mk = texture2D(uMask, (vXZ - (${HG.x0.toFixed(1)})) / ${span.toFixed(1)});
     vec2 s = mat2(0.981, 0.193, -0.193, 0.981) * vXZ; s = s.yx;
     vec2 n = texture2D(normalMap, s / ${surf.size('pave').toFixed(1)}).xy * 2.0 - 1.0, slope = vec2(0.193 * n.x + 0.981 * n.y, 0.981 * n.x - 0.193 * n.y);
@@ -2294,12 +2316,38 @@ function buildBakedFacades(list, cell) {
 const bakedFacades = new Map();
 if (A.facades && Array.isArray(A.facades.cells)) for (const c of A.facades.cells) bakedFacades.set((c.kind || 'n') + '|' + c.x + ',' + c.z, c);
 let bakedFacadeMatched = 0, bakedFacadeBuilt = 0;
+const facadeDistrictDefs = (A.facades && Array.isArray(A.facades.districts)) ? A.facades.districts : [];
+const loadedFacadeDistricts = new Set((A.facades && A.facades.loadedDistricts) || (bakedFacades.size ? ['whitehall'] : []));
+const facadeDistrictLoading = new Set(), facadeLazies = new Map(), facadeDistrictFailed = new Set();
+let facadeDistrictCheck = -1e9;
+async function ensureFacadeDistrict(def) {
+  if (loadedFacadeDistricts.has(def.name) || facadeDistrictLoading.has(def.name)) return;
+  facadeDistrictLoading.add(def.name);
+  try {
+    const r = await fetch('render-tiles/' + def.file, { cache: 'no-store' }); if (!r.ok) throw new Error(def.file + ' ' + r.status);
+    const payload = JSON.parse(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text());
+    for (const c of payload.cells || []) {
+      const key = (c.kind || 'n') + '|' + c.x + ',' + c.z; bakedFacades.set(key, c);
+      const L = facadeLazies.get(key); if (L && !L.baked) { L.cellList = c.list; L.bakeCell = c; L.build = () => buildBakedFacades(L.cellList, L.bakeCell); L.baked = true; bakedFacadeMatched++; }
+    }
+    loadedFacadeDistricts.add(def.name);
+  } catch (e) { facadeDistrictFailed.add(def.name); console.warn('render-tile district unavailable:', def.name, e); }
+  finally { facadeDistrictLoading.delete(def.name); }
+}
+function maybeLoadFacadeDistricts(x, z) {
+  if (!facadeDistrictDefs.length || now - facadeDistrictCheck < 0.6) return; facadeDistrictCheck = now;
+  for (const def of facadeDistrictDefs) {
+    if (loadedFacadeDistricts.has(def.name) || facadeDistrictLoading.has(def.name) || facadeDistrictFailed.has(def.name)) continue;
+    const b = def.box || [0, 0, 0, 0], dx = Math.max(b[0] - x, 0, x - b[2]), dz = Math.max(b[1] - z, 0, z - b[3]);
+    if (Math.hypot(dx, dz) < 700) ensureFacadeDistrict(def);
+  }
+}
 // the big government fronts are worth showing in full from further away. Ranges are measured from the 120 m cell's
 // edge (half 60), so 55/90 keep roughly the old 60 m-cell reach of 115/155 m from the player's cell edge.
 for (const [civic, range] of [[false, 55], [true, 90]]) for (const c of cellMap(buildings.filter(b => !b.hand && !b.hq && b.style !== 2 && !!b.civic === civic), b => [(b.bb[0] + b.bb[2]) / 2, (b.bb[1] + b.bb[3]) / 2], 120)) {
   const kind = civic ? 'c' : 'n', key = kind + '|' + c.x + ',' + c.z, baked = bakedFacades.get(key), raw = () => fullFacades(c.list);
   addLazy(c.x, c.z, 60, range, baked ? () => buildBakedFacades(c.list, baked) : raw);
-  const L = lazy[lazy.length - 1]; L.kind = 'fullfacade'; L.bakeKind = kind; L.baked = !!baked; if (baked) bakedFacadeMatched++; L.rawBuild = raw; L.slack = 80; L.drop = () => setHidden(c.list, 0);
+  const L = lazy[lazy.length - 1]; L.kind = 'fullfacade'; L.bakeKind = kind; L.baked = !!baked; L.cellList = c.list; L.bakeCell = baked || null; if (baked) bakedFacadeMatched++; else if (facadeDistrictDefs.length) facadeLazies.set(key, L); L.rawBuild = raw; L.slack = 80; L.drop = () => setHidden(c.list, 0);
 }
 
 // stone surrounds on the archways: piers, a deep lintel and curved shoulders
@@ -3443,6 +3491,11 @@ function setStyle(v) { styleU.value = v ? 1 : 0; for (const m of softNormals) if
 // lazy/cull entries keep their original range so switching back restores it; the streamer re-evaluates on the next frame.
 let GFX = PHONE ? 'full' : 'smart';
 const SHARE = 0.75, count = { sum: 0, n: 0 };
+let reducedMotion = false, savedMeta = null;
+try { savedMeta = JSON.parse(localStorage.getItem('gtl.settings.v1') || 'null'); } catch (e) {}
+if (savedMeta && savedMeta.gfx) GFX = savedMeta.gfx;
+if (savedMeta) reducedMotion = !!savedMeta.reducedMotion;
+document.documentElement.classList.toggle('reduced-motion', reducedMotion);
 let resolutionScale = SHARE, perfEma = 16.7, perfAge = 0, perfHold = 0;
 let detailScale = 1;
 function applyDetailScale(s) {
@@ -3467,9 +3520,10 @@ function showRate(ms) {
     }
   }
 }
+function cycleGraphics() { if (!HIGH) { GFX = PHONE ? 'full' : 'smart'; setQuality(true); } else if (GFX === 'smart') { GFX = 'full'; setQuality(true); } else setQuality(false); }
 function setQuality(h) {
   HIGH = h; const smart = h && GFX === 'smart' && !PHONE; $('q').textContent = h ? GFX : 'low';
-  ao.enabled = h; plainPass.enabled = !h; smooth.enabled = h && !PHONE && !smart; tilt.enabled = smaa.enabled = !smart; upscale.enabled = smart; levels.on = !PHONE && (smart || !h);
+  ao.enabled = h; plainPass.enabled = !h; smooth.enabled = h && !PHONE && !smart && !reducedMotion; tilt.enabled = smaa.enabled = !smart; upscale.enabled = smart; levels.on = !PHONE && (smart || !h);
   applyDetailScale(PHONE ? (h ? 1 : 0.78) : (!h ? 0.68 : GFX === 'full' ? 1.08 : 1));
   resolutionScale = SHARE; perfEma = 16.7; perfAge = 0; perfHold = 1200;   // reset the smart-mode resolution governor
   const screen = h || PHONE ? PR : 1; renderer.setPixelRatio(screen); composer.setPixelRatio(smart ? screen * resolutionScale : screen); resize();
@@ -3503,7 +3557,23 @@ $('pclose').addEventListener('click', closePhoto);
 $('pimg').addEventListener('error', () => { if (photoOpen) $('pinfo').textContent = 'Photo file missing: keep the photos folder next to this page'; });
 
 // ---------- input ----------
-const keys = {}, isTouch = PHONE;
+const keys = {}, padKeys = {}, isTouch = PHONE;
+let padPrev = {};
+const K = c => !!(keys[c] || padKeys[c]);
+let firstPerson = false;
+function pollGamepad(dt) {
+  if (!navigator.getGamepads) return;
+  const pads = navigator.getGamepads(); let p = null; for (const q of pads) if (q && q.connected) { p = q; break; }
+  for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'Space', 'KeyQ', 'KeyE']) padKeys[k] = false;
+  if (!p) { padPrev = {}; return; }
+  if (menu.open || cityMap.open || town.inside || !started) { padPrev = {}; return; }
+  const dz = 0.2, ax = p.axes[0] || 0, ay = p.axes[1] || 0, rx = p.axes[2] || 0, ry = p.axes[3] || 0;
+  padKeys.KeyA = ax < -dz; padKeys.KeyD = ax > dz; padKeys.KeyW = ay < -dz; padKeys.KeyS = ay > dz;
+  const btn = i => !!(p.buttons[i] && p.buttons[i].pressed), tap = (i, code) => { if (btn(i) && !padPrev[i]) { dispatchEvent(new KeyboardEvent('keydown', { code })); dispatchEvent(new KeyboardEvent('keyup', { code })); } padPrev[i] = btn(i); };
+  padKeys.ShiftLeft = btn(4) || btn(6); padKeys.Space = btn(1) || btn(7);
+  tap(0, 'KeyE'); tap(2, 'KeyQ'); tap(3, 'KeyM'); tap(8, 'KeyP'); tap(5, 'KeyJ'); tap(9, 'KeyC');
+  if (Math.hypot(rx, ry) > 0.16) { camYaw -= rx * dt * 2.4; camPitch = clamp(camPitch + ry * dt * 1.8, -0.15, 1.1); lastLook = now; }
+}
 const interact = () => { if (started && !town.use() && !town.inside) toggleCar(); };
 const letGo = () => { for (const k in keys) keys[k] = false; };
 addEventListener('keydown', e => { if (go.disabled) return;   /* the city is still being built */
@@ -3512,8 +3582,8 @@ addEventListener('keydown', e => { if (go.disabled) return;   /* the city is sti
   if (cityMap.open) { e.preventDefault(); if (!e.repeat || e.code.startsWith('Arrow') || /^Key[WASD]$/.test(e.code)) cityMap.key(e.code); return; }
   if (e.repeat) { keys[e.code] = true; return; } keys[e.code] = true;
   if (started) { if (e.code === 'KeyM') { letGo(); menu.close(); cityMap.show(); } if (e.code === 'KeyP') town.phone(); }
-  if (e.code === 'KeyE') interact(); if (e.code === 'KeyQ') horn(); if (e.code === 'KeyJ' && started && !town.inside) toWhitehall(); if (e.code === 'KeyT') { setStyle(!styleU.value); big(styleU.value ? 'Soft style' : 'Original style', 'T to switch', '#ffb020'); } if (e.code === 'KeyN') manualNight(!night); if (e.code === 'KeyR') manualRain(!raining); if (e.code === 'KeyU') toggleSound(); if (e.code === 'KeyG') { if (!HIGH) { GFX = PHONE ? 'full' : 'smart'; setQuality(true); } else if (GFX === 'smart') { GFX = 'full'; setQuality(true); } else setQuality(false); }
-  if (e.code === 'KeyV' && started && !town.inside) showPhoto(); if (e.code === 'Escape' && photoOpen) closePhoto(); if (e.code === 'KeyH') { showHelp = !showHelp; $('help').hidden = !showHelp; }
+  if (e.code === 'KeyE') interact(); if (e.code === 'KeyQ') horn(); if (e.code === 'KeyJ' && started && !town.inside) toWhitehall(); if (e.code === 'KeyT') { setStyle(!styleU.value); big(styleU.value ? 'Soft style' : 'Original style', 'T to switch', '#ffb020'); } if (e.code === 'KeyN') manualNight(!night); if (e.code === 'KeyR') manualRain(!raining); if (e.code === 'KeyU') toggleSound(); if (e.code === 'KeyG') { cycleGraphics(); if (started) saveGame(); }
+  if (e.code === 'KeyV' && started && !town.inside) showPhoto(); if (e.code === 'KeyC' && started && !town.inside) { firstPerson = !firstPerson; big(firstPerson ? 'First person' : 'Third person', 'C to switch camera', '#ffb020'); } if (e.code === 'Escape' && photoOpen) closePhoto(); if (e.code === 'KeyH') { showHelp = !showHelp; $('help').hidden = !showHelp; }
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
@@ -3550,11 +3620,10 @@ if (isTouch) { $('touch').classList.add('on'); $('help').hidden = true;
   $('credits').addEventListener('click', () => $('attr').classList.toggle('open'));
   setQuality(false);
 }
-const K = c => !!keys[c];
 
 // ---------- audio ----------
 // Everything is synthesised as you play: engine and gears, tyres, wind, footsteps, knocks, street noise, birds, water and the quarter chimes.
-let AC = null, sound = true, snd = null;
+let AC = null, sound = savedMeta ? savedMeta.sound !== false : true, snd = null;
 function startAudio() { try { AC = new (window.AudioContext || window.webkitAudioContext)();
   const out = AC.createDynamicsCompressor(); out.connect(AC.destination);
   const noise = AC.createBuffer(1, AC.sampleRate * 3, AC.sampleRate); { const d = noise.getChannelData(0); let last = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; last = (last + 0.03 * w) / 1.03; d[i] = w * 0.55 + last * 2.2; } }
@@ -3564,9 +3633,9 @@ function startAudio() { try { AC = new (window.AudioContext || window.webkitAudi
   const bed = (type, f, q) => { const g = gain(), n = filt(type, f, q, g), src = AC.createBufferSource(); src.buffer = noise; src.loop = true; src.connect(n); src.start(0, Math.random() * 2); return { g, f: n }; };
   const engG = gain(), engF = filt('lowpass', 500, 2.5, engG), mix = v => gain(v, engF);
   snd = { out, noise, gain, filt, osc, engG, engF, e1: osc('sawtooth', 40, mix(0.55)), e2: osc('square', 20, mix(0.4)), e3: osc('sawtooth', 80.5, mix(0.18)),
-    tyre: bed('bandpass', 1150, 7), wind: bed('lowpass', 520, 0.4), hum: bed('lowpass', 190, 0.3), traffic: bed('bandpass', 380, 0.6), water: bed('bandpass', 620, 0.8), step: 0, bird: 3, gear: 0, quarter: -1, welcome: 5 };
-} catch (e) { AC = null; snd = null; } }
-function toggleSound() { sound = !sound; if (AC) (sound ? AC.resume() : AC.suspend()).catch(() => {}); }
+    tyre: bed('bandpass', 1150, 7), wind: bed('lowpass', 520, 0.4), hum: bed('lowpass', 190, 0.3), traffic: bed('bandpass', 380, 0.6), water: bed('bandpass', 620, 0.8), rain: bed('bandpass', 2700, 0.55), rumble: bed('lowpass', 78, 0.75), step: 0, bird: 3, gear: 0, quarter: -1, welcome: 5, tubeChime: 3 };
+} catch (e) { AC = null; snd = null; } if (!sound && AC) AC.suspend().catch(() => {}); }
+function toggleSound() { sound = !sound; if (AC) (sound ? AC.resume() : AC.suspend()).catch(() => {}); try { const m = JSON.parse(localStorage.getItem('gtl.settings.v1') || '{}'); m.sound = sound; localStorage.setItem('gtl.settings.v1', JSON.stringify(m)); } catch (e) {} }
 // a short burst of filtered noise: footsteps, knocks, wingbeats
 function burst(f, q, level, len, type = 'lowpass') { if (!snd || !sound) return; const t = AC.currentTime, g = snd.gain(0), n = snd.filt(type, f, q, g), src = AC.createBufferSource(); src.buffer = snd.noise; src.connect(n); g.gain.setValueAtTime(level, t); g.gain.exponentialRampToValueAtTime(0.0008, t + len); src.start(t, Math.random() * 2, len + 0.05); src.onended = () => g.disconnect(); }
 function tone(type, f0, f1, level, len, delay = 0, attack = 0.005) { if (!snd || !sound) return; const t = AC.currentTime + delay, g = snd.gain(0), o = AC.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + len); o.connect(g); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(level, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.start(t); o.stop(t + len + 0.05); o.onended = () => g.disconnect(); }
@@ -3591,6 +3660,11 @@ function soundUpdate(dt) {
   let busy = 0; for (const c of cars) { if (c === pc || c.sink) continue; const d = Math.hypot(c.x - player.x, c.z - player.z); if (d < 70) busy += Math.min(1, Math.abs(c.spd) / 10) * (1 - d / 70) ** 2; }
   to(snd.traffic.g.gain, Math.min(0.16, busy * 0.1), 0.3); to(snd.hum.g.gain, night ? 0.025 : 0.055, 1);
   const wet = river ? clamp(1 - (Math.hypot(river[0] - player.x, river[1] - player.z) - 40) / 110, 0, 1) : 0; to(snd.water.g.gain, wet * (0.028 + 0.022 * Math.sin(now * 1.7) * Math.sin(now * 0.63)), 0.2);
+  to(snd.rain.g.gain, raining ? 0.035 + 0.01 * Math.sin(now * 0.9) : 0, 0.9);
+  // Underground rumble and the station chime when near a Tube entrance, plus rain on the pavement
+  let nearTube = 1e9; if (town && town.stations) for (const s of town.stations) { const d = Math.hypot(s.x - player.x, s.z - player.z); if (d < nearTube) nearTube = d; }
+  to(snd.rumble.g.gain, nearTube < 45 ? (1 - nearTube / 45) * 0.042 : 0, 0.5);
+  if (nearTube < 30) { snd.tubeChime -= dt; if (snd.tubeChime <= 0) { snd.tubeChime = 16 + rand() * 16; tone('sine', 659.3, 659.3, 0.028, 0.55, 0.05); tone('sine', 523.3, 523.3, 0.028, 0.7, 0.62); } }
   if (!pc && player.spd > 0 && !player.swim) { const s = Math.floor(player.m.userData.phase / PI); if (s !== snd.step) { snd.step = s; burst(wetU.value ? 2400 : 900 + rand() * 300, 0.8, player.spd > 4 ? 0.16 : 0.085, 0.09); } }
   if (!pc && player.swim && rand() < dt * 3) burst(700 + rand() * 700, 0.8, 0.1, 0.3, 'bandpass');
   snd.bird -= dt; if (snd.bird < 0) { snd.bird = 1.2 + rand() * 5; if (!night && !raining && v < 12 && gGet(tGrid, player.x, player.z).length > 2) { const base = 3000 + rand() * 1800, n = 2 + (rand() * 4 | 0); for (let i = 0; i < n; i++) tone('sine', base * (1 + rand() * 0.18), base * (0.82 + rand() * 0.4), 0.014, 0.07 + rand() * 0.06, i * 0.13); } }
@@ -3829,10 +3903,11 @@ function followRail(o, net, off, dist, dt, next) {
 }
 
 // ---------- main loop ----------
-let started = false, now = 0, last = performance.now(), spawnT = 0;
+let started = false, now = 0, last = performance.now(), spawnT = 0, saveT = 0;
 const tmp = {};
 function update(dt) {
   autoAtmosphere(dt);
+  if (started) { saveT += dt; if (saveT > 15) { saveT = 0; saveGame(); } }
   town.update(dt);
   if (town.inside) return updateIndoors(dt);
   cityMap.update(dt);
@@ -3870,7 +3945,7 @@ function update(dt) {
     for (const q of gGet(standGrid, player.x, player.z)) { const dx = player.x - q[0], dz = player.z - q[1], d = Math.hypot(dx, dz); if (d < 0.62 && d > 0.001) nudge(player, dx / d * (0.62 - d), dz / d * (0.62 - d)); }
     const py = ride(player, dt);
     if (player.swim) {
-      const bob = Math.sin(now * 2.1) * 0.065, stroke = Math.sin(now * 2.8) * 0.05;
+      const bob = reducedMotion ? 0 : Math.sin(now * 2.1) * 0.065, stroke = reducedMotion ? 0 : Math.sin(now * 2.8) * 0.05;
       player.m.position.set(player.x, py - 0.52 + bob, player.z);
       player.m.rotation.order = 'YXZ'; player.m.rotation.y = player.h;
       player.m.rotation.x += (1.02 + stroke - player.m.rotation.x) * Math.min(1, dt * 4.5);
@@ -4021,7 +4096,7 @@ function render(dt) {
   const floor = camFloor, ty = floor + (pc ? 1.4 : (player.swim ? 0.4 : 1.55));
   const dist = pc ? 9.5 : 4.2, hgt = pc ? 1.9 : 0.55, cp = Math.cos(camPitch), sp = Math.sin(camPitch);
   let dd = dist;
-  for (let s = 1.2; s < dist; s += 0.3) { const x = tx - Math.sin(camYaw) * s * cp, z = tz - Math.cos(camYaw) * s * cp, b = buildingAt(x, z); if (b && b.h + b.base > ty + hgt + s * sp && !(!b.hand && roadGap(x, z)[0] < 0)) { dd = Math.max(1.0, s - 0.8); break; } }
+  for (let s = 1.2; s < dist; s += 0.3) { const x = tx - Math.sin(camYaw) * s * cp, z = tz - Math.cos(camYaw) * s * cp, b = solidAt(x, z); if (b && b.h + b.base > ty + hgt + s * sp) { dd = Math.max(1.0, s - 0.8); break; } }
   // duck in quickly when something gets between you and the camera, ease back out slowly
   camReach = camInit ? camReach + (dd - camReach) * (1 - Math.exp(-(dd < camReach ? 16 : 3) * dt)) : dd; dd = camReach;
   const cx = tx - Math.sin(camYaw) * dd * cp, cz = tz - Math.cos(camYaw) * dd * cp;
@@ -4029,9 +4104,16 @@ function render(dt) {
   focusNow.set(tx, ty, tz); if (camInit && focusNow.distanceTo(camFocus) > 8) camInit = false;
   if (!camInit) { camOff.copy(camT).sub(focusNow); camInit = true; } else if (pc !== camCar) camOff.copy(camPos).sub(focusNow);
   camCar = pc; camFocus.copy(focusNow); camOff.lerp(camT.sub(focusNow), 1 - Math.exp(-(pc ? 9 : 14) * dt)); camPos.copy(focusNow).add(camOff);
-  camera.position.copy(camPos);
-  if (shake > 0) { camera.position.x += (rand() - .5) * shake * 0.6; camera.position.y += (rand() - .5) * shake * 0.6; shake = Math.max(0, shake - dt * 2.5); }
-  camera.lookAt(tx + (pc ? 0 : Math.cos(camYaw) * 0.45), ty + (pc ? 1.0 : 0.15), tz - (pc ? 0 : Math.sin(camYaw) * 0.45));
+  const first = firstPerson && !pc && !debugCam;
+  if (first) {
+    const eyeY = groundAt(tx, tz, floor) + (player.swim ? 0.55 : 1.62), cpp = Math.cos(camPitch);
+    camera.position.set(tx, eyeY, tz); camera.lookAt(tx + Math.sin(camYaw) * 10 * cpp, eyeY - Math.sin(camPitch) * 10, tz + Math.cos(camYaw) * 10 * cpp);
+  } else {
+    camera.position.copy(camPos);
+    if (shake > 0 && !reducedMotion) { camera.position.x += (rand() - .5) * shake * 0.6; camera.position.y += (rand() - .5) * shake * 0.6; shake = Math.max(0, shake - dt * 2.5); }
+    camera.lookAt(tx + (pc ? 0 : Math.cos(camYaw) * 0.45), ty + (pc ? 1.0 : 0.15), tz - (pc ? 0 : Math.sin(camYaw) * 0.45));
+  }
+  if (!town.inside) player.m.visible = !pc && !firstPerson;
   if (debugCam) { camera.position.set(debugCam[0], debugCam[1], debugCam[2]); camera.lookAt(debugCam[3], debugCam[4], debugCam[5]); }
   if (pc) { const s = Math.abs(pc.spd); camera.fov += (60 + Math.min(14, s * 0.3) - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
   if ((now * 2 | 0) !== (render.tick || 0)) { render.tick = now * 2 | 0; for (const t of treeChunks) t.castShadow = t.boundingSphere.center.distanceTo(camera.position) - t.boundingSphere.radius < 160; }
@@ -4042,9 +4124,11 @@ function render(dt) {
   if (pc) { headlight.position.set(pc.x + Math.sin(pc.h) * 2.3, floor + 0.9, pc.z + Math.cos(pc.h) * 2.3); headlight.target.position.set(pc.x + Math.sin(pc.h) * 22, floor, pc.z + Math.cos(pc.h) * 22); } else headlight.position.set(0, -50, 0);
   sky.position.copy(camera.position); photoSky.mesh.position.copy(camera.position); photoSky.drift(now);
   skyU.uTime.value = now;
+  maybeLoadFacadeDistricts(eye.x, eye.z);
   lifeUpdate(dt);
   moveBoats(dt, now);
-  if (debugCam) stream((debugCam[0] + debugCam[3]) / 2, (debugCam[2] + debugCam[5]) / 2, 40); else stream(player.x, player.z, started ? 7 : 40);
+  // Stream detail from a point slightly ahead of the player/camera heading so cells are built before they enter view.
+  if (debugCam) stream((debugCam[0] + debugCam[3]) / 2, (debugCam[2] + debugCam[5]) / 2, 40); else { const lead = pc ? 26 : 12, hd = pc ? pc.h : camYaw; stream(player.x + Math.sin(hd) * lead, player.z + Math.cos(hd) * lead, started ? 7 : 40); }
   // Near shadows refresh on every second frame whether walking, driving or idle; a 1-2 frame lag is imperceptible and
   // halves the shadow-pass cost compared with redrawing every frame while moving. Far shadow cadence stays ~40 frames.
   if (++frameNo % 2 === 0) { aimShadow(sun, sx, sy, sz, half, SH); sun.shadow.needsUpdate = true; renderer.shadowMap.needsUpdate = true;
@@ -4111,6 +4195,7 @@ function between(a) { const undo = [];
   return undo; }
 function restore(undo) { for (const k of undo) { const o = k.o; o.x = k.x; o.z = k.z; o.h = k.h; o.sy = k.sy; o.gy = k.gy; o.pitch = k.pitch; o.roll = k.roll; if (k.m) { o.m.position.copy(k.m); o.m.rotation.y = k.ry; } } }
 function tick(dt) {
+  pollGamepad(dt);
   if (touchMode) touchMode();
   dt = Math.min(0.25, Math.max(0, dt));
   if (cityMap.open) return;
@@ -4131,6 +4216,7 @@ function toWhitehall() {
   camPitch = c ? 0.16 : -0.12; lastLook = now + 2; camInit = false; stream(player.x, player.z, TELEPORT_BUILD_MS); big('Whitehall', 'Banqueting House and Horse Guards', '#ffb020');
 }
 $('goW').addEventListener('click', () => { go.click(); toWhitehall(); });
+$('goC').addEventListener('click', () => { const s = readSave(); if (!s) return; applySave(s); go.click(); });
 go.addEventListener('click', () => { started = true; $('start').hidden = true; startAudio(); if (!isTouch) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } big('Westminster', 'London SW1', '#ffb020'); });
 await breathe(96, 'Final touches');
 optimiseScene();
@@ -4203,7 +4289,10 @@ function note(text) { $('note').textContent = text; $('note').classList.add('on'
           x = a[0]; z = a[1]; Object.assign(c, { x, z, h, vx: 0, vz: 0, spd: 0, steer: 0, gy: undefined, sy: undefined, q: undefined, px: undefined, ends: null }); place(x, z, h); stream(player.x, player.z, TELEPORT_BUILD_MS); big('Travelled', 'Fast travel', '#ffb020'); return true; }
       }
       teleport(x, z, camYaw); camPitch = 0.16; big('Travelled', 'Fast travel', '#ffb020'); return true;
-    }
+    },
+    cycleGraphics, toggleSound, saveNow() { return saveGame(true); }, loadSaved() { return applySave(readSave()); },
+    get settings() { return { quality: HIGH ? GFX : 'low', reducedMotion, sound }; },
+    setReducedMotion(v) { setReducedMotion(v); saveGame(); }
   };
   menu = G.menu = createMenu(); G.city = town = createCity(G); G.map = cityMap = createCityMap(G); }
 stream(player.x, player.z, 1e9);
@@ -4229,11 +4318,47 @@ function bakeFacades(box) {
   }
   return out;
 }
-window.__game = { get town() { return town; }, get cityMap() { return cityMap; }, get menu() { return menu; }, interact, teleport, step(dt) { started = true; $('start').hidden = true; tick(dt); }, camera, keys, update, collide, buildingAt, inWaterRaw, onRoad, carNet, toggleCar, cells: { eGrid, tGrid, wallGrid, GW, ci }, SPAWN,
+// Save / resume: position, car, world time/weather, graphics and accessibility settings persist in localStorage.
+// Progress autosaves every 15 s, on page hide and from Phone → Settings; Continue restores the last snapshot.
+const SAVE_KEY = 'gtl.save.v1', META_KEY = 'gtl.settings.v1';
+function readSave() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return s && s.v === 1 ? s : null; } catch (e) { return null; } }
+function saveGame(manual) {
+  if (!started) { if (manual) note('Start the game before saving'); return false; }
+  try {
+    const s = { v: 1, ts: Date.now(), x: +player.x.toFixed(2), z: +player.z.toFixed(2), h: +player.h.toFixed(3), car: player.car ? { type: player.car.type, x: +player.car.x.toFixed(2), z: +player.car.z.toFixed(2), h: +player.car.h.toFixed(3) } : null,
+      world: { phase: AUTO.phase, night, raining, weatherT: AUTO.weatherT, pauseNight: AUTO.pauseNight, pauseRain: AUTO.pauseRain }, gfx: { GFX, HIGH, style: !!styleU.value }, sound, reducedMotion,
+      waypoint: cityMap && cityMap.nav.point ? [cityMap.nav.point.x, cityMap.nav.point.z] : null };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(s));
+    localStorage.setItem(META_KEY, JSON.stringify({ gfx: GFX, high: HIGH, reducedMotion, sound, style: !!styleU.value }));
+    if (manual) note('Progress saved');
+    return true;
+  } catch (e) { if (manual) note('Could not save (storage unavailable)'); return false; }
+}
+function applySave(s) {
+  if (!s) return false;
+  if (s.gfx) { if (s.gfx.GFX) GFX = s.gfx.GFX; if (s.gfx.style) styleU.value = 1; }
+  if (s.reducedMotion !== undefined) reducedMotion = !!s.reducedMotion;
+  document.documentElement.classList.toggle('reduced-motion', reducedMotion);
+  setQuality(s.gfx ? s.gfx.HIGH !== false : HIGH);
+  if (typeof s.sound === 'boolean') sound = s.sound;
+  if (s.world) { AUTO.phase = Number.isFinite(s.world.phase) ? s.world.phase : AUTO.phase; AUTO.weatherT = Number.isFinite(s.world.weatherT) ? s.world.weatherT : AUTO.weatherT; AUTO.pauseNight = s.world.pauseNight || 0; AUTO.pauseRain = s.world.pauseRain || 0; setNight(!!s.world.night); setRain(!!s.world.raining); }
+  if (s.car) {
+    const c = newCar('civ', s.car.type); c.mode = 'player'; c.driver = true; c.x = s.car.x; c.z = s.car.z; c.h = s.car.h; c.gy = undefined; c.sy = undefined; c.q = undefined; c.px = undefined; c.vx = c.vz = c.spd = 0;
+    player.car = c; player.m.visible = false; player.x = c.x; player.z = c.z; player.h = c.h; camYaw = c.h; camPitch = 0.16; camInit = false; lastLook = now; collide(player, 0.4); stream(player.x, player.z, TELEPORT_BUILD_MS);
+  } else { place(s.x, s.z, s.h); camPitch = 0.16; stream(player.x, player.z, TELEPORT_BUILD_MS); }
+  if (cityMap) { cityMap.clearPoint(); if (s.waypoint) cityMap.setPoint(s.waypoint[0], s.waypoint[1]); }
+  return true;
+}
+function setReducedMotion(v) {
+  reducedMotion = !!v; document.documentElement.classList.toggle('reduced-motion', reducedMotion); setQuality(HIGH);
+  try { const m = JSON.parse(localStorage.getItem(META_KEY) || '{}'); m.reducedMotion = reducedMotion; localStorage.setItem(META_KEY, JSON.stringify(m)); } catch (e) {}
+}
+addEventListener('pagehide', () => { if (started) saveGame(); });
+window.__game = { get town() { return town; }, get cityMap() { return cityMap; }, get menu() { return menu; }, interact, teleport, step(dt) { started = true; $('start').hidden = true; tick(dt); }, camera, keys, update, collide, buildingAt, inWaterRaw, onRoad, carNet, toggleCar, saveGame, readSave, applySave, cells: { eGrid, tGrid, wallGrid, GW, ci }, SPAWN,
   // advance the simulation without waiting for the screen, for testing
   sim(seconds, each) { started = true; $('start').hidden = true; const dt = 1 / 60; for (let t = 0; t < seconds; t += dt) { now += dt; if (each && each(t) === false) break; update(dt); } },
-  get state() { return { night, raining }; }, get worldCycle() { return { phase: AUTO.phase, weatherT: AUTO.weatherT, pauseNight: AUTO.pauseNight, pauseRain: AUTO.pauseRain }; }, advanceAuto(sec) { for (let t = 0; t < sec; t += 10) autoAtmosphere(Math.min(10, sec - t)); return { night, raining, ...AUTO }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, listedCount: listedInfo.length, listedMatched, osmTagged, typologySummary, typologyGrammar, groundAO: !!(A.layers && A.layers.ao), chooseBusRoute, bakeFacades, get facadeStats() { return { available: bakedFacades.size, matched: bakedFacadeMatched, built: bakedFacadeBuilt }; }, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
+  get state() { return { night, raining }; }, get worldCycle() { return { phase: AUTO.phase, weatherT: AUTO.weatherT, pauseNight: AUTO.pauseNight, pauseRain: AUTO.pauseRain }; }, advanceAuto(sec) { for (let t = 0; t < sec; t += 10) autoAtmosphere(Math.min(10, sec - t)); return { night, raining, ...AUTO }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, listedCount: listedInfo.length, listedMatched, osmTagged, typologySummary, typologyGrammar, groundAO: !!(A.layers && A.layers.ao), chooseBusRoute, bakeFacades, get facadeStats() { return { available: bakedFacades.size, matched: bakedFacadeMatched, built: bakedFacadeBuilt, loadedDistricts: [...loadedFacadeDistricts], pendingDistricts: facadeDistrictDefs.filter(d => !loadedFacadeDistricts.has(d.name)).map(d => d.name) }; }, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
   get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, arches, info() { return renderer.info.render; } };
 requestAnimationFrame(frame);
-progress(100, 'Ready'); $('prog').hidden = true; go.disabled = false; $('goW').disabled = false; go.textContent = 'Start'; try { go.focus({ preventScroll: true }); } catch (e) { go.focus(); }
+progress(100, 'Ready'); $('prog').hidden = true; go.disabled = false; $('goW').disabled = false; go.textContent = 'Start'; try { if (readSave()) $('goC').hidden = false; } catch (e) {} try { go.focus({ preventScroll: true }); } catch (e) { go.focus(); }
 }

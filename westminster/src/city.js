@@ -84,6 +84,7 @@ export function createCity(G) {
       <div class="announce">Mind the gap · alighting at ${esc(to.name)}</div>
     </div>`;
     journey('Tube to ' + to.name, x, z, Math.atan2(to.x - x, to.z - z) + PI, { tube: true, html, dur: 3.25, at: 1.55 });
+    if (G.tone) { G.tone('sine', 659.3, 659.3, 0.035, 0.5, 0.08); G.tone('sine', 523.3, 523.3, 0.035, 0.65, 0.62); }
   }
   const lineNote = s => (s.lines && s.lines.length) ? ' · ' + s.lines.slice(0, 2).join(', ') + (s.lines.length > 2 ? ' +' + (s.lines.length - 2) : '') : '';
   const tubeMenu = from => menu.show('tube', () => ({ title: from.name + ' station', sub: 'Travel across London', rows: stations.filter(s => s !== from).map(s => ({ s, d: Math.hypot(s.x - from.x, s.z - from.z) })).sort((a, b) => a.d - b.d).map(({ s, d }) => ({ label: s.name, note: (d / 1000).toFixed(1) + ' km' + lineNote(s), act: () => ride(from, s) })) }));
@@ -208,10 +209,33 @@ export function createCity(G) {
     const r = G.renderer, was = r.toneMappingExposure; r.toneMappingExposure = 0.95; r.setRenderTarget(null); r.render(room, cam); r.toneMappingExposure = was;
   }
 
+  // ---- city guide: a light objective loop that works with the map waypoint / fast travel / Tube ----
+  const pts = new Map((G.data.pts || []).map(p => [p[0], [p[1], p[2]]]));
+  const LANDMARKS = [['Big Ben', 'Elizabeth Tower'], ['Westminster Abbey', 'Westminster Abbey'], ['Trafalgar Square', 'Trafalgar Square'], ["St Paul's Cathedral", "St Paul's Cathedral"], ['Buckingham Palace', 'Buckingham Palace']].map(([name, key]) => { const q = pts.get(key) || pts.get(name); return q ? { name, x: q[0], z: q[1] } : null; }).filter(Boolean);
+  const visited = new Set(); let goal = null;
+  function startGoal(l) { goal = l; G.map.setPoint(l.x, l.z); menu.close(); G.big('City guide', 'Head to ' + l.name, '#9ef0a8'); }
+  function guideMenu() {
+    menu.show('guide', () => ({ title: 'City guide', sub: visited.size + ' of ' + LANDMARKS.length + ' landmark visits', rows: [
+      ...LANDMARKS.map(l => { const d = Math.hypot(l.x - player.x, l.z - player.z); return { label: l.name, note: (visited.has(l.name) ? '✓ visited · ' : '') + (d < 950 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(1) + ' km'), act: () => startGoal(l) }; }),
+      { label: 'Back to phone', note: '', act: () => phone() }
+    ] }));
+  }
+  function checkGoal() { if (goal && !player.car && Math.hypot(goal.x - player.x, goal.z - player.z) < 32) { visited.add(goal.name); G.map.clearPoint(); G.big('Visited', goal.name, '#9ef0a8'); goal = null; } }
+
   // ---- your phone ----
   function carHere(type) {
     if (player.car) return G.note('You are already driving'); if (!G.roadBeside()) return G.note('Stand near a road first');
     G.sendCar(type); menu.close(); G.big('Dropped off', 'Parked at the nearest kerb', '#9ef0a8');
+  }
+  function settingsMenu() {
+    menu.show('settings', () => { const st = G.settings; return { title: 'Settings', sub: 'Saved automatically on this device', rows: [
+      { label: 'Graphics quality', note: st.quality, act: () => { G.cycleGraphics(); G.saveNow(); } },
+      { label: 'Reduced motion', note: st.reducedMotion ? 'on' : 'off', act: () => G.setReducedMotion(!st.reducedMotion) },
+      { label: 'Sound', note: st.sound ? 'on' : 'off', act: () => { G.toggleSound(); G.saveNow(); } },
+      { label: 'Save progress', note: 'now', act: () => G.saveNow() },
+      { label: 'Load last save', note: 'resume', act: () => { if (!G.loadSaved()) G.note('No saved game yet'); } },
+      { label: 'Back to phone', note: '', act: () => phone() }
+    ] }; });
   }
   function phone() {
     if (inside) return G.note('No signal in here');
@@ -220,8 +244,10 @@ export function createCity(G) {
       { label: 'Taxi to waypoint', note: G.map.nav.point ? 'take a cab' : 'set one on the map', off: !G.map.nav.point || !!player.car, act: () => { const p = G.map.nav.point; const [x, z] = openSpot(p.x, p.z, 0.5); G.map.clearPoint(); journey('Taxi', x, z, player.h); } },
       { label: 'Hail a black cab', note: 'to the kerb', act: () => carHere('taxi') },
       { label: 'Have a car dropped off', note: 'to the kerb', act: () => carHere('sedan-sports') },
+      { label: 'City guide', note: visited.size + '/' + LANDMARKS.length + ' visited', act: () => guideMenu() },
       { label: 'Day / night', note: 'N', act: () => G.toggle('night') },
-      { label: 'Rain', note: 'R', act: () => G.toggle('rain') }
+      { label: 'Rain', note: 'R', act: () => G.toggle('rain') },
+      { label: 'Settings', note: 'graphics · motion · sound', act: () => settingsMenu() }
     ] }));
   }
 
@@ -245,6 +271,7 @@ export function createCity(G) {
     return false;
   }
   function update(dt) {
+    checkGoal();
     if (trip) { trip.t += dt; if (!trip.moved && trip.t > trip.at) { trip.moved = true; G.teleport(trip.x, trip.z, trip.h); } if (trip.t > trip.dur) { fade.classList.remove('on', 'tube'); trip = null; } }
     if (menu.open && menu.kind === 'tube' && !station()) menu.close();
     look -= dt; if (look > 0 || inside) return; look = 0.25;
