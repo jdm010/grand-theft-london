@@ -26,7 +26,7 @@ function thin(g, cells) {
   return q;
 }
 
-export function createDetailLevels(scene, { distance = 45, cells = 4, step = 3 } = {}) {
+export function createDetailLevels(scene, { distance = 28, cells = 4, step = 3 } = {}) {
   const shapes = new WeakMap(), known = new WeakMap(), live = new Set(), at = new THREE.Vector3(1e9, 0, 0), m4 = new THREE.Matrix4(), v = new THREE.Vector3();
   let on = true, wait = 0;
   function shapeOf(g) {
@@ -35,7 +35,7 @@ export function createDetailLevels(scene, { distance = 45, cells = 4, step = 3 }
     if (p && p.array && (!g.index || g.index.array) && g.drawRange.count === Infinity && g.groups.length < 2 && !Object.values(g.attributes).some(a => a.isInstancedBufferAttribute || !a.array) && (g.index ? g.index.count : p.count) >= 100) {
       if (!g.boundingBox) g.computeBoundingBox(); if (!g.boundingSphere) g.computeBoundingSphere();
       const size = g.boundingBox.getSize(v), big = Math.max(size.x, size.y, size.z);
-      if (big <= 5) { const low = thin(g, cells); if (low) { s = { low, big }; g.addEventListener('dispose', () => low.dispose()); } }
+      if (big <= 7) { const low = thin(g, cells); if (low) { s = { low, big }; g.addEventListener('dispose', () => low.dispose()); } }
     }
     shapes.set(g, s); return s;
   }

@@ -1591,7 +1591,7 @@ await (async function buildStreet() {
       const Cr = new THREE.InstancedMesh(K.farCrown, K.farLeafMat, list.length), Tr = new THREE.InstancedMesh(K.trunk, K.barkMat, list.length);
       list.forEach((q, i) => { treeMatrix(q); Cr.setMatrixAt(i, dm.matrix); Tr.setMatrixAt(i, dm.matrix); Cr.setColorAt(i, paint(q, K, 1)); });
       Cr.castShadow = Tr.castShadow = true; Cr.receiveShadow = true; Cr.computeBoundingSphere(); Tr.computeBoundingSphere(); scene.add(Cr, Tr); treeChunks.push(Cr, Tr);
-      culls.push({ o: Cr, x: sx, z: sz, range: 1100, near }, { o: Tr, x: sx, z: sz, range: 650, near });
+      culls.push({ o: Cr, x: sx, z: sz, range: 900, near }, { o: Tr, x: sx, z: sz, range: 500, near });
     }
   }
   function treeMatrix([x, z, s]) { const h = hashAt(x * 0.13, z * 0.17); dm.position.set(x, hAt(x, z) - 0.15, z); dm.rotation.set(0, h * TAU, 0); dm.scale.set(s, s * (0.9 + hashAt(z, x) * 0.25), s); dm.updateMatrix(); }
@@ -1611,15 +1611,15 @@ await (async function buildStreet() {
   for (let i = lamps.length - 1; i >= 0; i--) if (!kerbside(lamps[i])) lamps.splice(i, 1);
   for (const [x, z] of (X.lamp || [])) if (!buildingAt(x, z) && !inWaterRaw(x, z) && !lamps.some(q => Math.abs(q[0] - x) < 6 && Math.abs(q[1] - z) < 6)) lamps.push([x, z]);
   const iron = new THREE.MeshStandardMaterial({ color: 0x1f2326, roughness: 0.5, metalness: 0.4 });
-  const mkInst = (geo, mat, list, fn, shadow = true, range = 420) => { for (const c of cellMap(list, q => Array.isArray(q[0]) ? q[0] : q, 250)) { const im = new THREE.InstancedMesh(geo, mat, c.list.length); c.list.forEach((q, i) => { fn(q); dm.updateMatrix(); im.setMatrixAt(i, dm.matrix); if (q.prop) q.prop.sims.push([im, i]); }); im.castShadow = shadow; im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); culls.push({ o: im, x: c.x, z: c.z, range: range + 125 }); } };
+  const mkInst = (geo, mat, list, fn, shadow = true, range = 420) => { for (const c of cellMap(list, q => Array.isArray(q[0]) ? q[0] : q, 500)) { const im = new THREE.InstancedMesh(geo, mat, c.list.length); c.list.forEach((q, i) => { fn(q); dm.updateMatrix(); im.setMatrixAt(i, dm.matrix); if (q.prop) q.prop.sims.push([im, i]); }); im.castShadow = shadow; im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); culls.push({ o: im, x: c.x, z: c.z, range: range + 125 }); } };
   dm.scale.set(1, 1, 1); dm.rotation.set(0, 0, 0);
   // far off each piece is a couple of plain shapes; near you they are swapped for the modelled one
   // every piece can be walked into and knocked over, so each remembers how it is drawn
   const register = (part, q, block) => { const [x, z] = q, piece = q.prop = { kind: part.kind, part, q, x, z, block, sims: [], down: false };
     const h = part.kind === 'bench' ? facing(q) : 0, at = part.kind === 'bench' ? [[x + Math.cos(h) * 0.55, z - Math.sin(h) * 0.55], [x - Math.cos(h) * 0.55, z + Math.sin(h) * 0.55]] : [[x, z]];
     for (const [px, pz] of at) gAdd(tGrid, px - 1.8, pz - 1.8, px + 1.8, pz + 1.8, [px, pz, BREAKS[part.kind][3], piece]); };
-  const swapped = (list, part, simples, range = 420) => { for (const c of cellMap(list, q => q, 100)) {
-    addLazy(c.x, c.z, 50, VIEW(42, 100), () => { const K = kit.city.collector(), mod = part(); for (const q of c.list) { if (q.prop.down) continue; const [x, y, z, h] = mod.at(q); K.place(mod.m, [x, y, z], Math.cos(h), -Math.sin(h), 1, 1, 1, {}); } return K.finish(scene, true); });
+  const swapped = (list, part, simples, range = 180) => { for (const c of cellMap(list, q => q, 250)) {
+    addLazy(c.x, c.z, 125, VIEW(34, 70), () => { const K = kit.city.collector(), mod = part(); for (const q of c.list) { if (q.prop.down) continue; const [x, y, z, h] = mod.at(q); K.place(mod.m, [x, y, z], Math.cos(h), -Math.sin(h), 1, 1, 1, {}); } return K.finish(scene, true); });
     const near = lazy[lazy.length - 1]; near.slack = 35;
     for (const q of c.list) register(part, q, near);
     for (const [geo, mat, fn, shadow = true] of simples) { const im = new THREE.InstancedMesh(geo, mat, c.list.length); c.list.forEach((q, i) => { dm.position.set(0, 0, 0); dm.rotation.set(0, 0, 0); fn(q); dm.updateMatrix(); im.setMatrixAt(i, dm.matrix); q.prop.sims.push([im, i]); }); im.castShadow = shadow; im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); culls.push({ o: im, x: c.x, z: c.z, range: range + 50, near }); } } };
@@ -1693,7 +1693,7 @@ await (async function buildStreet() {
     if (cycleDocks.length) swapped(cycleDocks, Object.assign(() => ({ m: kit.street.bikeDock(), at: q => [q[0], groundAt(q[0], q[1]), q[1], q[2]] }), { kind: 'bikeDock' }), [
       [new THREE.BoxGeometry(6.6, 0.3, 0.78), iron, bikeAlong(0.17)],
       [new THREE.BoxGeometry(5.9, 0.55, 0.34), red, bikeAlong(0.72)],
-    ], 240);
+    ], 160);
   }
   // railings, garden walls and hedges
   const along = (lines, step, fn) => { for (const p of lines) for (let i = 0; i < p.length - 1; i++) { const a = p[i], b = p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.2) continue; const k = Math.ceil(l / step);
@@ -2133,7 +2133,10 @@ function fullFacades(list) {
         const open = y0 >= 0.1 || wallOpen(b, mx + nx * 0.9, mz + nz * 0.9, 0);
         // one kit part, standing on this wall: u along it, v up it, d out from its face
         const put = (mod, u, v, d = 0, sx = 1, sy = 1, sz = 1, c = cols) => K.place(mod, at(u, v, -d), tx, tz, sx, sy, sz, c);
-        const win = (um, v0, w, h, dp, kind) => { const qw = quant(w, QW), qh = quant(h, QH); put(city.cSash(+qw.toFixed(1), +qh.toFixed(1), dp), um, v0, 0, w / qw, h / qh); if (kind) put(city.surround(+qw.toFixed(1), +qh.toFixed(1), kind), um, v0, 0, w / qw, h / qh); };
+        // Windows and surrounds use a handful of canonical module sizes and scale to the exact opening through the
+        // instance matrix. Bar thickness varies slightly with the stretch, but collapsing dozens of near-identical
+        // geometry variants into one batch per kind cuts facade draw calls by an order of magnitude.
+        const win = (um, v0, w, h, dp, kind) => { const bw = 1.4, bh = h < 2.2 ? 1.6 : 2.8, sx = w / bw, sy = h / bh; put(city.cSash(bw, bh, dp), um, v0, 0, sx, sy); if (kind) put(city.surround(bw, bh, kind), um, v0, 0, sx, sy); };
         // roofline: dormers in the mansard
         if (mansard && pi === prisms.length - 1 && L > 4 && L >= 1.6) for (let s = 2.2; s < L - 1.8; s += 3.3) { const p = [a[0] + (c[0] - a[0]) * s / L - nx * 0.55, b.base + y1 + 1.25, a[1] + (c[1] - a[1]) * s / L - nz * 0.55]; K.place(city.dormer(), p, tx, tz, 1, 1, 1, cols); }
         const street = y0 < 0.1 && open && onRoad(mx + nx * 5, mz + nz * 5, 4.5), g0 = hAt(mx, mz) - b.base;
@@ -2171,8 +2174,8 @@ function fullFacades(list) {
               for (const e of [u0 - 0.09, u1 + 0.09]) put(city.console(), e, 3.36, 0, 1, 1, 1, own);
               put(city.moulding('string'), um, 4.06, 0.05, w + 0.36, 1.15, 1.7, own);
             } else if (modern) {
-              const mw = quant(w, QW), mh = quant(h, QH);
-              put(city.metalWin(+mw.toFixed(1), +mh.toFixed(1), dp), um, v0, 0, w / mw, h / mh, 1, metal); put(city.spandrel(+mw.toFixed(1)), um, v0 - 0.03, 0, w / mw, 1, 1, metal);
+              const mw = 1.4, mh = h < 2.2 ? 1.6 : 2.8;
+              put(city.metalWin(mw, mh, dp), um, v0, 0, w / mw, h / mh, 1, metal); put(city.spandrel(mw), um, v0 - 0.03, 0, w / mw, 1, 1, metal);
             } else {
               const style = b.seed % 6;
               let sur = brickish ? (style < 4 ? 'gauged' : 'archi') : 'archi';
