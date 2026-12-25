@@ -79,9 +79,10 @@ async function loadLayer(name, embedded) {
 }
 async function loadLayers() {
   // Versioned semantic layers fetched by tools/fetch_*.py; offline pages embed them as window.BUS_ROUTES etc.
-  const [bus, tube, busStops, cycles, listed, osmTags] = await Promise.all([
+  const [bus, tube, busStops, cycles, listed, osmTags, groundAO] = await Promise.all([
     loadLayer('bus_routes', window.BUS_ROUTES), loadLayer('tube_entrances', window.TUBE_ENTRANCES), loadLayer('bus_stops', window.BUS_STOPS), loadLayer('cycle_hire', window.CYCLE_HIRE), loadLayer('listed_buildings', window.LISTED_BUILDINGS),
     PHONE ? Promise.resolve(null) : loadLayer('osm_building_tags', window.OSM_BUILDING_TAGS),
+    loadLayer('ground_ao', window.GROUND_AO),
   ]);
   return {
     bus: bus && Array.isArray(bus.routes) ? bus.routes : [],
@@ -90,6 +91,7 @@ async function loadLayers() {
     cycles: cycles && Array.isArray(cycles.stops) ? cycles.stops : [],
     listed: listed && Array.isArray(listed.buildings) ? listed.buildings : [],
     osmTags: osmTags && Array.isArray(osmTags.buildings) ? osmTags.buildings : [],
+    ao: groundAO && groundAO.data ? groundAO : null,
   };
 }
 async function loadBakedFacades() {
@@ -1145,14 +1147,20 @@ const PUDDLE = (xz, mask) => `#include <emissivemap_fragment>
   for (const r of roads) { if (r.w < 5 || r.br) continue; g.lineWidth = r.w * 0.85 * k; g.beginPath(); r.p.forEach((q, i) => g[i ? 'lineTo' : 'moveTo']((q[0] - HG.x0) * k, (q[1] - HG.x0) * k)); g.stroke(); }
   fill(data.w, '#0f0');
   const mask = new THREE.CanvasTexture(c); mask.flipY = false; mask.anisotropy = 4;
+  // Baked ground ambient occlusion (tools/bake_ground_ao.py): 8 m byte grid, sampled once per ground fragment.
+  const aoL = A.layers && A.layers.ao; let aoTex;
+  if (aoL && aoL.data) { const bin = atob(aoL.data), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); aoTex = new THREE.DataTexture(bytes, aoL.n, aoL.n, THREE.RedFormat, THREE.UnsignedByteType); aoTex.unpackAlignment = 1; }
+  else aoTex = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat, THREE.UnsignedByteType);
+  aoTex.minFilter = aoTex.magFilter = THREE.LinearFilter; aoTex.needsUpdate = true;
+  const aoX0 = aoL ? aoL.x0 : -3000, aoSpan = aoL ? (aoL.n - 1) * aoL.step : 6000;
   paveTex.repeat.set(1, 1);
   const mat = new THREE.MeshStandardMaterial({ map: paveTex, normalMap: surf.pic('pave_n'), roughness: 0.95 }); wetMats.push(mat);
   // the river bed really is lower than the banks: inside water polygons the terrain floor drops below the water surface
   const floorH = (x, z) => inWaterRaw(x, z) ? Math.min(hAt(x, z), waterY(x, z) - 3.5) : hAt(x, z);
   mat.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { uMask: { value: mask }, uLawn: { value: lawnTex }, uWet: wetU, uSoft: styleU, uPave: { value: surf.pic('pave') }, uGrass: { value: surf.pic('grass') }, uGrassN: { value: surf.pic('grass_n') } });
+    Object.assign(sh.uniforms, { uMask: { value: mask }, uLawn: { value: lawnTex }, uWet: wetU, uSoft: styleU, uPave: { value: surf.pic('pave') }, uGrass: { value: surf.pic('grass') }, uGrassN: { value: surf.pic('grass_n') }, uAO: { value: aoTex }, uAOX0: { value: aoX0 }, uAOSpan: { value: aoSpan } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vXZ;').replace('#include <project_vertex>', '#include <project_vertex>\nvXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vXZ; uniform sampler2D uMask, uLawn, uPave, uGrass, uGrassN; uniform float uSoft;' + PUDDLE_FN)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vXZ; uniform sampler2D uMask, uLawn, uPave, uGrass, uGrassN, uAO; uniform float uSoft, uAOX0, uAOSpan;' + PUDDLE_FN)
       .replace('#include <emissivemap_fragment>', PUDDLE('vXZ', '(1.0 - smoothstep(0.2, 0.5, texture2D(uMask, (vXZ - (' + HG.x0.toFixed(1) + ')) / ' + span.toFixed(1) + ').r))'))
       .replace('#include <map_fragment>', `#include <map_fragment>
   { vec4 mk = texture2D(uMask, (vXZ - (${HG.x0.toFixed(1)})) / ${span.toFixed(1)});
@@ -1171,7 +1179,8 @@ const PUDDLE = (xz, mask) => `#include <emissivemap_fragment>
     { vec3 blades = texture2D(uGrass, vXZ / ${surf.size('grass').toFixed(1)}).rgb / ${surf.mean('grass')}, broad = texture2D(uGrass, vec2(-vXZ.y, vXZ.x) / 13.0).rgb / ${surf.mean('grass')};
       grass *= mix(vec3(1.0), blades, 0.62) * mix(1.0, dot(broad, vec3(0.333)), 0.35); }
     diffuseColor.rgb = mix(diffuseColor.rgb, grass, smoothstep(0.35, 0.65, mk.r));
-    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.075, 0.082, 0.095), vec3(0.15, 0.145, 0.142), uSoft), smoothstep(0.35, 0.65, mk.b)); }`)
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.075, 0.082, 0.095), vec3(0.15, 0.145, 0.142), uSoft), smoothstep(0.35, 0.65, mk.b));
+    { float ao = texture2D(uAO, (vXZ - uAOX0) / uAOSpan).r; diffuseColor.rgb *= mix(0.66, 1.0, ao); } }`)
       .replace('#include <normal_fragment_maps>', `{ vec4 mk = texture2D(uMask, (vXZ - (${HG.x0.toFixed(1)})) / ${span.toFixed(1)});
     vec2 s = mat2(0.981, 0.193, -0.193, 0.981) * vXZ; s = s.yx;
     vec2 n = texture2D(normalMap, s / ${surf.size('pave').toFixed(1)}).xy * 2.0 - 1.0, slope = vec2(0.193 * n.x + 0.981 * n.y, 0.981 * n.x - 0.193 * n.y);
@@ -2228,6 +2237,15 @@ function fullFacades(list) {
 // drop callback as the runtime path keep swapping consistent.
 function buildBakedFacades(list, cell) {
   const out = []; let missing = 0; bakedFacadeBuilt++;
+  const ATTR = { position: 3, normal: 3, color: 3, uv: 2, aRoom: 3, aHide: 1 };
+  const decF32 = s => { const bin = atob(s), n = bin.length, u8 = new Uint8Array(n); for (let i = 0; i < n; i++) u8[i] = bin.charCodeAt(i); return new Float32Array(u8.buffer); };
+  const MAT = { 'wall-brick': brickWall, 'wall-stucco': city.wallStucco, 'wall-ashlar': city.wallAshlar, glass: glassMat, decor: decorMat };
+  for (const m of cell.meshes || []) {
+    const mat = MAT[m.role]; if (!mat) continue;
+    const g = new THREE.BufferGeometry();
+    for (const [name, data] of Object.entries(m.attrs || {})) if (ATTR[name]) g.setAttribute(name, new THREE.BufferAttribute(decF32(data), ATTR[name]));
+    const mesh = new THREE.Mesh(g, mat); mesh.castShadow = false; mesh.receiveShadow = true; mesh.userData.shared = false; scene.add(mesh); out.push(mesh);
+  }
   for (const it of cell.items || []) {
     city.warmBaked(it.key);
     const mod = city.baked(it.key, it.role);
@@ -4034,24 +4052,31 @@ function note(text) { $('note').textContent = text; $('note').classList.add('on'
   menu = G.menu = createMenu(); G.city = town = createCity(G); G.map = cityMap = createCityMap(G); }
 stream(player.x, player.z, 1e9);
 // Offline bake hook (tools/bake_facade_tiles.mjs): build full-facade cells in a world-space box with the normal
-// runtime generator and return their instanced batches (module key, role, matrices, colours) for gzip serialisation.
+// runtime generator and return their instanced batches plus wall/glass/decor meshes for gzip serialisation.
+// Geometry attributes are base64 Float32 buffers so a baked cell is compact and replays without the generator.
 function bakeFacades(box) {
   const out = [];
+  const encF32 = arr => { const u8 = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength); let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+  const roleOf = o => o.material === brickWall ? 'wall-brick' : o.material === city.wallStucco ? 'wall-stucco' : o.material === city.wallAshlar ? 'wall-ashlar' : o.material === glassMat ? 'glass' : o.material === decorMat ? 'decor' : null;
+  const ATTRS = ['position', 'normal', 'color', 'uv', 'aRoom', 'aHide'];
   for (const l of lazy) {
     if (l.kind !== 'fullfacade' || l.x < box[0] || l.x > box[2] || l.z < box[1] || l.z > box[3]) continue;
-    const objs = (l.rawBuild || l.build)(), items = [];
+    const objs = (l.rawBuild || l.build)(), items = [], meshes = [];
     for (const o of objs) {
       if (o.isInstancedMesh && o.userData.bake) { const b = o.userData.bake; items.push({ key: b.key, role: b.role || '', count: o.count, matrices: Array.from(o.instanceMatrix.array.subarray(0, o.count * 16)), colors: o.instanceColor ? Array.from(o.instanceColor.array.subarray(0, o.count * 3)) : null }); }
+      else if (o.isMesh && o.geometry) { const role = roleOf(o); if (!role) continue; const attrs = {};
+        for (const name of ATTRS) { const a = o.geometry.getAttribute(name); if (a) attrs[name] = encF32(a.isInterleavedBufferAttribute ? a.data.array : a.array); }
+        meshes.push({ role, attrs }); }
     }
     for (const o of objs) { scene.remove(o); if (o.isInstancedMesh) o.dispose(); else if (o.geometry) o.geometry.dispose(); }
-    out.push({ kind: l.bakeKind || 'n', x: l.x, z: l.z, items });
+    out.push({ kind: l.bakeKind || 'n', x: l.x, z: l.z, items, meshes });
   }
   return out;
 }
 window.__game = { get town() { return town; }, get cityMap() { return cityMap; }, get menu() { return menu; }, interact, teleport, step(dt) { started = true; $('start').hidden = true; tick(dt); }, camera, keys, update, collide, buildingAt, inWaterRaw, onRoad, carNet, toggleCar, cells: { eGrid, tGrid, wallGrid, GW, ci }, SPAWN,
   // advance the simulation without waiting for the screen, for testing
   sim(seconds, each) { started = true; $('start').hidden = true; const dt = 1 / 60; for (let t = 0; t < seconds; t += dt) { now += dt; if (each && each(t) === false) break; update(dt); } },
-  get state() { return { night, raining }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, listedCount: listedInfo.length, listedMatched, osmTagged, typologySummary, chooseBusRoute, bakeFacades, get facadeStats() { return { available: bakedFacades.size, matched: bakedFacadeMatched, built: bakedFacadeBuilt }; }, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
+  get state() { return { night, raining }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, listedCount: listedInfo.length, listedMatched, osmTagged, typologySummary, groundAO: !!(A.layers && A.layers.ao), chooseBusRoute, bakeFacades, get facadeStats() { return { available: bakedFacades.size, matched: bakedFacadeMatched, built: bakedFacadeBuilt }; }, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
   get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, arches, info() { return renderer.info.render; } };
 requestAnimationFrame(frame);
 progress(100, 'Ready'); $('prog').hidden = true; go.disabled = false; $('goW').disabled = false; go.textContent = 'Start'; try { go.focus({ preventScroll: true }); } catch (e) { go.focus(); }

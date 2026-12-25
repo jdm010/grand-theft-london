@@ -21,6 +21,7 @@
     "test:tiles": "node tools/tile_roundtrip.mjs",
     "test:typology": "node tools/typology_check.mjs",
     "bake:facades": "node tools/bake_facade_tiles.mjs",
+    "bake:ao": "python3 tools/bake_ground_ao.py",
     "shots": "node tools/golden_shots.mjs"
   },
   "devDependencies": {

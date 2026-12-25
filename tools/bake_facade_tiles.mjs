@@ -45,14 +45,15 @@ try {
   await page.waitForFunction(() => { const b = document.querySelector('#go'); return b && !b.disabled && b.textContent === 'Start'; }, undefined, { timeout: 120000 });
   const cells = await page.evaluate(b => __game.dbg.bakeFacades(b), box);
   if (!cells.length) throw new Error('no full-facade cells found in bake box');
-  let items = 0, instances = 0;
+  let items = 0, instances = 0, meshes = 0, verts = 0;
   for (const c of cells) for (const it of c.items) { items++; instances += it.count; }
-  const payload = { format: 'gtl-render/facades/1', version: 1, source: 'tools/bake_facade_tiles.mjs', box, cellCount: cells.length, itemCount: items, instanceCount: instances, cells };
+  for (const c of cells) for (const m of c.meshes || []) { meshes++; const p = m.attrs.position; verts += p ? p.length * 3 / 4 : 0; }
+  const payload = { format: 'gtl-render/facades/2', version: 2, source: 'tools/bake_facade_tiles.mjs', box, cellCount: cells.length, itemCount: items, instanceCount: instances, meshCount: meshes, vertexCount: verts, cells };
   const raw = Buffer.from(JSON.stringify(payload));
   const gz = gzipSync(raw, { level: 9 });
   await mkdir(path.dirname(outFile), { recursive: true });
   await writeFile(outFile, gz);
-  console.log(`baked ${cells.length} facade cells · ${items} instanced batches · ${instances} instances`);
+  console.log(`baked ${cells.length} facade cells · ${items} instanced batches · ${instances} instances · ${meshes} meshes · ${verts} verts`);
   console.log(`raw ${(raw.length / 1e6).toFixed(2)} MB -> gzip ${(gz.length / 1e6).toFixed(2)} MB -> ${path.relative(root, outFile)}`);
   if (errors.length) console.log('page errors:', errors.slice(0, 3).join(' | '));
   await page.close();

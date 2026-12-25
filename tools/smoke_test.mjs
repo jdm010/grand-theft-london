@@ -62,7 +62,8 @@ try {
     ok(listedInfo.n >= 5000 && listedInfo.m >= 2500, `Historic England listed buildings loaded (${listedInfo.n} points, ${listedInfo.m} joined to map buildings)`);
     const facadeInfo = await page.evaluate(() => __game.dbg.facadeStats);
     ok(facadeInfo.available >= 20 && facadeInfo.matched >= 20, `precompiled facade render tiles loaded (${facadeInfo.available} Whitehall cells baked, ${facadeInfo.matched} matched to runtime cells)`);
-    const typoInfo = await page.evaluate(() => ({ tagged: __game.dbg.osmTagged, s: __game.dbg.typologySummary }));
+    const typoInfo = await page.evaluate(() => ({ tagged: __game.dbg.osmTagged, s: __game.dbg.typologySummary, ao: __game.dbg.groundAO }));
+    ok(typoInfo.ao, 'baked ground ambient-occlusion map loaded');
     ok(typoInfo.tagged >= 15000 && typoInfo.s.total >= 38000 && typoInfo.s.byId['place-of-worship'] >= 30 && typoInfo.s.byId['city-tower'] >= 10, `OSM building tags + typology joined (${typoInfo.tagged} tagged buildings; ${typoInfo.s.byId['place-of-worship']} places of worship, ${typoInfo.s.byId['city-tower']} towers, ${typoInfo.s.byId['civic-classical']} civic classical, ${typoInfo.s.byId.victorian} Victorian)`);
     const before = await page.evaluate(() => [__game.player.x, __game.player.z]);
     await page.click('#go');

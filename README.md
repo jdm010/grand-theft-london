@@ -81,7 +81,8 @@ npm run fetch:osmtags # refresh raw OSM building tags (16 tiled Overpass request
 npm run test:typology # Node checks for the typology classifier
 npm run fetch:layers  # all six layers (TfL + Historic England + OSM building tags)
 npm run test:tiles    # compile twice, decode every tile, rebuild the legacy city and check exact preservation
-npm run bake:facades  # re-bake precompiled Whitehall facade render batches (needs game.html built)
+npm run bake:facades  # re-bake precompiled Whitehall facade render cells (needs game.html built)
+npm run bake:ao       # rebuild the 8 m ground ambient-occlusion map from map.json footprints
 npm run shots         # fixed-camera golden screenshots to shots/latest (--compare <dir> adds ffmpeg SSIM)
 ```
 
@@ -107,7 +108,7 @@ westminster/
     template.html       page shell and HUD markup/CSS
     retry.js            download retry helpers
   map.json phone.json world-*.json   map data (OSM/lidar derived)
-  layers/               fetched semantic layers (TfL bus routes, Tube stations/entrances, bus stops, cycle hire, listed buildings, OSM building tags)
+  layers/               fetched semantic layers (TfL, listed buildings, OSM building tags, baked ground AO)
   render-tiles/         precompiled render payloads (Whitehall facade pilot)
   people/ vehicles/ surfaces/ skies/  assets
 tools/                  build script, data-conversion scripts and map validation
