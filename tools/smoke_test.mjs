@@ -100,6 +100,12 @@ try {
     ok(Math.hypot(after[0] - before[0], after[1] - before[1]) > 0.25, 'W walks the player');
     const shot = await page.screenshot({ type: 'jpeg', quality: 70 });
     ok(shot.length > 20000, `canvas draws the city (${Math.round(shot.length / 1024)} KB frame)`);
+    const walkUp = await page.evaluate(() => { const g = __game, px = -207, pz = -2576, nx = -0.832, nz = 0.555, cx = 0.555, cz = 0.832; const toW = (lx, lz) => [px + lx * cx + lz * nx, pz + lx * cz + lz * nz], fromW = (x, z) => { const dx = x - px, dz = z - pz; return [dx * cx + dz * cz, dx * nx + dz * nz]; };
+      const [fx, fz] = toW(0, 16.5); g.teleport(fx, fz, Math.atan2(-nx, -nz)); g.look(Math.atan2(-nx, -nz)); const startH = g.groundAt(fx, fz); g.keys.KeyW = true; g.sim(8); g.keys.KeyW = false; g.sim(0.4); const endLocal = fromW(g.player.x, g.player.z), endH = g.player.gy;
+      const [sx, sz] = toW(10.5, 13.5); g.teleport(sx, sz, Math.atan2(-cx, -cz)); g.look(Math.atan2(-cx, -cz)); g.keys.KeyW = true; g.sim(2); g.keys.KeyW = false; const sideX = fromW(g.player.x, g.player.z)[0];
+      return { startH, endH, endLocal, sideX, platforms: g.cells.pGrid.size }; });
+    ok(walkUp.platforms > 15 && walkUp.endH > walkUp.startH + 3 && walkUp.endLocal[1] < 6.2 && Math.abs(walkUp.endLocal[0]) < 1.5, `player climbs the UCL imperial steps onto the portico podium (+${(walkUp.endH - walkUp.startH).toFixed(1)} m, local z ${walkUp.endLocal[1]})`);
+    ok(walkUp.sideX > 8.6, `platform cheek walls block walking through the UCL steps from the side (stopped at local x ${walkUp.sideX})`);
     // map and phone open and close without errors
     await page.keyboard.press('m'); await page.waitForTimeout(700);
     ok(await page.evaluate(() => __game.cityMap.open), 'M opens the map');

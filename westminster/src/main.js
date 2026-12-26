@@ -378,7 +378,7 @@ for (const [i, whole, parts] of (data.bp || [])) { const b = buildings[i]; if (!
 // solid footprints for hand-built monuments so you can't drive through them
 const monument = (name, s) => { const p = LM[name]; if (!p) return; buildings.push({ p: [[p.x - s, p.z - s], [p.x + s, p.z - s], [p.x + s, p.z + s], [p.x - s, p.z + s]], h: 40, n: name, bb: [p.x - s, p.z - s, p.x + s, p.z + s], prisms: null, hand: true }); };
 monument("Nelson's Column", 5.5); monument('Victoria Memorial', 11);
-const bGrid = new Map(), eGrid = new Map(), tGrid = new Map();
+const bGrid = new Map(), eGrid = new Map(), tGrid = new Map(), pGrid = new Map();
 const standGrid = new Map();   // people standing about, solid to someone on foot
 // per kind: speed a car needs to break it off (m/s), share of that car's speed it costs, damage it does,
 // how wide it is, how tall, how much of the car's speed it flies off with, and how much it jumps
@@ -501,8 +501,29 @@ function profileH(pr, x, z) { let best = pr[0][2], bd = 1e18; for (let i = 0; i 
     const d = (a[0] + dx * t - x) ** 2 + (a[1] + dz * t - z) ** 2; if (d < bd) { bd = d; best = a[2] + (b[2] - a[2]) * t; } } return best; }
 function waterY(x, z) { for (const w of gGet(wGrid, x, z)) if (pip(w.p, x, z)) return w.y; return data.th; }
 waters.forEach((w, i) => w.y = data.wl[i] === null ? data.th : data.wl[i]);
-// height to stand on: the bridge deck if you're level with it (or arriving fresh), otherwise the ground
-function groundAt(x, z, ref = 99) { const d = deckAt(x, z); const wet = inWaterRaw(x, z); const g = wet ? waterY(x, z) : hAt(x, z); if (d !== null && d <= ref + 0.9 && d > g - 0.6) return d; return g; }
+// Walkable raised platforms (landmark podiums, steps, landings, benches): oriented boxes with an absolute top height.
+// They are climbable only when the next top is within a small step rise of your feet; taller sides act as solid walls.
+function addPlatform(x, z, hw, hd, top, ry = 0, climb = 0.45) {
+  const b = { x, z, hw, hd, top, c: Math.cos(ry), s: Math.sin(ry), climb };
+  const ex = Math.abs(hw * b.c) + Math.abs(hd * b.s) + 0.05, ez = Math.abs(hw * b.s) + Math.abs(hd * b.c) + 0.05;
+  gAdd(pGrid, x - ex, z - ez, x + ex, z + ez, b);
+  return b;
+}
+function platformAt(x, z, ref = 99, climb = 0.45) {
+  let best = null;
+  for (const b of gGet(pGrid, x, z)) {
+    const dx = x - b.x, dz = z - b.z, lx = dx * b.c - dz * b.s, lz = dx * b.s + dz * b.c;
+    if (Math.abs(lx) > b.hw || Math.abs(lz) > b.hd) continue;
+    if (ref !== 99 && b.top > ref + Math.min(climb, b.climb)) continue;
+    if (best === null || b.top > best) best = b.top;
+  }
+  return best;
+}
+// height to stand on: a bridge deck or walkable platform if you're level with it (or arriving fresh), otherwise the ground
+function groundAt(x, z, ref = 99, climb = 0.45) { const d = deckAt(x, z); const wet = inWaterRaw(x, z); const g = wet ? waterY(x, z) : hAt(x, z);
+  let y = g; if (d !== null && d <= ref + 0.9 && d > g - 0.6) y = d;
+  const p = platformAt(x, z, ref, climb); if (p !== null && p > y) y = p;
+  return y; }
 function inWater(x, z, y = 99) { if (!inWaterRaw(x, z)) return false; const d = deckAt(x, z); return d === null || y < d - 1.8; }
 // houseboats, barges and low river structures mapped as buildings over water are not 12 m blocks
 for (const b of buildings) { if (b.hand || b.eyeBase || !b.p.length) continue; let cx = 0, cz = 0; for (const q of b.p) { cx += q[0]; cz += q[1]; } cx /= b.p.length; cz /= b.p.length;
@@ -522,6 +543,19 @@ function collide(o, r) {
     const es = eGrid.get(i * GW + j); if (!es) continue;
     for (const e of es) { const q = closestOnSeg(e[0], e[1], e[2], e[3], o.x, o.z); const dx = o.x - q[0], dz = o.z - q[1], d2 = dx * dx + dz * dz;
       if (d2 < r * r && d2 > 1e-8) { if (!e[4] && roadGap(q[0], q[1])[0] < -0.2) continue; const d = Math.sqrt(d2); nx = dx / d; nz = dz / d; o.x = q[0] + nx * r; o.z = q[1] + nz * r; hit = true; } }
+  }
+  // raised platform sides: block anyone whose feet are below the top by more than a step, but leave tops walkable
+  { const baseY = o.gy !== undefined ? o.gy : groundAt(o.x, o.z, 99, 0.45), climb = o.type ? 0.12 : 0.45, seen = new Set();
+    for (let i = ci(o.x - r - 2); i <= ci(o.x + r + 2); i++) for (let j = ci(o.z - r - 2); j <= ci(o.z + r + 2); j++) {
+      const list = pGrid.get(i * GW + j); if (!list) continue;
+      for (const b of list) { if (seen.has(b)) continue; seen.add(b); if (b.top <= baseY + Math.min(climb, b.climb)) continue;
+        const dx = o.x - b.x, dz = o.z - b.z, lx = dx * b.c - dz * b.s, lz = dx * b.s + dz * b.c, qx = clamp(lx, -b.hw, b.hw), qz = clamp(lz, -b.hd, b.hd), ex = lx - qx, ez = lz - qz, d2 = ex * ex + ez * ez;
+        if (d2 >= r * r) continue;
+        let nlx, nlz, pen; if (d2 > 1e-8) { const d = Math.sqrt(d2); nlx = ex / d; nlz = ez / d; pen = r - d; }
+        else { const ax = b.hw - Math.abs(lx), az = b.hd - Math.abs(lz); if (ax < az) { nlx = lx >= 0 ? 1 : -1; nlz = 0; pen = ax + r; } else { nlx = 0; nlz = lz >= 0 ? 1 : -1; pen = az + r; } }
+        const wnx = nlx * b.c + nlz * b.s, wnz = -nlx * b.s + nlz * b.c; o.x += wnx * pen; o.z += wnz * pen; nx = wnx; nz = wnz; hit = true;
+      }
+    }
   }
   for (const t of gGet(tGrid, o.x, o.z)) {
     const piece = t[3]; if (piece && piece.down) continue;
@@ -1884,6 +1918,10 @@ await breathe(78, 'Carving stonework');
   function portico(b, tx, tz, width, h, cols, opt = {}) { if (!b) return null; const f = opt.at ? { x: opt.at[0], z: opt.at[1], nx: opt.at[2], nz: opt.at[3], l: opt.at[4] } : frontage(b, tx, tz); if (!f) return null; const w = Math.min(width, opt.free ? width : f.l + 4), depth = opt.depth || 4;
     const g = group(f.x, f.z, Math.atan2(f.nx, f.nz)); g.position.y = opt.y !== undefined ? opt.y : b.base; const base = opt.base || 3.5;
     box(g, w + 2, base, depth + 2, pale, 0, base / 2, depth / 2);
+    // generic landmark portico collision for the whole game: podium is a solid raised platform, columns are obstacles
+    { const ry = g.rotation.y, c = Math.cos(ry), s = Math.sin(ry), toW = (lx, lz) => [f.x + lx * c + lz * s, f.z - lx * s + lz * c];
+      const [px, pz] = toW(0, depth / 2); addPlatform(px, pz, (w + 2) / 2, (depth + 2) / 2, g.position.y + base, ry, 0.45);
+      for (let i = 0; i < cols; i++) { const [cx, cz] = toW(-w / 2 + 1 + (w - 2) * i / (cols - 1), depth); gAdd(tGrid, cx - 1.1, cz - 1.1, cx + 1.1, cz + 1.1, [cx, cz, 0.85]); } }
     for (let i = 0; i < cols; i++) { const x = -w / 2 + 1 + (w - 2) * i / (cols - 1); add(g, new THREE.CylinderGeometry(0.54, 0.65, h, 12), pale, x, base + h / 2, depth); box(g, 1.7, 0.6, 1.7, pale, x, base + h + 0.3, depth); }
     sites.porticos.push({ x: f.x, y: g.position.y, z: f.z, ry: g.rotation.y, w, h, cols, base, depth, plain: !!opt.plain });
     box(g, w + 1.4, 2, depth + 1.6, pale, 0, base + h + 1.6, depth / 2 + 0.2);
@@ -1946,18 +1984,19 @@ await breathe(78, 'Carving stonework');
       const P = portico(b, 0, 0, 26, 11.5, 10, { base: 3.6, depth: 5, free: true, plain: true, y: quadGround, at: [-207, -2576, -0.832, 0.555, 16] });
       if (P) {
         const g = P.g, ry = g.rotation.y, dx = -Math.sin(ry), dz = -Math.cos(ry), base = 3.6, frontZ = 5 + 1;
+        const cR = Math.cos(ry), sR = Math.sin(ry), gy0 = g.position.y, plat = (lx, lz, hw, hd, top, climb = 0.5) => { const wx = g.position.x + lx * cR + lz * sR, wz = g.position.z - lx * sR + lz * cR; addPlatform(wx, wz, hw, hd, gy0 + top, ry, climb); };
         // Imperial steps: wide upper flight to a half-landing, then the central flight down into the quad.
         const rise = 0.2, tread = 0.36, upper = 9, lower = 9, W = 30, LW = 17;
-        for (let i = 0; i < upper; i++) { const top = base - (i + 1) * rise, zc = frontZ + i * tread + tread / 2; add(g, new THREE.BoxGeometry(W, Math.max(0.12, top), tread + 0.02), pale, 0, top / 2, zc); }
-        const landZ = frontZ + upper * tread; add(g, new THREE.BoxGeometry(W + 0.6, 1.8, 1.8), pale, 0, 0.9, landZ + 0.9);
+        for (let i = 0; i < upper; i++) { const top = base - (i + 1) * rise, zc = frontZ + i * tread + tread / 2; add(g, new THREE.BoxGeometry(W, Math.max(0.12, top), tread + 0.02), pale, 0, top / 2, zc); plat(0, zc, W / 2, tread / 2 + 0.01, Math.max(0.1, top), 0.5); }
+        const landZ = frontZ + upper * tread; add(g, new THREE.BoxGeometry(W + 0.6, 1.8, 1.8), pale, 0, 0.9, landZ + 0.9); plat(0, landZ + 0.9, (W + 0.6) / 2, 0.9, 1.8, 0.5);
         const lowZ = landZ + 1.8;
-        for (let i = 0; i < lower; i++) { const top = 1.8 - (i + 1) * rise, zc = lowZ + i * tread + tread / 2; add(g, new THREE.BoxGeometry(LW, Math.max(0.12, top), tread + 0.02), pale, 0, top / 2, zc); }
+        for (let i = 0; i < lower; i++) { const top = 1.8 - (i + 1) * rise, zc = lowZ + i * tread + tread / 2; add(g, new THREE.BoxGeometry(LW, Math.max(0.12, top), tread + 0.02), pale, 0, top / 2, zc); plat(0, zc, LW / 2, tread / 2 + 0.01, Math.max(0.08, top), 0.5); }
         // solid stone balustrade walls flanking the landing / lower flight, with piers and lamp standards
         for (const e of [-1, 1]) {
-          add(g, new THREE.BoxGeometry(0.55, 1.65, 2.0), pale, e * (W / 2 - 0.3), 1.8 + 0.82, landZ + 0.9, true);
+          add(g, new THREE.BoxGeometry(0.55, 1.65, 2.0), pale, e * (W / 2 - 0.3), 1.8 + 0.82, landZ + 0.9, true); plat(e * (W / 2 - 0.3), landZ + 0.9, 0.275, 1.0, 3.445, 0.45);
           add(g, new THREE.BoxGeometry(0.7, 1.3, 0.7), pale, e * (W / 2 - 0.3), 1.8 + 1.45, landZ + 0.25, true);
-          add(g, new THREE.BoxGeometry(0.55, 0.95, 3.5), pale, e * (LW / 2 - 0.28), 0.9 + 0.42, lowZ + 1.65, true);
-          add(g, new THREE.BoxGeometry(0.95, 1.35, 0.95), pale, e * (LW / 2 - 0.28), 0.67, lowZ + 3.5, true);
+          add(g, new THREE.BoxGeometry(0.55, 0.95, 3.5), pale, e * (LW / 2 - 0.28), 0.9 + 0.42, lowZ + 1.65, true); plat(e * (LW / 2 - 0.28), lowZ + 1.65, 0.275, 1.75, 1.795, 0.45);
+          add(g, new THREE.BoxGeometry(0.95, 1.35, 0.95), pale, e * (LW / 2 - 0.28), 0.67, lowZ + 3.5, true); plat(e * (LW / 2 - 0.28), lowZ + 3.5, 0.475, 0.475, 1.345, 0.45);
           add(g, new THREE.BoxGeometry(1.1, 0.22, 1.1), pale, e * (LW / 2 - 0.28), 1.44, lowZ + 3.5, true);
           for (const [lx, lz, by] of [[e * (LW / 2 - 0.28), lowZ + 3.5, 1.5], [e * (W / 2 - 0.3), landZ + 0.25, 3.25]]) {
             add(g, new THREE.CylinderGeometry(0.055, 0.085, 2.6, 8), darkIron, lx, by + 1.3, lz, true);
@@ -2023,6 +2062,7 @@ await breathe(78, 'Carving stonework');
       const wood = std(0x463427, { roughness: 0.85 }), iron2 = std(0x1d2022, { roughness: 0.5, metalness: 0.45 });
       for (const [bx, bz] of [[-224, -2542.2], [-212, -2542.2], [-243.5, -2556], [-201, -2557]]) {
         const y = hAt(bx, bz), g = new THREE.Group(); g.position.set(bx, y, bz); g.rotation.y = Math.atan2(-222 - bx, -2560 - bz); scene.add(g);
+        addPlatform(bx, bz, 0.95, 0.36, y + 0.5, g.rotation.y, 0.25);
         for (let i = 0; i < 5; i++) add(g, new THREE.BoxGeometry(1.85, 0.045, 0.085), wood, 0, 0.45, -0.17 + i * 0.085, true);
         for (let i = 0; i < 4; i++) add(g, new THREE.BoxGeometry(1.85, 0.085, 0.045), wood, 0, 0.62 + i * 0.115, -0.27, true);
         for (const e of [-1, 1]) { add(g, new THREE.BoxGeometry(0.07, 1.0, 0.07), iron2, e * 0.82, 0.5, -0.25, true); add(g, new THREE.BoxGeometry(0.07, 0.7, 0.07), iron2, e * 0.82, 0.35, 0.2, true); add(g, new THREE.BoxGeometry(0.07, 0.06, 0.62), iron2, e * 0.82, 0.68, -0.02, true); add(g, new THREE.BoxGeometry(0.07, 0.05, 0.58), iron2, e * 0.82, 0.25, 0.0, true); }
@@ -2035,11 +2075,13 @@ await breathe(78, 'Carving stonework');
         const px = mx + tx * e * 2.6, pz = mz + tz * e * 2.6, y = hAt(px, pz);
         add(scene, new THREE.BoxGeometry(0.82, 2.7, 0.82), pale, px, y + 1.35, pz, true).rotation.y = Math.atan2(tx, tz);
         add(scene, new THREE.BoxGeometry(1.02, 0.2, 1.02), pale, px, y + 2.78, pz, true).rotation.y = Math.atan2(tx, tz);
+        addPlatform(px, pz, 0.41, 0.41, y + 2.88, Math.atan2(tx, tz), 0.45);
         add(scene, new THREE.SphereGeometry(0.24, 10, 8), pale, px, y + 3.05, pz, false);
         // open leaf swung inward along the path, made of dark iron bars
         const leaf = new THREE.Group(), lx = px - tx * e * 0.18, lz = pz - tz * e * 0.18;
         leaf.position.set(lx, y + 0.02, lz); leaf.rotation.y = Math.atan2(ax, az) + e * 0.15; scene.add(leaf);
-        const len = 2.2;
+        const len = 2.2, la = leaf.rotation.y;
+        addPlatform(lx + Math.sin(la) * len / 2, lz + Math.cos(la) * len / 2, 0.12, len / 2, y + 2.05, la, 0.45);
         for (const yy of [0.16, 1.05, 1.9]) add(leaf, new THREE.BoxGeometry(0.06, 0.07, len), darkIron, 0, yy, len / 2, true);
         for (let i = 0; i <= 9; i++) { const zz = i * len / 9; add(leaf, new THREE.BoxGeometry(0.045, 1.95, 0.045), darkIron, 0, 1.02, zz, true); }
         for (let i = 0; i <= 9; i += 2) add(leaf, new THREE.ConeGeometry(0.05, 0.24, 6), darkIron, 0, 2.08, i * len / 9, false);
@@ -3689,7 +3731,7 @@ const brollyGeo = (() => { const c = new THREE.ConeGeometry(0.62, 0.26, 8, 1, tr
 const brollyMats = [0x17181b, 0x17181b, 0x1f3560, 0x8a1c28, 0x1f5c48, 0xd8a21c].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, side: THREE.DoubleSide }));
 // ---------- entities ----------
 const lift = (x, z) => onRoad(x, z, 0.35) ? 0.1 : 0.02;
-function settle(o) { o.gy = o.swim ? waterY(o.x, o.z) : groundAt(o.x, o.z, o.gy === undefined ? 99 : o.gy); return o.gy + lift(o.x, o.z); }
+function settle(o) { o.gy = o.swim ? waterY(o.x, o.z) : groundAt(o.x, o.z, o.gy === undefined ? 99 : o.gy, o.type ? 0.12 : 0.45); return o.gy + lift(o.x, o.z); }
 const ride = (o, dt) => { const y = settle(o); o.sy = o.sy === undefined || Math.abs(y - o.sy) > 1.2 ? y : o.sy + (y - o.sy) * Math.min(1, dt * 18); return o.sy; };
 const cars = [], peds = []; let carIds = 0;
 const player = { x: 0, z: 0, h: 0, car: null, swim: false, m: makePerson(PLAYER_KIND), spd: 0 };
@@ -4663,6 +4705,7 @@ let gameG = null;
     route(x, z, tx, tz) { const from = netVertex(carNet, x, z) ? [x, z] : nearestNetPoint(carNet, x, z), to = netVertex(carNet, tx, tz) ? [tx, tz] : nearestNetPoint(carNet, tx, tz); if (player.car) { const r = route(carNet, from[0], from[1], to[0], to[1], 90000, true), e = r && r[r.length - 1], v = netVertex(carNet, to[0], to[1]), q = v && carNet.lines[v[0]].p[v[1]]; if (e && q && Math.hypot(e[0] - q[0], e[1] - q[1]) < 25) return r; } return route(carNet, from[0], from[1], to[0], to[1], 90000); },
     buildingsNear(x, z) { const out = new Set(); for (const dx of [-14, 0, 14]) for (const dz of [-14, 0, 14]) for (const b of gGet(bGrid, x + dx, z + dz)) out.add(b); return out; },
     solid(x, z, r) { gAdd(tGrid, x - 2, z - 2, x + 2, z + 2, [x, z, r]); },
+    platform: addPlatform, platforms: () => pGrid.size,
 
     carWithin(r) { let d = 0; for (const c of cars) { if (c.sink) continue; const v = Math.hypot(c.x - player.x, c.z - player.z); if (v < r && (!d || v < d)) d = v || 0.01; } return d; },
     person() { return makePerson(1 + (rand() * (CIVILIANS - 1) | 0)); },
@@ -4772,7 +4815,7 @@ function setReducedMotion(v) {
   try { const m = JSON.parse(localStorage.getItem(META_KEY) || '{}'); m.reducedMotion = reducedMotion; localStorage.setItem(META_KEY, JSON.stringify(m)); } catch (e) {}
 }
 addEventListener('pagehide', () => { if (started) saveGame(); });
-window.__game = { get town() { return town; }, get cityMap() { return cityMap; }, get menu() { return menu; }, interact, teleport, step(dt) { started = true; $('start').hidden = true; tick(dt); }, camera, keys, update, collide, buildingAt, solidAt, inWaterRaw, onRoad, carNet, toggleCar, saveGame, readSave, applySave, cells: { eGrid, tGrid, wallGrid, GW, ci }, SPAWN,
+window.__game = { get town() { return town; }, get cityMap() { return cityMap; }, get menu() { return menu; }, interact, teleport, step(dt) { started = true; $('start').hidden = true; tick(dt); }, camera, keys, update, collide, buildingAt, solidAt, inWaterRaw, onRoad, carNet, toggleCar, saveGame, readSave, applySave, cells: { eGrid, tGrid, pGrid, wallGrid, GW, ci }, SPAWN,
   // advance the simulation without waiting for the screen, for testing
   sim(seconds, each) { started = true; $('start').hidden = true; const dt = 1 / 60; for (let t = 0; t < seconds; t += dt) { now += dt; if (each && each(t) === false) break; update(dt); } },
   get state() { return { night, raining }; }, get worldCycle() { return { phase: AUTO.phase, weatherT: AUTO.weatherT, pauseNight: AUTO.pauseNight, pauseRain: AUTO.pauseRain }; }, advanceAuto(sec) { for (let t = 0; t < sec; t += 10) autoAtmosphere(Math.min(10, sec - t)); return { night, raining, ...AUTO }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, listedCount: listedInfo.length, listedMatched, osmTagged, typologySummary, typologyGrammar, tagStats, groundAO: !!(A.layers && A.layers.ao), aoChannels: (A.layers && A.layers.ao && A.layers.ao.channels) || 0, roadTags: { matched: roadTagged, laned: roadLaned, busLanes: roadBus }, crossings: mappedCrossingCount, chooseBusRoute, bakeFacades,
