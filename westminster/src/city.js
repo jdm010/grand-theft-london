@@ -192,9 +192,9 @@ export function createCity(G) {
   }
   function stepInside(dt) {
     const K = G.K;
-    let f = (K('KeyW') || K('ArrowUp') ? 1 : 0) - (K('KeyS') || K('ArrowDown') ? 1 : 0), s = (K('KeyD') || K('ArrowRight') ? 1 : 0) - (K('KeyA') || K('ArrowLeft') ? 1 : 0);
+    let f = (K('forward') ? 1 : 0) - (K('back') ? 1 : 0), s = (K('right') ? 1 : 0) - (K('left') ? 1 : 0);
     if (G.joy.x || G.joy.y) { f = -G.joy.y; s = G.joy.x; }
-    const fx = Math.sin(G.camYaw), fz = Math.cos(G.camYaw); let mx = fx * f - fz * s, mz = fz * f + fx * s; const l = Math.hypot(mx, mz), run = K('ShiftLeft') || K('ShiftRight') ? 3.6 : 1.7;
+    const fx = Math.sin(G.camYaw), fz = Math.cos(G.camYaw); let mx = fx * f - fz * s, mz = fz * f + fx * s; const l = Math.hypot(mx, mz), run = K('sprint') ? 3.6 : 1.7;
     if (l > 0.05) { mx /= Math.max(1, l); mz /= Math.max(1, l); player.h += angDiff(player.h, Math.atan2(mx, mz)) * Math.min(1, dt * 10); } else mx = mz = 0;
     player.x = clamp(player.x + mx * run * dt, -4.65, 4.65); player.z = clamp(player.z + mz * run * dt, -6.2, 6.6); player.spd = Math.hypot(mx, mz) * run;
     for (const [x0, z0, x1, z1] of inside.blocks) { const r = 0.3, a = player.x - (x0 - r), b = (x1 + r) - player.x, c = player.z - (z0 - r), d = (z1 + r) - player.z; if (a > 0 && b > 0 && c > 0 && d > 0) { const m = Math.min(a, b, c, d); if (m === a) player.x = x0 - r; else if (m === b) player.x = x1 + r; else if (m === c) player.z = z0 - r; else player.z = z1 + r; } }
@@ -227,10 +227,20 @@ export function createCity(G) {
     if (player.car) return G.note('You are already driving'); if (!G.roadBeside()) return G.note('Stand near a road first');
     G.sendCar(type); menu.close(); G.big('Dropped off', 'Parked at the nearest kerb', '#9ef0a8');
   }
+  function controlsMenu(waiting) {
+    menu.show('controls', () => ({ title: waiting ? 'Press a key' : 'Controls', sub: waiting ? 'Press Esc to cancel · ' + waiting.label : 'Click an action to rebind it · saved automatically', rows: [
+      ...G.controls().map(c => ({ label: c.label, note: waiting && waiting.id === c.id ? '…' : c.key, act: () => { G.captureKey(code => { if (code) G.setBind(c.id, code); controlsMenu(null); }); controlsMenu(c); } })),
+      { label: 'Reset to defaults', note: 'all keys', act: () => { G.resetBinds(); controlsMenu(null); } },
+      { label: 'Back to settings', note: '', act: () => settingsMenu() }
+    ] })); }
   function settingsMenu() {
     menu.show('settings', () => { const st = G.settings; return { title: 'Settings', sub: 'Saved automatically on this device', rows: [
       { label: 'Graphics quality', note: st.quality, act: () => { G.cycleGraphics(); G.saveNow(); } },
       { label: 'Reduced motion', note: st.reducedMotion ? 'on' : 'off', act: () => G.setReducedMotion(!st.reducedMotion) },
+      { label: 'Brightness / gamma', note: st.gamma.toFixed(2), act: () => G.cycleGamma() },
+      { label: 'Contrast', note: st.contrast.toFixed(2), act: () => G.cycleContrast() },
+      { label: 'Subtitle size', note: Math.round(st.subScale * 100) + '%', act: () => G.cycleSubtitle() },
+      { label: 'Controls', note: 'rebind keys', act: () => controlsMenu(null) },
       { label: 'Sound', note: st.sound ? 'on' : 'off', act: () => { G.toggleSound(); G.saveNow(); } },
       { label: 'Save progress', note: 'now', act: () => G.saveNow() },
       { label: 'Load last save', note: 'resume', act: () => { if (!G.loadSaved()) G.note('No saved game yet'); } },
@@ -240,14 +250,14 @@ export function createCity(G) {
   function phone() {
     if (inside) return G.note('No signal in here');
     menu.show('phone', () => ({ title: 'Phone', sub: 'Free roam', rows: [
-      { label: 'Map', note: 'M', act: () => { menu.close(); G.map.show(); } },
+      { label: 'Map', note: G.keyLabel(G.binds.map), act: () => { menu.close(); G.map.show(); } },
       { label: 'Taxi to waypoint', note: G.map.nav.point ? 'take a cab' : 'set one on the map', off: !G.map.nav.point || !!player.car, act: () => { const p = G.map.nav.point; const [x, z] = openSpot(p.x, p.z, 0.5); G.map.clearPoint(); journey('Taxi', x, z, player.h); } },
       { label: 'Hail a black cab', note: 'to the kerb', act: () => carHere('taxi') },
       { label: 'Have a car dropped off', note: 'to the kerb', act: () => carHere('sedan-sports') },
       { label: 'City guide', note: visited.size + '/' + LANDMARKS.length + ' visited', act: () => guideMenu() },
-      { label: 'Day / night', note: 'N', act: () => G.toggle('night') },
-      { label: 'Rain', note: 'R', act: () => G.toggle('rain') },
-      { label: 'Settings', note: 'graphics · motion · sound', act: () => settingsMenu() }
+      { label: 'Day / night', note: G.keyLabel(G.binds.night), act: () => G.toggle('night') },
+      { label: 'Rain', note: G.keyLabel(G.binds.rain), act: () => G.toggle('rain') },
+      { label: 'Settings', note: 'display · controls · sound', act: () => settingsMenu() }
     ] }));
   }
 
@@ -255,10 +265,10 @@ export function createCity(G) {
   const station = () => stations.find(s => Math.hypot(s.x - player.x, s.z - player.z) < 3.4);
   const door = () => { let best = null, bd = 2.4; for (const d of near) { const v = Math.hypot(d.x - player.x, d.z - player.z); if (v < bd) { bd = v; best = d; } } return best; };
   function hint() {
-    if (inside) return player.z > 5.7 && Math.abs(player.x) < 1.4 ? '<kbd>E</kbd> leave' : '';
+    if (inside) return player.z > 5.7 && Math.abs(player.x) < 1.4 ? G.kb('interact') + ' leave' : '';
     if (player.car || player.swim) return '';
-    const s = station(); if (s) { const lines = (s.lines || []).length ? ' · ' + s.lines.slice(0, 3).join(', ') + (s.lines.length > 3 ? ' +' + (s.lines.length - 3) : '') : ''; return '<kbd>E</kbd> Tube from ' + s.name + lines; }
-    const d = door(), car = G.carWithin(2.8); if (d && !(car && car < Math.hypot(d.x - player.x, d.z - player.z))) return '<kbd>E</kbd> enter ' + d.name.replace(/[<>&]/g, '') + ' (' + PLACES[d.kind].word + ')';
+    const s = station(); if (s) { const lines = (s.lines || []).length ? ' · ' + s.lines.slice(0, 3).join(', ') + (s.lines.length > 3 ? ' +' + (s.lines.length - 3) : '') : ''; return G.kb('interact') + ' Tube from ' + s.name + lines; }
+    const d = door(), car = G.carWithin(2.8); if (d && !(car && car < Math.hypot(d.x - player.x, d.z - player.z))) return G.kb('interact') + ' enter ' + d.name.replace(/[<>&]/g, '') + ' (' + PLACES[d.kind].word + ')';
     return '';
   }
   // E, when it is not about a car

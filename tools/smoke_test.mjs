@@ -132,6 +132,28 @@ try {
     await page.evaluate(() => { const b = [...document.querySelectorAll('#menu ol button')].find(x => /Reduced motion/.test(x.textContent)); if (b) b.click(); });
     const rm = await page.evaluate(() => { const on = document.documentElement.classList.contains('reduced-motion'); const b = [...document.querySelectorAll('#menu ol button')].find(x => /Reduced motion/.test(x.textContent)); if (b) b.click(); return on; });
     ok(rm === true, 'Reduced motion setting toggles without errors');
+    // accessibility display options: gamma/contrast filter + subtitle scale + remappable controls
+    const disp = await page.evaluate(() => { const g = __game; const before = { ...g.settings }; const b1 = [...document.querySelectorAll('#menu ol button')].find(x => /Brightness/.test(x.textContent)); b1 && b1.click(); const b2 = [...document.querySelectorAll('#menu ol button')].find(x => /Contrast/.test(x.textContent)); b2 && b2.click(); const b3 = [...document.querySelectorAll('#menu ol button')].find(x => /Subtitle size/.test(x.textContent)); b3 && b3.click(); return { before, after: { ...g.settings }, filter: document.getElementById('gl').style.filter, scale: getComputedStyle(document.documentElement).getPropertyValue('--sub-scale') }; });
+    ok(disp.after.gamma !== disp.before.gamma && disp.after.contrast !== disp.before.contrast && /brightness|contrast/.test(disp.filter), `gamma/contrast controls adjust the canvas filter (${disp.filter})`);
+    ok(disp.after.subScale !== disp.before.subScale && parseFloat(disp.scale) === disp.after.subScale, `subtitle size setting updates HUD caption scale (${disp.scale.trim()})`);
+    await page.evaluate(() => { const b = [...document.querySelectorAll('#menu ol button')].find(x => /Controls/.test(x.textContent)); if (b) b.click(); });
+    await page.waitForTimeout(120);
+    await page.evaluate(() => { const b = document.querySelector('#menu ol button'); if (b) b.click(); });
+    await page.waitForTimeout(120);
+    const capturing = await page.evaluate(() => ({ cap: __game.capturing, title: document.querySelector('#menu h2').textContent }));
+    await page.keyboard.press('i'); await page.waitForTimeout(150);
+    const rebound = await page.evaluate(() => ({ forward: __game.binds.forward, gu: document.getElementById('keys').textContent.includes('I'), title: document.querySelector('#menu h2').textContent }));
+    ok(capturing.cap && capturing.title === 'Press a key' && rebound.forward === 'KeyI' && rebound.gu && rebound.title === 'Controls', `Settings → Controls rebinds an action key (forward → ${rebound.forward}, start guide updated)`);
+    await page.keyboard.press('Escape'); await page.waitForTimeout(120);
+    const p0 = await page.evaluate(() => ({ x: __game.player.x, z: __game.player.z }));
+    await page.keyboard.down('i'); await page.waitForTimeout(350); await page.keyboard.up('i'); await page.waitForTimeout(80);
+    const p1 = await page.evaluate(() => ({ x: __game.player.x, z: __game.player.z }));
+    ok(Math.hypot(p1.x - p0.x, p1.z - p0.z) > 0.35, `rebound key moves the player (${Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(2)} m on I)`);
+    const persistOk = await page.evaluate(() => { __game.setBind('horn', 'KeyL'); __game.saveGame(true); __game.resetBinds(); __game.applySave(__game.readSave()); const ok = __game.binds.horn === 'KeyL' && __game.binds.forward === 'KeyI'; __game.resetBinds(); return ok; });
+    ok(persistOk, 'save/restore preserves remapped controls');
+    const resetOk = await page.evaluate(() => __game.binds.forward === 'KeyW' && __game.binds.horn === 'KeyQ');
+    ok(resetOk, 'Controls reset restores default bindings');
+    await page.evaluate(() => { __game.cycleGamma(); __game.cycleGamma(); __game.cycleGamma(); __game.cycleContrast(); __game.cycleContrast(); __game.cycleContrast(); __game.cycleSubtitle(); __game.cycleSubtitle(); __game.cycleSubtitle(); });
     await page.keyboard.press('Escape'); await page.waitForTimeout(200);
     // automatic day/night and weather progression
     const auto = await page.evaluate(() => { const s0 = __game.state, c0 = __game.worldCycle; __game.advanceAuto(420); const n1 = __game.state.night; __game.advanceAuto(210); const n2 = __game.state.night; const c2 = __game.worldCycle; return { n0: s0.night, n1, n2, phase: c2.phase, weatherT: c2.weatherT, w0: c0.weatherT }; });

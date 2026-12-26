@@ -96,12 +96,12 @@ body:has(#menu:not([hidden])) #help{visibility:hidden}
 #speed small.dmg{margin-left:10px;color:#ff9a55}
 #loc{font-size:15px;color:var(--fg);margin-top:6px;letter-spacing:.04em}
 #coords{font-size:11px;color:var(--muted);letter-spacing:.08em;margin-top:2px;font-variant-numeric:tabular-nums}
-#hint{bottom:calc(22px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);padding:7px 14px;border-radius:6px;font-size:14px;white-space:nowrap}
+#hint{bottom:calc(22px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);padding:7px 14px;border-radius:6px;font-size:calc(14px * var(--sub-scale,1));white-space:nowrap}
 #hint:empty{display:none}
 kbd{font-family:var(--display);background:var(--fg);color:var(--ink);border-radius:3px;padding:0 6px;font-weight:700}
 #big{top:38%;left:50%;transform:translate(-50%,-50%);font-size:clamp(34px,7vw,72px);font-weight:700;letter-spacing:.06em;text-align:center;opacity:0;transition:opacity .25s}
 #big.on{opacity:1}
-#big small{display:block;font-size:.32em;letter-spacing:.1em;color:var(--fg);margin-top:6px}
+#big small{display:block;font-size:calc(.32em * var(--sub-scale,1));letter-spacing:.1em;color:var(--fg);margin-top:6px}
 #attr{bottom:calc(4px + env(safe-area-inset-bottom,0px));right:calc(8px + env(safe-area-inset-right,0px));font-family:var(--body);font-size:11px;color:rgba(255,255,255,.7);pointer-events:auto}
 #attr a{color:inherit}
 #help{bottom:calc(20px + env(safe-area-inset-bottom,0px));right:calc(14px + env(safe-area-inset-right,0px));background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 12px;font-family:var(--body);font-size:12px;line-height:1.7;color:var(--muted)}
@@ -210,11 +210,11 @@ kbd{font-family:var(--display);background:var(--fg);color:var(--ink);border-radi
 <div id="fade"></div>
 <div id="touch">
   <div id="stick"><div id="knob"></div></div>
-  <div class="tb drive" id="tbL" data-hold="KeyA" aria-label="Steer left">◀</div><div class="tb drive" id="tbR" data-hold="KeyD" aria-label="Steer right">▶</div>
-  <div class="tb drive" id="tbGo" data-hold="KeyW">Go</div><div class="tb drive" id="tbS" data-hold="KeyS">Brake<br>Reverse</div><div class="tb drive" id="tbB" data-hold="Space">Hand<br>brake</div><div class="tb drive" id="tbH" data-hold="KeyQ">Horn</div>
+  <div class="tb drive" id="tbL" data-hold="left" aria-label="Steer left">◀</div><div class="tb drive" id="tbR" data-hold="right" aria-label="Steer right">▶</div>
+  <div class="tb drive" id="tbGo" data-hold="forward">Go</div><div class="tb drive" id="tbS" data-hold="back">Brake<br>Reverse</div><div class="tb drive" id="tbB" data-hold="handbrake">Hand<br>brake</div><div class="tb drive" id="tbH" data-hold="horn">Horn</div>
   <div class="tb" id="tbE">Get in</div>
   <button id="tbM" aria-label="Menu">☰</button>
-  <div id="tmenu" hidden><button data-tap="KeyM">Map</button><button data-tap="KeyP">Phone</button><button data-tap="KeyJ">Go to Whitehall</button><button data-tap="KeyN">Day / night</button><button data-tap="KeyR">Rain</button><button data-tap="KeyU">Sound on / off</button></div>
+  <div id="tmenu" hidden><button data-tap="map">Map</button><button data-tap="phone">Phone</button><button data-tap="whitehall">Go to Whitehall</button><button data-tap="night">Day / night</button><button data-tap="rain">Rain</button><button data-tap="sound">Sound on / off</button></div>
   <button id="credits">Credits</button>
 </div>
 <div id="start"><div class="card">
@@ -222,19 +222,7 @@ kbd{font-family:var(--display);background:var(--fg);color:var(--ink);border-radi
   <h1>Grand Theft <span>London</span></h1>
   <p class="onphone">Phone version: the central 2 km, from Westminster to Piccadilly. Walk with the stick, drag the view to look around, and tap Get in beside a car.</p>
   <p class="desk">Free-roam central London, built 1:1 from open data: OpenStreetMap streets, parks and the Thames from Hyde Park to St Paul's and Southwark, with every building's height and setbacks measured by Environment Agency laser survey, and trees where real ones stand. Drive black cabs and double-deckers, ride the Tube, wander the streets on foot, or just watch the city go by.</p>
-  <div class="keys">
-    <b>W A S D</b><span>walk or drive</span>
-    <b>Mouse</b><span>look around (click to lock)</span>
-    <b>E</b><span>cars, doors and Tube stations</span>
-    <b>M / P</b><span>map and waypoint / phone</span>
-    <b>Space</b><span>handbrake / jump</span>
-    <b>Q</b><span>horn</span>
-    <b>V</b><span>street photo near you</span>
-    <b>C</b><span>first-person camera</span>
-    <b>T</b><span>switch art style</span>
-    <b>J</b><span>jump to Whitehall</span>
-    <b>N / R / U / G</b><span>auto weather/manual override / sound / graphics</span>
-  </div>
+  <div class="keys" id="keys"></div>
   <div id="prog" aria-hidden="true"><i id="bar"></i></div>
   <p id="err" role="alert" hidden></p>
   <button id="go" disabled>Loading…</button>

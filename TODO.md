@@ -2,6 +2,8 @@
 
 Captured from the owner's playtest notes (2026-12-25) and updated as fixes land.
 
+- [x] **Data-driven road rules and crossings.** `npm run fetch:roads` / `fetch:crossings` add OSM lane counts, one-way/bus-lane/maxspeed tags joined to map roads and 6,636 mapped crossings; lane dividers, red bus lanes, AI speed limits and zebra/Belisha/signalised crossing markings (with kerbside signal poles) come from data. `fetch:osmtags` carries shop/brand/cuisine/opening_hours for 24,929 buildings.
+
 ## Items
 
 - [x] **1. Instant travel to any point on the map.**
@@ -27,14 +29,14 @@ Captured from the owner's playtest notes (2026-12-25) and updated as fixes land.
 
 ## Suggested additions
 
-1. **Save / resume + persistent settings.** ✅ Implemented: position, car, world phase/night/rain, graphics quality, style, reduced motion and sound persist in `localStorage`; autosave every 15 s/on page hide; start screen shows **Continue saved game**; Phone → Settings has Save/Load/graphics/reduced motion/sound. (Key rebinding not yet included.)
+1. **Save / resume + persistent settings.** ✅ Implemented: position, car, world phase/night/rain, graphics quality, style, reduced motion and sound persist in `localStorage`; autosave every 15 s/on page hide; start screen shows **Continue saved game**; Phone → Settings has Save/Load/graphics/reduced motion/sound. (Key rebinding now included under Phone → Settings → Controls.)
 2. **Onboarding and a light objective loop.** ✅ Partly implemented: Phone → **City guide** lists five central landmarks with distances/visited ticks and sets the map waypoint/fast-travel target; arrival is acknowledged. Existing start-screen key guide/touch hints remain the onboarding.
-3. **Touch and gamepad polish.** ✅ Gamepad polling added (left stick move, right stick look, A interact, B handbrake/jump, X horn, Y map, LB sprint, Start phone, RB jump/Whitehall, Back first-person). Touch controls remain active; phone Settings reachable via Phone. IME/physical key rebinding still pending.
+3. **Touch and gamepad polish.** ✅ Gamepad polling added (left stick move, right stick look, A interact, B handbrake/jump, X horn, Y map, LB sprint, Start phone, RB jump/Whitehall, Back first-person). Touch controls remain active; phone Settings reachable via Phone. Every keyboard action can be rebound in Phone → Settings → Controls.
 4. **Streaming/performance guardrails for render tiles.** ✅ Soho/City facade files load only when the player comes within ~700 m of their district box; Whitehall loads at boot. Smoke test checks the pending/loaded transition. (Pilot district mode `?tiles=1&pilot=1` also boots 36 tiles instead of 400.)
 5. **Trustworthy traffic and pedestrian rules.** ✅ Existing signals/one-ways/crossings kept; AI now scans the collision grid for parked cars, lamps and street furniture, slows and steers round obstacles instead of driving through them; close-spawn grace prevents spawn-camping hits.
 6. **Spatial audio and announcements.** ✅ Added rain ambience, Underground rumble + periodic two-tone station chime near Tube entrances, and cutscene chime; buses/engine/traffic/water/birds/bells remain synthesised.
 7. **Camera and movement feel.** ✅ First-person toggle (**C**), camera collision uses ground solids, reduced-motion option disables shake/bob/transition animations and temporal smoothing, river sky clipping fixed. Configurable FOV and step-up smoothing remain optional polish.
-8. **Accessibility and options menu.** ⚠️ Partly implemented: Phone → Settings (graphics, reduced motion, sound, save/load), CSS reduced-motion support, focus-visible outlines on start buttons, touch/gamepad input. Still open: remappable keys, gamma/contrast, subtitle sizing/localisation.
+8. **Accessibility and options menu.** ✅ Implemented: Phone → Settings (graphics, reduced motion, brightness/gamma, contrast, subtitle size, sound, save/load), CSS reduced-motion support, focus-visible outlines on start buttons, touch/gamepad input. Phone → Settings → **Controls** rebinds every keyboard action (with conflict swap, reset-to-defaults, persisted bindings and updated HUD/start-screen key labels). Localisation of copy remains optional polish.
 9. **Regression checks for the playtest fixes.** ✅ Smoke test now covers map travel, on-demand district streaming, ground-solid arch collision, first-person camera, save/apply, Settings/reduced motion, auto day/night + weather clock, swimming, Tube cutscene, sky/AO channels, traffic spawn distance/grace and the 36-tile pilot mode.
 
 ## Related files

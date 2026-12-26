@@ -90,11 +90,12 @@ export function createCityMap(G) {
     hide() { open = false; wrap.hidden = true; drag = null; },
     key(code) {
       if (!open) return false;
-      if (code === 'KeyM' || code === 'Escape') api.hide();
+      const b = G.binds || {};
+      if (code === (b.map || 'KeyM') || code === 'Escape') api.hide();
       else if (code === 'Equal' || code === 'NumpadAdd') zoom(1.6); else if (code === 'Minus' || code === 'NumpadSubtract') zoom(1 / 1.6);
-      else if (code === 'KeyC') { view.x = G.player.x; view.z = G.player.z; paint(); }
+      else if (code === (b.camera || 'KeyC')) { view.x = G.player.x; view.z = G.player.z; paint(); }
       else if (code === 'KeyX' || code === 'Backspace') { clearPoint(); paint(); }
-      else { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, -1], KeyS: [0, 1] }[code]; if (d) { view.x += d[0] * 90 / view.s; view.z += d[1] * 90 / view.s; paint(); } }
+      else { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], [b.left || 'KeyA']: [-1, 0], [b.right || 'KeyD']: [1, 0], [b.forward || 'KeyW']: [0, -1], [b.back || 'KeyS']: [0, 1] }[code]; if (d) { view.x += d[0] * 90 / view.s; view.z += d[1] * 90 / view.s; paint(); } }
       return true;
     },
     // the route drawn on the little round map, inside its already turned and scaled view

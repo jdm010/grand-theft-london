@@ -3611,6 +3611,15 @@ try { savedMeta = JSON.parse(localStorage.getItem('gtl.settings.v1') || 'null');
 if (savedMeta && savedMeta.gfx) GFX = savedMeta.gfx;
 if (savedMeta) reducedMotion = !!savedMeta.reducedMotion;
 document.documentElement.classList.toggle('reduced-motion', reducedMotion);
+// Display accessibility: brightness/gamma + contrast on the 3D canvas, and HUD caption scale.
+const GAMMA_STEPS = [0.85, 1, 1.15, 1.3], CONTRAST_STEPS = [0.9, 1, 1.1, 1.2], SUBTITLE_STEPS = [0.85, 1, 1.25, 1.5];
+let gamma = 1, contrast = 1, subScale = 1;
+if (savedMeta) { if (GAMMA_STEPS.includes(savedMeta.gamma)) gamma = savedMeta.gamma; if (CONTRAST_STEPS.includes(savedMeta.contrast)) contrast = savedMeta.contrast; if (SUBTITLE_STEPS.includes(savedMeta.subScale)) subScale = savedMeta.subScale; }
+function applyDisplay() {
+  document.documentElement.style.setProperty('--sub-scale', String(subScale));
+  if (canvas) canvas.style.filter = (gamma !== 1 || contrast !== 1) ? `brightness(${gamma}) contrast(${contrast})` : '';
+}
+applyDisplay();
 let resolutionScale = SHARE, perfEma = 16.7, perfAge = 0, perfHold = 0;
 let detailScale = 1;
 function applyDetailScale(s) {
@@ -3674,32 +3683,57 @@ $('pimg').addEventListener('error', () => { if (photoOpen) $('pinfo').textConten
 // ---------- input ----------
 const keys = {}, padKeys = {}, isTouch = PHONE;
 let padPrev = {};
-const K = c => !!(keys[c] || padKeys[c]);
+// Remappable keyboard actions (persisted in settings); touch/gamepad dispatch the same action bindings.
+const BIND_DEFAULTS = { forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', sprint: 'ShiftLeft', handbrake: 'Space', interact: 'KeyE', horn: 'KeyQ', map: 'KeyM', phone: 'KeyP', camera: 'KeyC', photo: 'KeyV', style: 'KeyT', night: 'KeyN', rain: 'KeyR', sound: 'KeyU', graphics: 'KeyG', whitehall: 'KeyJ', help: 'KeyH' };
+const BIND_LABELS = { forward: 'Move / accelerate', back: 'Back / brake', left: 'Move / steer left', right: 'Move / steer right', sprint: 'Sprint / swim faster', handbrake: 'Handbrake / jump', interact: 'Interact / get in', horn: 'Horn', map: 'Map', phone: 'Phone', camera: 'First-person camera', photo: 'Street photo', style: 'Art style', night: 'Day / night', rain: 'Rain', sound: 'Sound', graphics: 'Graphics quality', whitehall: 'Jump to Whitehall', help: 'Key help' };
+const BIND_ORDER = Object.keys(BIND_DEFAULTS);
+let binds = { ...BIND_DEFAULTS };
+if (savedMeta && savedMeta.binds && typeof savedMeta.binds === 'object') for (const k of BIND_ORDER) if (typeof savedMeta.binds[k] === 'string' && savedMeta.binds[k]) binds[k] = savedMeta.binds[k];
+const ARROW_ALIAS = { forward: 'ArrowUp', back: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
+const keyLabel = code => { if (!code) return '—'; const m = { Space: 'Space', ShiftLeft: 'Shift', ShiftRight: 'Shift', ControlLeft: 'Ctrl', ControlRight: 'Ctrl', AltLeft: 'Alt', AltRight: 'Alt', MetaLeft: '⌘', MetaRight: '⌘', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: 'Enter', Escape: 'Esc', Backspace: 'Backspace', Tab: 'Tab', CapsLock: 'Caps', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Backslash: '\\', Minus: '-', Equal: '=', Backquote: '`' }; if (m[code]) return m[code]; if (/^Key[A-Z]$/.test(code)) return code.slice(3); if (/^Digit\d$/.test(code)) return code.slice(5); if (/^Numpad/.test(code)) return code.slice(6); return code; };
+const K = c => { if (padKeys[c]) return true; const b = binds[c]; if (b && keys[b]) return true; const a = ARROW_ALIAS[c]; return !!(a && keys[a]); };
+const kb = c => '<kbd>' + escHtml(keyLabel(binds[c] || BIND_DEFAULTS[c])) + '</kbd>';
+const actionForCode = code => { for (const k of BIND_ORDER) if (binds[k] === code) return k; return null; };
+let keyCapture = null;
+function refreshKeyGuide() { const el = $('keys'); if (!el) return; const rows = [[`${keyLabel(binds.forward)} ${keyLabel(binds.left)} ${keyLabel(binds.back)} ${keyLabel(binds.right)}`, 'walk or drive'], ['Mouse', 'look around (click to lock)'], [keyLabel(binds.interact), 'cars, doors and Tube stations'], [`${keyLabel(binds.map)} / ${keyLabel(binds.phone)}`, 'map and waypoint / phone'], [keyLabel(binds.handbrake), 'handbrake / jump'], [keyLabel(binds.horn), 'horn'], [keyLabel(binds.photo), 'street photo near you'], [keyLabel(binds.camera), 'first-person camera'], [keyLabel(binds.style), 'switch art style'], [keyLabel(binds.whitehall), 'jump to Whitehall'], [`${keyLabel(binds.night)} / ${keyLabel(binds.rain)} / ${keyLabel(binds.sound)} / ${keyLabel(binds.graphics)}`, 'auto weather/manual override / sound / graphics'], [keyLabel(binds.help), 'show / hide this key help']]; el.innerHTML = rows.map(([k, v]) => '<b>' + escHtml(k) + '</b><span>' + escHtml(v) + '</span>').join(''); }
+refreshKeyGuide();
+function persistMeta() { try { const m = JSON.parse(localStorage.getItem(META_KEY) || '{}'); Object.assign(m, { gfx: GFX, high: HIGH, reducedMotion, sound, style: !!styleU.value, gamma, contrast, subScale, binds: { ...binds } }); localStorage.setItem(META_KEY, JSON.stringify(m)); } catch (e) {} }
+function setBind(action, code) { if (!(action in BIND_DEFAULTS)) return; if (!code) binds[action] = BIND_DEFAULTS[action]; else { const other = actionForCode(code); if (other && other !== action) binds[other] = binds[action]; binds[action] = code; } refreshKeyGuide(); persistMeta(); }
+function resetBinds() { binds = { ...BIND_DEFAULTS }; refreshKeyGuide(); persistMeta(); }
+function cycleDisplay(kind) { const steps = kind === 'gamma' ? GAMMA_STEPS : kind === 'contrast' ? CONTRAST_STEPS : SUBTITLE_STEPS; let cur = kind === 'gamma' ? gamma : kind === 'contrast' ? contrast : subScale; cur = steps[(steps.indexOf(cur) + 1) % steps.length]; if (kind === 'gamma') gamma = cur; else if (kind === 'contrast') contrast = cur; else subScale = cur; applyDisplay(); persistMeta(); saveGame(); }
 let firstPerson = false;
 function pollGamepad(dt) {
   if (!navigator.getGamepads) return;
   const pads = navigator.getGamepads(); let p = null; for (const q of pads) if (q && q.connected) { p = q; break; }
-  for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'Space', 'KeyQ', 'KeyE']) padKeys[k] = false;
+  for (const k of BIND_ORDER) padKeys[k] = false;
   if (!p) { padPrev = {}; return; }
   if (menu.open || cityMap.open || town.inside || !started) { padPrev = {}; return; }
   const dz = 0.2, ax = p.axes[0] || 0, ay = p.axes[1] || 0, rx = p.axes[2] || 0, ry = p.axes[3] || 0;
-  padKeys.KeyA = ax < -dz; padKeys.KeyD = ax > dz; padKeys.KeyW = ay < -dz; padKeys.KeyS = ay > dz;
-  const btn = i => !!(p.buttons[i] && p.buttons[i].pressed), tap = (i, code) => { if (btn(i) && !padPrev[i]) { dispatchEvent(new KeyboardEvent('keydown', { code })); dispatchEvent(new KeyboardEvent('keyup', { code })); } padPrev[i] = btn(i); };
-  padKeys.ShiftLeft = btn(4) || btn(6); padKeys.Space = btn(1) || btn(7);
-  tap(0, 'KeyE'); tap(2, 'KeyQ'); tap(3, 'KeyM'); tap(8, 'KeyP'); tap(5, 'KeyJ'); tap(9, 'KeyC');
+  padKeys.left = ax < -dz; padKeys.right = ax > dz; padKeys.forward = ay < -dz; padKeys.back = ay > dz;
+  const btn = i => !!(p.buttons[i] && p.buttons[i].pressed), tap = (i, act) => { if (btn(i) && !padPrev[i]) { const code = binds[act]; dispatchEvent(new KeyboardEvent('keydown', { code })); dispatchEvent(new KeyboardEvent('keyup', { code })); } padPrev[i] = btn(i); };
+  padKeys.sprint = btn(4) || btn(6); padKeys.handbrake = btn(1) || btn(7);
+  tap(0, 'interact'); tap(2, 'horn'); tap(3, 'map'); tap(8, 'phone'); tap(5, 'whitehall'); tap(9, 'camera');
   if (Math.hypot(rx, ry) > 0.16) { camYaw -= rx * dt * 2.4; camPitch = clamp(camPitch + ry * dt * 1.8, -0.15, 1.1); lastLook = now; }
 }
 const interact = () => { if (started && !town.use() && !town.inside) toggleCar(); };
 const letGo = () => { for (const k in keys) keys[k] = false; };
 addEventListener('keydown', e => { if (go.disabled) return;   /* the city is still being built */
+  // key-rebinding capture from Settings → Controls gets the next key, before menus or gameplay
+  if (keyCapture) { e.preventDefault(); const cb = keyCapture; keyCapture = null; cb(e.code === 'Escape' ? null : e.code); return; }
   // an open menu or map has first call on the keys
   if (menu.open && menu.key(e.code)) { e.preventDefault(); return; }
   if (cityMap.open) { e.preventDefault(); if (!e.repeat || e.code.startsWith('Arrow') || /^Key[WASD]$/.test(e.code)) cityMap.key(e.code); return; }
   if (e.repeat) { keys[e.code] = true; return; } keys[e.code] = true;
-  if (started) { if (e.code === 'KeyM') { letGo(); menu.close(); cityMap.show(); } if (e.code === 'KeyP') town.phone(); }
-  if (e.code === 'KeyE') interact(); if (e.code === 'KeyQ') horn(); if (e.code === 'KeyJ' && started && !town.inside) toWhitehall(); if (e.code === 'KeyT') { setStyle(!styleU.value); big(styleU.value ? 'Soft style' : 'Original style', 'T to switch', '#ffb020'); } if (e.code === 'KeyN') manualNight(!night); if (e.code === 'KeyR') manualRain(!raining); if (e.code === 'KeyU') toggleSound(); if (e.code === 'KeyG') { cycleGraphics(); if (started) saveGame(); }
-  if (e.code === 'KeyV' && started && !town.inside) showPhoto(); if (e.code === 'KeyC' && started && !town.inside) { firstPerson = !firstPerson; big(firstPerson ? 'First person' : 'Third person', 'C to switch camera', '#ffb020'); } if (e.code === 'Escape' && photoOpen) closePhoto(); if (e.code === 'KeyH') { showHelp = !showHelp; $('help').hidden = !showHelp; }
-  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault(); });
+  const act = actionForCode(e.code);
+  if (started && act === 'map') { letGo(); menu.close(); cityMap.show(); }
+  if (started && act === 'phone') town.phone();
+  if (act === 'interact') interact(); if (act === 'horn') horn(); if (act === 'whitehall' && started && !town.inside) toWhitehall();
+  if (act === 'style') { setStyle(!styleU.value); big(styleU.value ? 'Soft style' : 'Original style', keyLabel(binds.style) + ' to switch', '#ffb020'); }
+  if (act === 'night') manualNight(!night); if (act === 'rain') manualRain(!raining); if (act === 'sound') toggleSound(); if (act === 'graphics') { cycleGraphics(); if (started) saveGame(); }
+  if (act === 'photo' && started && !town.inside) showPhoto();
+  if (act === 'camera' && started && !town.inside) { firstPerson = !firstPerson; big(firstPerson ? 'First person' : 'Third person', keyLabel(binds.camera) + ' to switch camera', '#ffb020'); }
+  if (e.code === 'Escape' && photoOpen) closePhoto(); if (act === 'help') { showHelp = !showHelp; $('help').hidden = !showHelp; }
+  if (e.code === 'Space' || e.code.startsWith('Arrow') || (act && binds[act] === 'Space')) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 canvas.addEventListener('click', () => { if (started && !isTouch && document.pointerLockElement !== canvas) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } });
@@ -3720,13 +3754,13 @@ if (isTouch) { $('touch').classList.add('on'); $('help').hidden = true;
   const end = e => { for (const t of e.changedTouches) if (t.identifier === joy.id) rest(); };
   st.addEventListener('touchend', end); st.addEventListener('touchcancel', end);
   // held buttons press the matching key for as long as a finger is on them
-  for (const b of document.querySelectorAll('#touch [data-hold]')) { const code = b.dataset.hold;
-    const up = () => { keys[code] = false; b.classList.remove('down'); };
-    b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) {} keys[code] = true; b.classList.add('down'); if (code === 'KeyQ') horn(); });
+  for (const b of document.querySelectorAll('#touch [data-hold]')) { const act = b.dataset.hold;
+    const up = () => { keys[binds[act]] = false; b.classList.remove('down'); };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) {} keys[binds[act]] = true; b.classList.add('down'); if (act === 'horn') horn(); });
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, up); }
   const menu = $('tmenu');
   $('tbM').addEventListener('click', () => menu.hidden = !menu.hidden);
-  for (const b of menu.querySelectorAll('[data-tap]')) b.addEventListener('click', () => { dispatchEvent(new KeyboardEvent('keydown', { code: b.dataset.tap })); dispatchEvent(new KeyboardEvent('keyup', { code: b.dataset.tap })); menu.hidden = true; });
+  for (const b of menu.querySelectorAll('[data-tap]')) b.addEventListener('click', () => { const code = binds[b.dataset.tap]; dispatchEvent(new KeyboardEvent('keydown', { code })); dispatchEvent(new KeyboardEvent('keyup', { code })); menu.hidden = true; });
   $('tbE').addEventListener('pointerdown', e => { e.preventDefault(); interact(); });
   // switching between walking and driving swaps the controls, letting go of anything still held
   let was = null; touchMode = () => { const driving = !!player.car; if (driving === was) return; was = driving; $('touch').classList.toggle('car', driving); $('tbE').textContent = driving ? 'Get out' : 'Get in'; rest(); for (const k in keys) keys[k] = false; };
@@ -3764,7 +3798,7 @@ function strike(f, delay, level, len) { for (const [m, a, d] of [[0.5, 0.35, 1.3
 function chime(quarter, hour, level) { const set = [[0], [1, 2], [3, 4, 0], [1, 2, 3, 4]][quarter]; let t = 0.1; for (const i of set) { [...CHANGES[i]].forEach((n, k) => { strike(BELL[n], t, level, k === 3 ? 3.2 : 2.2); t += k === 3 ? 1.5 : 0.62; }); t += 0.35; } if (quarter === 3) for (let k = 0; k < hour; k++) strike(164.8, t + 1.4 + k * 2.6, level * 1.5, 4.5); }
 function soundUpdate(dt) {
   if (!snd || !sound) return; const t = AC.currentTime, pc = player.car, to = (p, v, k = 0.1) => p.setTargetAtTime(v, t, k);
-  const v = pc ? Math.abs(pc.spd) : 0, gas = pc ? (K('KeyW') || K('ArrowUp') || joy.y < -0.2 ? 1 : 0) : 0;
+  const v = pc ? Math.abs(pc.spd) : 0, gas = pc ? (K('forward') || K('ArrowUp') || joy.y < -0.2 ? 1 : 0) : 0;
   const GEARS = [0, 8.5, 15, 22.5, 31, 60]; let gear = 0; while (v > GEARS[gear + 1] && gear < 4) gear++;
   const rpm = gear === 0 ? 0.24 + v / GEARS[1] * 0.76 : 0.5 + (v - GEARS[gear]) / (GEARS[gear + 1] - GEARS[gear]) * 0.5, heavy = pc && /bus|truck|ambulance|delivery|van/.test(pc.type), base = heavy ? 52 : pc && /sports/.test(pc.type) ? 105 : 82;
   const f = base * Math.min(1.4, rpm + (gas && v < 1 ? 0.15 : 0));
@@ -4033,7 +4067,7 @@ function update(dt) {
   const pc = player.car, held = town.travelling;
   if (pc) {
     player.wasDriving = true;
-    let thr = (K('KeyW') || K('ArrowUp') ? 1 : 0) - (K('KeyS') || K('ArrowDown') ? 1 : 0), st = (K('KeyA') || K('ArrowLeft') ? 1 : 0) - (K('KeyD') || K('ArrowRight') ? 1 : 0), hb = K('Space') || joy.brake;
+    let thr = (K('forward') || K('ArrowUp') ? 1 : 0) - (K('back') || K('ArrowDown') ? 1 : 0), st = (K('left') || K('ArrowLeft') ? 1 : 0) - (K('right') || K('ArrowRight') ? 1 : 0), hb = K('handbrake') || joy.brake;
     if (isTouch && (joy.x || joy.y)) { thr = Math.abs(joy.y) > 0.15 ? -joy.y : 0; st = -joy.x; }
     if (held) { thr = st = 0; hb = true; }
     drive(pc, thr, st, hb, dt / 2); drive(pc, thr, st, hb, dt / 2);
@@ -4041,7 +4075,7 @@ function update(dt) {
     if (!pc.sink && wet(pc)) { pc.sink = 0.01; pc.y = pc.gy; big('Splash!', 'Swim for it', '#7fd3ff'); }
   } else {
     if (player.wasDriving) { player.wasDriving = false; player.vx = player.vz = player.jump = 0; }
-    let f = (K('KeyW') || K('ArrowUp') ? 1 : 0) - (K('KeyS') || K('ArrowDown') ? 1 : 0), s = (K('KeyD') || K('ArrowRight') ? 1 : 0) - (K('KeyA') || K('ArrowLeft') ? 1 : 0);
+    let f = (K('forward') || K('ArrowUp') ? 1 : 0) - (K('back') || K('ArrowDown') ? 1 : 0), s = (K('right') || K('ArrowRight') ? 1 : 0) - (K('left') || K('ArrowLeft') ? 1 : 0);
     if (isTouch && (joy.x || joy.y)) { f = -joy.y; s = joy.x; }
     if (held) f = s = 0;
     const fx = Math.sin(camYaw), fz = Math.cos(camYaw); let mx = fx * f - fz * s, mz = fz * f + fx * s; const l = Math.hypot(mx, mz);
@@ -4049,13 +4083,13 @@ function update(dt) {
     player.swim = inWater(player.x, player.z, player.swim ? -99 : player.gy);
     if (player.swim !== wasSwim) { if (player.swim) { burst(260, 0.8, 0.2, 0.14); big('Swimming', 'WASD to swim · reach the bank to climb out', '#7fd3ff'); } else burst(180, 0.8, 0.12, 0.08); }
     player.swimKick = Math.max(0, (player.swimKick || 0) - dt);
-    if (player.swim && K('Space') && !held && player.swimKick <= 0) { player.swimKick = 0.55; burst(420, 0.8, 0.09, 0.1); }
-    const spd = player.swim ? (2.1 + player.swimKick * 1.8 + ((K('ShiftLeft') || K('ShiftRight')) ? 0.7 : 0)) : (K('ShiftLeft') || K('ShiftRight') || (isTouch && l > 0.95)) ? 6.5 : 1.7;
+    if (player.swim && K('handbrake') && !held && player.swimKick <= 0) { player.swimKick = 0.55; burst(420, 0.8, 0.09, 0.1); }
+    const spd = player.swim ? (2.1 + player.swimKick * 1.8 + ((K('sprint') || K('sprint')) ? 0.7 : 0)) : (K('sprint') || K('sprint') || (isTouch && l > 0.95)) ? 6.5 : 1.7;
     if (l > 0.05) { mx /= Math.max(1, l); mz /= Math.max(1, l); player.h += angDiff(player.h, Math.atan2(mx, mz)) * Math.min(1, dt * 10); } else mx = mz = 0;
     const gain = Math.min(1, dt * (player.jump > 0 ? 1.5 : l > 0.05 ? 9 : 14));
     player.vx = (player.vx || 0) + (mx * spd - (player.vx || 0)) * gain; player.vz = (player.vz || 0) + (mz * spd - (player.vz || 0)) * gain;
     player.x += player.vx * dt; player.z += player.vz * dt; player.spd = Math.hypot(player.vx, player.vz); if (player.spd < 0.15) player.spd = 0;
-    if (K('Space') && !held && !player.swim && !(player.jump > 0)) { player.jump = 0.001; player.rise = 4.1; }
+    if (K('handbrake') && !held && !player.swim && !(player.jump > 0)) { player.jump = 0.001; player.rise = 4.1; }
     if (player.jump > 0) { player.rise -= 12 * dt; player.jump += player.rise * dt; if (player.jump <= 0 || player.swim) { player.jump = 0; burst(220, 0.8, 0.16, 0.1); } }
     collide(player, 0.4);
     for (const c of cars) if (c.spawnGrace <= 0 && Math.abs(player.x - c.x) <= 8 && Math.abs(player.z - c.z) <= 8) offCar(player, c, c.type === 'bus' || c.type === 'truck' || c.type === 'garbage-truck' ? 1.7 : 1.32);
@@ -4279,10 +4313,10 @@ function hud(dt) {
   let nearListed = null, nearListedD = 676;
   if (started && !indoors && listedInfo.length) for (const r of listedInfo) { const dx = r.x - player.x, dz = r.z - player.z; if (dx > 26 || dx < -26 || dz > 26 || dz < -26) continue; const d = dx * dx + dz * dz; if (d < nearListedD) { nearListedD = d; nearListed = r; } }
   let hint = '';
-  if (started && indoors) hint = town.hint(); else if (started) { if (pc) { if (pc.over) hint = isTouch ? 'Press Go to flip back over' : '<kbd>W</kbd> flip back over'; else if (Math.hypot(pc.vx, pc.vz) < 9 && !isTouch) hint = '<kbd>E</kbd> get out'; } else if (!player.swim) { let nearC = null; for (const c of cars) { if (!c.sink && Math.hypot(c.x - player.x, c.z - player.z) < 5) { nearC = c; break; } }
-    if (nearC) hint = isTouch ? 'Tap Get in' : '<kbd>E</kbd> get in'; const there = town.hint(); if (there) hint = there; }
-    if (!hint && !photoOpen && photos.length && !isTouch) { for (const p of photos) if (Math.hypot(p[0] - player.x, p[1] - player.z) < 20) { hint = '<kbd>V</kbd> real street photo here'; break; } }
-    if (!hint && player.swim) hint = isTouch ? 'Swim to the bank to climb out' : 'Swim with <kbd>W</kbd> · <kbd>Shift</kbd> faster · <kbd>Space</kbd> kick · reach the bank to climb out';
+  if (started && indoors) hint = town.hint(); else if (started) { if (pc) { if (pc.over) hint = isTouch ? 'Press Go to flip back over' : kb('forward') + ' flip back over'; else if (Math.hypot(pc.vx, pc.vz) < 9 && !isTouch) hint = kb('interact') + ' get out'; } else if (!player.swim) { let nearC = null; for (const c of cars) { if (!c.sink && Math.hypot(c.x - player.x, c.z - player.z) < 5) { nearC = c; break; } }
+    if (nearC) hint = isTouch ? 'Tap Get in' : kb('interact') + ' get in'; const there = town.hint(); if (there) hint = there; }
+    if (!hint && !photoOpen && photos.length && !isTouch) { for (const p of photos) if (Math.hypot(p[0] - player.x, p[1] - player.z) < 20) { hint = kb('photo') + ' real street photo here'; break; } }
+    if (!hint && player.swim) hint = isTouch ? 'Swim to the bank to climb out' : 'Swim with ' + kb('forward') + ' · ' + kb('sprint') + ' faster · ' + kb('handbrake') + ' kick · reach the bank to climb out';
     if (!hint && nearStop) { const routes = nearStop.lines.length ? ' · ' + escHtml(nearStop.lines.slice(0, 5).join(', ')) + (nearStop.lines.length > 5 ? '…' : '') : ''; hint = 'Bus stop: ' + escHtml(nearStop.name) + (nearStop.letter ? ' (' + escHtml(nearStop.letter) + ')' : '') + routes; }
     if (!hint && nearCycle) hint = 'Santander Cycles: ' + escHtml(nearCycle.name) + ' · ' + nearCycle.bikes + ' bikes · ' + nearCycle.empty + ' free docks';
     if (!hint && nearListed) { const gn = nearListed.grade || 'II', ln = nearListed.name ? ': ' + escHtml(nearListed.name.length > 64 ? nearListed.name.slice(0, 61) + '…' : nearListed.name) : ''; hint = 'Grade ' + escHtml(gn) + ' listed' + ln; }
@@ -4367,6 +4401,7 @@ function listWalls(x0, z0, x1, z1) { const out = [];
         out.push({ name: b.n || '', a: [a[0], a[1]], b: [c[0], c[1]], y0: +(b.base + from).toFixed(2), y1: +(b.base + to).toFixed(2), wanted: mx >= x0 && mx <= x1 && mz >= z0 && mz <= z1 }); } } }
   return out; }
 function note(text) { $('note').textContent = text; $('note').classList.add('on'); noteT = 2.4; }
+let gameG = null;
 { const G = { THREE, scene, camera, renderer, data, roads, buildings, layers: A.layers, player, cars, peds, mapImg, MAPH, MS, WORLD, LAT0, LON0, rand, clamp, angDiff, bbox, closestOnSeg, K, joy, mergeMeshes,
     hAt, groundAt, buildingAt, inWaterRaw, onRoad, roadGap, collide, clearLine, nudge, hurt, reach, big, burst, tone, note, animate: (m, v, dt) => animPerson(m, v, dt, false), place, teleport, place,
     get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; lastLook = now; }, get camPitch() { return camPitch; }, set camPitch(v) { camPitch = v; }, get night() { return night; },
@@ -4412,10 +4447,14 @@ function note(text) { $('note').textContent = text; $('note').classList.add('on'
       teleport(x, z, camYaw); camPitch = 0.16; big('Travelled', 'Fast travel', '#ffb020'); return true;
     },
     cycleGraphics, toggleSound, saveNow() { return saveGame(true); }, loadSaved() { const ok = applySave(readSave()); if (ok) menu.close(); return ok; },
-    get settings() { return { quality: HIGH ? GFX : 'low', reducedMotion, sound }; },
-    setReducedMotion(v) { setReducedMotion(v); saveGame(); }
+    get settings() { return { quality: HIGH ? GFX : 'low', reducedMotion, sound, gamma, contrast, subScale }; },
+    setReducedMotion(v) { setReducedMotion(v); saveGame(); },
+    cycleGamma() { cycleDisplay('gamma'); }, cycleContrast() { cycleDisplay('contrast'); }, cycleSubtitle() { cycleDisplay('subtitle'); },
+    get binds() { return { ...binds }; }, setBind, resetBinds, captureKey(cb) { keyCapture = cb; }, get capturing() { return !!keyCapture; },
+    controls() { return BIND_ORDER.map(k => ({ id: k, label: BIND_LABELS[k], key: keyLabel(binds[k]), def: keyLabel(BIND_DEFAULTS[k]) })); },
+    kb, keyLabel
   };
-  menu = G.menu = createMenu(); G.city = town = createCity(G); G.map = cityMap = createCityMap(G); }
+  menu = G.menu = createMenu(); G.city = town = createCity(G); G.map = cityMap = createCityMap(G); gameG = G; }
 stream(player.x, player.z, 1e9);
 // Offline bake hook (tools/bake_facade_tiles.mjs): build full-facade cells in a world-space box with the normal
 // runtime generator and return their instanced batches plus wall/glass/decor meshes for gzip serialisation.
@@ -4448,9 +4487,10 @@ function saveGame(manual) {
   try {
     const s = { v: 1, ts: Date.now(), x: +player.x.toFixed(2), z: +player.z.toFixed(2), h: +player.h.toFixed(3), car: player.car ? { type: player.car.type, x: +player.car.x.toFixed(2), z: +player.car.z.toFixed(2), h: +player.car.h.toFixed(3) } : null,
       world: { phase: AUTO.phase, night, raining, weatherT: AUTO.weatherT, pauseNight: AUTO.pauseNight, pauseRain: AUTO.pauseRain }, gfx: { GFX, HIGH, style: !!styleU.value }, sound, reducedMotion,
+      display: { gamma, contrast, subScale }, binds: { ...binds },
       waypoint: cityMap && cityMap.nav.point ? [cityMap.nav.point.x, cityMap.nav.point.z] : null };
     localStorage.setItem(SAVE_KEY, JSON.stringify(s));
-    localStorage.setItem(META_KEY, JSON.stringify({ gfx: GFX, high: HIGH, reducedMotion, sound, style: !!styleU.value }));
+    persistMeta();
     if (manual) note('Progress saved');
     return true;
   } catch (e) { if (manual) note('Could not save (storage unavailable)'); return false; }
@@ -4460,6 +4500,9 @@ function applySave(s) {
   if (s.gfx) { if (s.gfx.GFX) GFX = s.gfx.GFX; if (s.gfx.style) styleU.value = 1; }
   if (s.reducedMotion !== undefined) reducedMotion = !!s.reducedMotion;
   document.documentElement.classList.toggle('reduced-motion', reducedMotion);
+  if (s.display) { if (GAMMA_STEPS.includes(s.display.gamma)) gamma = s.display.gamma; if (CONTRAST_STEPS.includes(s.display.contrast)) contrast = s.display.contrast; if (SUBTITLE_STEPS.includes(s.display.subScale)) subScale = s.display.subScale; }
+  if (s.binds) { for (const k of BIND_ORDER) if (typeof s.binds[k] === 'string' && s.binds[k]) binds[k] = s.binds[k]; refreshKeyGuide(); }
+  applyDisplay();
   setQuality(s.gfx ? s.gfx.HIGH !== false : HIGH);
   if (typeof s.sound === 'boolean') sound = s.sound;
   if (s.world) { AUTO.phase = Number.isFinite(s.world.phase) ? s.world.phase : AUTO.phase; AUTO.weatherT = Number.isFinite(s.world.weatherT) ? s.world.weatherT : AUTO.weatherT; AUTO.pauseNight = s.world.pauseNight || 0; AUTO.pauseRain = s.world.pauseRain || 0; setNight(!!s.world.night); setRain(!!s.world.raining); }
@@ -4480,7 +4523,8 @@ window.__game = { get town() { return town; }, get cityMap() { return cityMap; }
   // advance the simulation without waiting for the screen, for testing
   sim(seconds, each) { started = true; $('start').hidden = true; const dt = 1 / 60; for (let t = 0; t < seconds; t += dt) { now += dt; if (each && each(t) === false) break; update(dt); } },
   get state() { return { night, raining }; }, get worldCycle() { return { phase: AUTO.phase, weatherT: AUTO.weatherT, pauseNight: AUTO.pauseNight, pauseRain: AUTO.pauseRain }; }, advanceAuto(sec) { for (let t = 0; t < sec; t += 10) autoAtmosphere(Math.min(10, sec - t)); return { night, raining, ...AUTO }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, listedCount: listedInfo.length, listedMatched, osmTagged, typologySummary, typologyGrammar, tagStats, groundAO: !!(A.layers && A.layers.ao), aoChannels: (A.layers && A.layers.ao && A.layers.ao.channels) || 0, roadTags: { matched: roadTagged, laned: roadLaned, busLanes: roadBus }, crossings: mappedCrossingCount, chooseBusRoute, bakeFacades, get facadeStats() { return { available: bakedFacades.size, matched: bakedFacadeMatched, built: bakedFacadeBuilt, loadedDistricts: [...loadedFacadeDistricts], pendingDistricts: facadeDistrictDefs.filter(d => !loadedFacadeDistricts.has(d.name)).map(d => d.name) }; }, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
-  get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, arches, info() { return renderer.info.render; } };
+  get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, arches, info() { return renderer.info.render; },
+  get settings() { return gameG.settings; }, get binds() { return gameG.binds; }, get capturing() { return gameG.capturing; }, controls() { return gameG.controls(); }, cycleGamma() { gameG.cycleGamma(); }, cycleContrast() { gameG.cycleContrast(); }, cycleSubtitle() { gameG.cycleSubtitle(); }, setBind(a, c) { gameG.setBind(a, c); }, resetBinds() { gameG.resetBinds(); }, kb: (...a) => gameG.kb(...a), keyLabel: (...a) => gameG.keyLabel(...a) };
 requestAnimationFrame(frame);
 progress(100, 'Ready'); $('prog').hidden = true; go.disabled = false; $('goW').disabled = false; go.textContent = 'Start'; try { if (readSave()) $('goC').hidden = false; } catch (e) {} try { go.focus({ preventScroll: true }); } catch (e) { go.focus(); }
 }
