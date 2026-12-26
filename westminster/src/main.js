@@ -89,10 +89,11 @@ async function loadLayer(name, embedded) {
 }
 async function loadLayers() {
   // Versioned semantic layers fetched by tools/fetch_*.py; offline pages embed them as window.BUS_ROUTES etc.
-  const [bus, tube, busStops, cycles, listed, osmTags, groundAO] = await Promise.all([
+  const [bus, tube, busStops, cycles, listed, osmTags, groundAO, roadTags, crossings] = await Promise.all([
     loadLayer('bus_routes', window.BUS_ROUTES), loadLayer('tube_entrances', window.TUBE_ENTRANCES), loadLayer('bus_stops', window.BUS_STOPS), loadLayer('cycle_hire', window.CYCLE_HIRE), loadLayer('listed_buildings', window.LISTED_BUILDINGS),
     PHONE ? Promise.resolve(null) : loadLayer('osm_building_tags', window.OSM_BUILDING_TAGS),
     loadLayer('ground_ao', window.GROUND_AO),
+    loadLayer('osm_road_tags', window.OSM_ROAD_TAGS), loadLayer('osm_crossings', window.OSM_CROSSINGS),
   ]);
   return {
     bus: bus && Array.isArray(bus.routes) ? bus.routes : [],
@@ -102,6 +103,8 @@ async function loadLayers() {
     listed: listed && Array.isArray(listed.buildings) ? listed.buildings : [],
     osmTags: osmTags && Array.isArray(osmTags.buildings) ? osmTags.buildings : [],
     ao: groundAO && groundAO.data ? groundAO : null,
+    roadTags: roadTags && roadTags.roads ? roadTags.roads : null,
+    crossings: crossings && Array.isArray(crossings.crossings) ? crossings.crossings : [],
   };
 }
 async function loadBakedFacades() {
@@ -416,6 +419,29 @@ const waters = data.w.map(p => ({ p, bb: bbox(p) })); const wGrid = new Map();
 for (const w of waters) gAdd(wGrid, w.bb[0], w.bb[1], w.bb[2], w.bb[3], w);
 const lightSpots = [], farLights = [0, 1].map(() => new THREE.MeshBasicMaterial({ color: 0xff3b30 }));
 const roads = data.r.map(([p, w], i) => ({ p, w, ow: (data.ow || {})[i] || 0 })); const rGrid = new Map();
+// Real OSM road rules/lane metadata layer: lanes, one-way, bus lanes, maxspeed and surface/cycle tags.
+const mappedCrossingsOn = !!(A.layers && A.layers.crossings && A.layers.crossings.length);
+let roadTagged = 0, roadLaned = 0, roadBus = 0;
+if (A.layers && A.layers.roadTags) for (const [k, t] of Object.entries(A.layers.roadTags)) {
+  const r = roads[+k]; if (!r) continue; r.tags = t; roadTagged++;
+  if (typeof t.l === 'number') r.lanes = t.l; else { const sum = (t.lf || 0) + (t.lb || 0); if (sum) r.lanes = sum; }
+  if (r.lanes) roadLaned++;
+  if (t.ow) r.ow = t.ow;
+  if (t.bp || t.bl || t.bL || t.ba || t.bpl || t.bpr) {
+    const sides = []; if (t.bpl) sides.push(-1); if (t.bpr) sides.push(1);
+    if (t.ba) { const ps = String(t.ba).split('|'); if (/designated|yes|bus|psv/.test(ps[0] || '')) sides.push(-1); if (/designated|yes|bus|psv/.test(ps[ps.length - 1] || '')) sides.push(1); }
+    if (!sides.length) sides.push(1);
+    r.busSides = [...new Set(sides)]; roadBus++;
+  }
+}
+function speedLimit(tags) {
+  if (!tags || !tags.ms) return 0;
+  const s = String(tags.ms).toLowerCase(), m = s.match(/(\d+(?:\.\d+)?)/); if (!m) return 0;
+  const v = parseFloat(m[1]);
+  if (/mph/.test(s)) return v * 0.44704;
+  if (/km/.test(s)) return v / 3.6;
+  return v > 20 ? v / 3.6 : v * 0.44704;   // bare UK values are mph
+}
 for (const r of roads) for (let i = 0; i < r.p.length - 1; i++) { const a = r.p[i], c = r.p[i + 1], h = r.w / 2 + 1; gAdd(rGrid, Math.min(a[0], c[0]) - h, Math.min(a[1], c[1]) - h, Math.max(a[0], c[0]) + h, Math.max(a[1], c[1]) + h, [a[0], a[1], c[0], c[1], r.w]); }
 function onRoad(x, z, pad = 0.6) { for (const s of gGet(rGrid, x, z)) { const c = closestOnSeg(s[0], s[1], s[2], s[3], x, z); if (Math.hypot(c[0] - x, c[1] - z) < s[4] / 2 + pad) return true; } return false; }
 function inWaterRaw(x, z) { for (const w of gGet(wGrid, x, z)) { if (x < w.bb[0] || x > w.bb[2] || z < w.bb[1] || z > w.bb[3]) continue; if (pip(w.p, x, z)) return true; } return false; }
@@ -1445,7 +1471,15 @@ const soup = (O, mat, noSplit = true) => { const g = new THREE.BufferGeometry();
         const at = (u2, v) => [cx + dx * u2 - dz * v, cz + dz * u2 + dx * v], line = (u0, v0, u1, v1, w) => { const p0 = at(u0, v0), p1 = at(u1, v1); quad(Py, p0[0], p0[1], p1[0], p1[1], w, 0.118); };
         line(-A, -B, A, -B, 0.09); line(-A, B, A, B, 0.09); line(-A, -B, -A, B, 0.09); line(A, -B, A, B, 0.09);
         for (const m of [1, -1]) for (let c = -A - B + 1.1; c < A + B; c += 2.2) { const u0 = Math.max(-A, c - B), u1 = Math.min(A, c + B); if (u1 - u0 > 0.5) line(u0, (u0 - c) * m, u1, (u1 - c) * m, 0.055); } } }
-    if (r.w >= 9) for (let i = 0; i < p.length - 1; i++) { const a = p[i], b = p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < .5) continue; const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l; for (let t = 2; t + 3 < l; t += 9) { const x = a[0] + dx * t, z = a[1] + dz * t; if (!crossing(x + dx * 1.5, z + dz * 1.5, dx, dz)) quad(Pw, x, z, x + dx * 3, z + dz * 3, 0.08, 0.115); } }
+    // lane dividers from real OSM lane counts where present; otherwise dashed centre lines on wide roads
+    const laneN = r.lanes || 0, canLanes = laneN >= 2 && laneN <= 6 && !r.br && r.w >= laneN * 2.1;
+    if (canLanes) {
+      for (let li = 1; li < laneN; li++) {
+        const off = -hw + 2 * hw * li / laneN;
+        for (let i = 0; i < p.length - 1; i++) { const a = p[i], b = p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, ox = -dz * off, oz = dx * off;
+          for (let t = 2; t + 3 < l; t += 9) { const x = a[0] + dx * t + ox, z = a[1] + dz * t + oz; if (!crossing(x + dx * 1.5, z + dz * 1.5, dx, dz)) quad(Pw, x, z, x + dx * 3, z + dz * 3, 0.07, 0.115); } }
+      }
+    } else if (r.w >= 9) for (let i = 0; i < p.length - 1; i++) { const a = p[i], b = p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < .5) continue; const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l; for (let t = 2; t + 3 < l; t += 9) { const x = a[0] + dx * t, z = a[1] + dz * t; if (!crossing(x + dx * 1.5, z + dz * 1.5, dx, dz)) quad(Pw, x, z, x + dx * 3, z + dz * 3, 0.08, 0.115); } }
     if (r.w >= 7 && !r.br) { for (const s of [-1, 1]) { parkLine(p, s * (hw - 0.42)); parkLine(p, s * (hw - 0.6)); } }
     if (r.w >= 5 && !r.br) for (const s of [-1, 1]) kerb(p, s * hw, r.cutStart, r.cutEnd);
     // zebra crossings near the ends of long main-road segments
@@ -1490,7 +1524,7 @@ const soup = (O, mat, noSplit = true) => { const g = new THREE.BufferGeometry();
     chunks.forEach((c, idx) => {
       let pts = c.p.slice(); if (idx === 0) pts = extendEnd(pts, true); if (idx === chunks.length - 1) pts = extendEnd(pts, false);
       const nbr = r.br ? pts.map(q => [q[0], q[1], profileH(r.br, q[0], q[1])]) : null;
-      drawRoads.push({ p: pts, w: r.w, ow: r.ow, br: nbr, cutStart: c.cs, cutEnd: c.ce, zebra: idx === 0 && z0 });
+      drawRoads.push({ p: pts, w: r.w, ow: r.ow, lanes: r.lanes || 0, br: nbr, cutStart: c.cs, cutEnd: c.ce, zebra: !mappedCrossingsOn && idx === 0 && z0 });
     });
   }
   for (const c of cellMap(drawRoads, r => r.p[r.p.length >> 1], 300)) addLazy(c.x, c.z, 150, 520, () => buildCell(c.list));
@@ -2516,12 +2550,60 @@ const nameGrid = new Map();
         const strip = (s0, s1, o0, o1, up, col) => { const k = Math.max(1, Math.ceil((s1 - s0) / 3)); for (let j = 0; j < k; j++) { const u = s0 + (s1 - s0) * j / k, v = s0 + (s1 - s0) * (j + 1) / k; D.quad(V(u, o0, up), V(v, o0, up), V(v, o1, up), V(u, o1, up), col); } };
         for (let s = 4 + hashAt(a[0], a[1]) * 20; s < l - 3; s += 24) { const o = (hashAt(s, a[0]) - 0.5) * r.w * 0.55; strip(s, s + 0.75, o - 0.38, o + 0.38, 0.113, '#2e3033'); strip(s + 0.1, s + 0.65, o - 0.28, o + 0.28, 0.115, '#55585c'); }
         for (let s = 7; s < l - 3; s += 17) for (const side of [-1, 1]) strip(s, s + 0.8, side * (hw - 0.22) - 0.16, side * (hw - 0.22) + 0.16, 0.116, '#222427');
-        if (r.w >= 12 && l > 18) strip(7, l - 7, hw - 3.4, hw - 0.8, 0.103, '#8e4a41');
+        // red bus lane where OSM has a bus/PSV lane (fallback to wide-road heuristic without the layer)
+        if (r.w >= 9 && l > 18) { const sides = r.busSides || (!A.layers || !A.layers.roadTags ? [1] : []); for (const side of sides) { const a0 = hw - 0.7 - 3.1, a1 = hw - 0.7; strip(7, l - 7, side > 0 ? a0 : -a1, side > 0 ? a1 : -a0, 0.103, '#8e4a41'); } }
         if (r.w >= 9 && l > 30) { strip(l - 7.2, l - 6.8, -hw + 0.5, -0.2, 0.118, '#e8e6df'); for (let s = l - 21; s < l - 9; s += 12) { strip(s, s + 2.2, -hw * 0.5 - 0.09, -hw * 0.5 + 0.09, 0.118, '#e8e6df'); D.tri(V(s + 3.6, -hw * 0.5, 0.118), V(s + 2.2, -hw * 0.5 - 0.5, 0.118), V(s + 2.2, -hw * 0.5 + 0.5, 0.118), D.rgb('#e8e6df')); } }
       } }
     const m = D.mesh(mat); if (!m) return []; m.receiveShadow = true; scene.add(m); return [m];
   }
   for (const c of cellMap(roads, r => r.p[r.p.length >> 1], 400)) addLazy(c.x, c.z, 200, 80, () => paint(c.list));
+})();
+
+// ---------- mapped pedestrian crossings (OSM crossings layer) ----------
+let mappedCrossingCount = 0;
+(function mappedCrossings() {
+  const list = A.layers && A.layers.crossings ? A.layers.crossings : [];
+  if (!list.length) return;
+  const C = [];
+  for (const c of list) {
+    if (!Number.isFinite(c.x) || !Number.isFinite(c.z) || Math.abs(c.x) > WORLD - 6 || Math.abs(c.z) > WORLD - 6) continue;
+    let best = null, bd = 1e9;
+    for (const s of gGet(rGrid, c.x, c.z)) {
+      if (s[4] < 5) continue;
+      const q = closestOnSeg(s[0], s[1], s[2], s[3], c.x, c.z), d = Math.hypot(q[0] - c.x, q[1] - c.z);
+      if (d < bd) { bd = d; best = { q, s }; }
+    }
+    if (!best || bd > Math.max(9, best.s[4] / 2 + 4)) continue;
+    const s = best.s, sl = Math.hypot(s[2] - s[0], s[3] - s[1]) || 1, dx = (s[2] - s[0]) / sl, dz = (s[3] - s[1]) / sl;
+    C.push({ x: best.q[0], z: best.q[1], dx, dz, hw: s[4] / 2, k: c.k || 'other' });
+  }
+  mappedCrossingCount = C.length;
+  function build(list) {
+    const D = soupBuilder();
+    for (const q of list) {
+      const { x, z, dx, dz, hw, k } = q, y = hAt(x, z) + 0.116;
+      const V = (u, v, yy = y) => [x + dx * u + dz * v, yy, z + dz * u - dx * v];
+      const quad = (u0, v0, u1, v1, col) => D.quad(V(u0, v0), V(u1, v0), V(u1, v1), V(u0, v1), col);
+      if (k === 'zebra') {
+        for (let v = -hw + 0.55; v < hw - 0.4; v += 1.0) quad(-1.6, v - 0.24, 1.6, v + 0.24, '#efede4');
+        // Belisha beacons on both pavements: banded poles with an amber globe
+        for (const e of [-1, 1]) {
+          const bx = x + dz * e * (hw + 0.65), bz = z - dx * e * (hw + 0.65), gy = hAt(bx, bz) + 0.02;
+          for (let band = 0; band < 5; band++) D.box(bx, gy + 0.3 + band * 0.55, bz, dx, dz, dz, -dx, 0.11, 0.55, 0.11, band % 2 ? '#f2f0e6' : '#1b1d1e', true);
+          D.box(bx, gy + 3.06, bz, dx, dz, dz, -dx, 0.34, 0.34, 0.34, '#ff9a1c', true);
+        }
+      } else if (k === 'pelican' || k === 'toucan' || k === 'signal' || k === 'pegasus') {
+        // signal-controlled crossing: two rows of white studs across the carriageway + stop lines
+        for (let v = -hw + 0.55; v < hw - 0.4; v += 0.82) for (const u of [-1.1, 1.1]) quad(u - 0.09, v - 0.09, u + 0.09, v + 0.09, '#e8e4d8');
+        for (const u of [-2.6, 2.6]) quad(u - 0.14, -hw + 0.45, u + 0.14, hw - 0.45, '#e8e4d8');
+      } else if (k === 'marked' || k === 'other') {
+        for (let v = -hw + 0.65; v < hw - 0.4; v += 1.2) for (const u of [-0.75, 0.75]) quad(u - 0.07, v - 0.07, u + 0.07, v + 0.07, '#d8d4c8');
+      }
+    }
+    const m = D.mesh(decorMat); if (!m) return [];
+    m.receiveShadow = true; scene.add(m); return [m];
+  }
+  for (const c of cellMap(C, q => [q.x, q.z], 300)) addLazy(c.x, c.z, 150, 240, () => build(c.list));
 })();
 
 await breathe(84, 'Planting gardens');
@@ -3997,7 +4079,8 @@ function update(dt) {
       c.dodge = (c.dodge || 0) + clamp((c.dodging > 0 ? 3 : 0) - (c.dodge || 0), -1, 1) * Math.min(1, (0.5 + c.spd * 0.35) * dt);
       const turning = Math.hypot(c.ox || 0, c.oz || 0) > 0.8 || Math.abs(angDiff(c.h, Math.atan2(o.dx, o.dz))) > 0.4;
       // Buses pause briefly at TfL stops that serve their route: scan every 0.2 s for a matching stop just ahead.
-      let want = Math.min(turning ? Math.min(c.tSpeed, 5.5) : c.tSpeed, who ? Math.sqrt(14 * Math.max(0, gap - 1)) : 1e9);
+      const lim = c.rail ? speedLimit(carNet.lines[c.rail.li].tags) : 0, cruise = lim ? Math.min(c.tSpeed, lim) : c.tSpeed;
+      let want = Math.min(turning ? Math.min(cruise, 5.5) : cruise, who ? Math.sqrt(14 * Math.max(0, gap - 1)) : 1e9);
       if (c.type === 'bus' && c.m.userData.busRoute) {
         if (c.busWait > 0) { c.busWait -= dt; want = 0; }
         else if ((c.busScan = (c.busScan || 0) - dt) <= 0) {
@@ -4372,7 +4455,7 @@ addEventListener('pagehide', () => { if (started) saveGame(); });
 window.__game = { get town() { return town; }, get cityMap() { return cityMap; }, get menu() { return menu; }, interact, teleport, step(dt) { started = true; $('start').hidden = true; tick(dt); }, camera, keys, update, collide, buildingAt, solidAt, inWaterRaw, onRoad, carNet, toggleCar, saveGame, readSave, applySave, cells: { eGrid, tGrid, wallGrid, GW, ci }, SPAWN,
   // advance the simulation without waiting for the screen, for testing
   sim(seconds, each) { started = true; $('start').hidden = true; const dt = 1 / 60; for (let t = 0; t < seconds; t += dt) { now += dt; if (each && each(t) === false) break; update(dt); } },
-  get state() { return { night, raining }; }, get worldCycle() { return { phase: AUTO.phase, weatherT: AUTO.weatherT, pauseNight: AUTO.pauseNight, pauseRain: AUTO.pauseRain }; }, advanceAuto(sec) { for (let t = 0; t < sec; t += 10) autoAtmosphere(Math.min(10, sec - t)); return { night, raining, ...AUTO }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, listedCount: listedInfo.length, listedMatched, osmTagged, typologySummary, typologyGrammar, groundAO: !!(A.layers && A.layers.ao), aoChannels: (A.layers && A.layers.ao && A.layers.ao.channels) || 0, chooseBusRoute, bakeFacades, get facadeStats() { return { available: bakedFacades.size, matched: bakedFacadeMatched, built: bakedFacadeBuilt, loadedDistricts: [...loadedFacadeDistricts], pendingDistricts: facadeDistrictDefs.filter(d => !loadedFacadeDistricts.has(d.name)).map(d => d.name) }; }, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
+  get state() { return { night, raining }; }, get worldCycle() { return { phase: AUTO.phase, weatherT: AUTO.weatherT, pauseNight: AUTO.pauseNight, pauseRain: AUTO.pauseRain }; }, advanceAuto(sec) { for (let t = 0; t < sec; t += 10) autoAtmosphere(Math.min(10, sec - t)); return { night, raining, ...AUTO }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, listedCount: listedInfo.length, listedMatched, osmTagged, typologySummary, typologyGrammar, groundAO: !!(A.layers && A.layers.ao), aoChannels: (A.layers && A.layers.ao && A.layers.ao.channels) || 0, roadTags: { matched: roadTagged, laned: roadLaned, busLanes: roadBus }, crossings: mappedCrossingCount, chooseBusRoute, bakeFacades, get facadeStats() { return { available: bakedFacades.size, matched: bakedFacadeMatched, built: bakedFacadeBuilt, loadedDistricts: [...loadedFacadeDistricts], pendingDistricts: facadeDistrictDefs.filter(d => !loadedFacadeDistricts.has(d.name)).map(d => d.name) }; }, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
   get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, arches, info() { return renderer.info.render; } };
 requestAnimationFrame(frame);
 progress(100, 'Ready'); $('prog').hidden = true; go.disabled = false; $('goW').disabled = false; go.textContent = 'Start'; try { if (readSave()) $('goC').hidden = false; } catch (e) {} try { go.focus({ preventScroll: true }); } catch (e) { go.focus(); }

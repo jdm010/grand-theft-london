@@ -14,7 +14,7 @@ Built from open data rather than invented streets: OpenStreetMap roads, parks, b
 - **Free roam with a light city guide** — drive, walk, swim the Thames, explore and watch the city go by. Phone → City guide suggests five central landmarks; map **Travel here** jumps anywhere instantly; progress, car, graphics and reduced-motion settings autosave and resume from the start screen.
 - **Driving and walking** — get into almost any vehicle on the street, including black cabs, vans and double-deckers, or explore on foot. Third-person/first-person (**C**) camera, sprinting, jumping, collision-accurate archways and ground-floor building solids.
 - **Swimming** — enter the Thames and swim prone with stroke animation, bobbing, kick boosts and splash audio, then climb out at the bank; bridges and piers remain walkable.
-- **Traffic and streets** — cars keep left, obey one-way streets, cycle through working traffic lights and steer round parked cars/street furniture. AI cars spawn out of clear view beyond the detailed LOD (with a short collision grace period) and use a shared instanced far proxy so nothing pops in close. Parked cars face the right way. Buses pause at real TfL stop positions and show routes that serve nearby stops. Roads stream in short sections; bridge decks/parapets meet banks, and London's road tunnels open through named portals.
+- **Traffic and streets** — cars keep left, obey OSM one-way streets and speed limits, cycle through working traffic lights and steer round parked cars/street furniture. AI cars spawn out of clear view beyond the detailed LOD (with a short collision grace period) and use a shared instanced far proxy so nothing pops in close. Parked cars face the right way. Buses pause at real TfL stop positions and show routes that serve nearby stops. OSM road metadata drives real lane counts/lane dividers, bus lanes and weekday/speed tags; **6,636 mapped crossings** render zebra stripes with Belisha beacons or signalised stud rows at their real positions. Roads stream in short sections; bridge decks/parapets meet banks, and London's road tunnels open through named portals.
 - **Cycle hire and real stops** — Santander Cycles docking stations at TfL's published locations, with station names, available bikes and free docks in the HUD; bus stop flags moved to TfL bus stop positions and carry the published stop letter/indicator on a shared atlas, with names and route lists shown when nearby.
 - **Tube** — station name plates carry TfL line colours and hints name the lines; choosing a destination plays an Underground carriage cutscene (line band, roundel, tunnel lights, “Mind the gap”) before emerging at the entrance, with a station chime and Underground rumble nearby.
 - **Listed buildings** — 5,843 Historic England listed-building points; low listed buildings keep stone/brick styling instead of random modern upgrades, and nearby hints show listing grade/name.
@@ -81,8 +81,10 @@ npm run fetch:stops   # refresh central bus stops (33 paginated TfL requests, ~3
 npm run fetch:cycles  # refresh central Santander Cycles docking stations + bike/dock counts
 npm run fetch:listed  # refresh Historic England listed-building points (4 paginated requests)
 npm run fetch:osmtags # refresh raw OSM building tags (16 tiled Overpass requests, resumable cache)
+npm run fetch:roads   # refresh OSM road rules/lane counts/bus lanes/maxspeed joined to map roads
+npm run fetch:crossings # refresh mapped pedestrian crossings (zebra/pelican/toucan/signal)
 npm run test:typology # Node checks for the typology classifier
-npm run fetch:layers  # all six layers (TfL + Historic England + OSM building tags)
+npm run fetch:layers  # all eight layers (TfL + Historic England + OSM buildings/roads/crossings)
 npm run test:tiles    # compile twice, verify all tiles + worker tile store / terrain cache tests
 npm run bake:facades  # re-bake Whitehall/Soho/City facade render cells + manifest (needs game.html built)
 npm run bake:ao       # rebuild the 2-channel 8 m ground AO + sky-visibility map
@@ -113,7 +115,7 @@ westminster/
     template.html       page shell and HUD markup/CSS
     retry.js            download retry helpers
   map.json phone.json world-*.json   map data (OSM/lidar derived)
-  layers/               fetched semantic layers (TfL, listed buildings, OSM building tags, baked ground AO + sky visibility)
+  layers/               fetched semantic layers (TfL, listed buildings, OSM building/road tags, crossings, baked AO)
   render-tiles/         precompiled facade render payloads + manifest (Whitehall, Soho, City; loaded on demand)
   people/ vehicles/ surfaces/ skies/  assets
 tools/                  build script, data-conversion scripts and map validation
@@ -128,6 +130,8 @@ tools/                  build script, data-conversion scripts and map validation
   fetch_cycle_hire.py       TfL Santander Cycles docking stations -> cycle_hire.json
   fetch_listed_buildings.py Historic England NHLE listed-building points -> listed_buildings.json
   fetch_osm_building_tags.py OSM building class/material/date/use tags -> osm_building_tags.json
+  fetch_osm_road_tags.py    OSM lane/oneway/bus-lane/maxspeed tags joined to map roads -> osm_road_tags.json
+  fetch_osm_crossings.py    OSM pedestrian crossings (zebra/pelican/toucan/signal) -> osm_crossings.json
   typology_check.mjs   Node checks for the typology classifier
   bake_facade_tiles.mjs     precompiles one district's facade instance batches -> render-tiles/*.json.gz
   bake_render_tiles.mjs     bakes Whitehall/Soho/City districts + render-tiles/manifest.json

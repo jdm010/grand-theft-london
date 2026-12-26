@@ -65,6 +65,9 @@ try {
     ok(facadeInfo.loadedDistricts.length === 1 && facadeInfo.pendingDistricts.includes('soho') && facadeInfo.pendingDistricts.includes('city'), `Soho/City facade districts wait to stream on demand (${facadeInfo.loadedDistricts.join(', ')} loaded; ${facadeInfo.pendingDistricts.join(', ')} pending)`);
     const aoChannels = await page.evaluate(() => ({ n: __game.dbg.groundAO, ch: __game.dbg.aoChannels }));
     ok(aoChannels.n && aoChannels.ch === 2, 'baked ground AO + sky-visibility map loaded (2 channels)');
+    const roadInfo = await page.evaluate(() => ({ r: __game.dbg.roadTags, c: __game.dbg.crossings }));
+    ok(roadInfo.r.matched >= 10000 && roadInfo.r.laned >= 3000 && roadInfo.r.busLanes >= 50, `OSM road rules joined (${roadInfo.r.matched} roads, ${roadInfo.r.laned} with real lane counts, ${roadInfo.r.busLanes} with bus lanes)`);
+    ok(roadInfo.c >= 5000, `OSM mapped crossings loaded and snapped to roads (${roadInfo.c} crossings)`);
     const typoInfo = await page.evaluate(() => ({ tagged: __game.dbg.osmTagged, s: __game.dbg.typologySummary, grammar: __game.dbg.typologyGrammar, ao: __game.dbg.groundAO }));
     ok(typoInfo.ao, 'baked ground ambient-occlusion map loaded');
     const g = typoInfo.grammar || {}, grammarTotal = Object.values(g).reduce((a, b) => a + b, 0);
