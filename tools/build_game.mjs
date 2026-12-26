@@ -85,7 +85,7 @@ if (existsSync(path.join(root, 'skies.json'))) { const m = JSON.parse(readFileSy
   m.tex = Object.fromEntries(Object.keys(m).map(n => [n, 'data:image/webp;base64,' + readFileSync(path.join(root, 'skies', n + '.webp')).toString('base64')])); skyData = '<script>window.SKY_DATA=' + JSON.stringify(m) + '</script>\n'; }
 // semantic layers fetched by tools/fetch_*.py (optional; built-ins cover missing files)
 let layerData = '';
-for (const [file, globalName] of [['bus_routes.json', 'BUS_ROUTES'], ['tube_entrances.json', 'TUBE_ENTRANCES'], ['bus_stops.json', 'BUS_STOPS'], ['cycle_hire.json', 'CYCLE_HIRE'], ['listed_buildings.json', 'LISTED_BUILDINGS'], ['osm_building_tags.json', 'OSM_BUILDING_TAGS'], ['ground_ao.json', 'GROUND_AO'], ['osm_road_tags.json', 'OSM_ROAD_TAGS'], ['osm_crossings.json', 'OSM_CROSSINGS']]) {
+for (const [file, globalName] of [['bus_routes.json', 'BUS_ROUTES'], ['tube_entrances.json', 'TUBE_ENTRANCES'], ['bus_stops.json', 'BUS_STOPS'], ['cycle_hire.json', 'CYCLE_HIRE'], ['listed_buildings.json', 'LISTED_BUILDINGS'], ['osm_building_tags.json', 'OSM_BUILDING_TAGS'], ['ground_ao.json', 'GROUND_AO'], ['osm_road_tags.json', 'OSM_ROAD_TAGS'], ['osm_crossings.json', 'OSM_CROSSINGS'], ['ucl_detail.json', 'UCL_DETAIL']]) {
   const p = path.join(root, 'layers', file);
   if (existsSync(p)) layerData += '<script>window.' + globalName + '=' + readFileSync(p, 'utf8').trim() + '</script>\n';
 }

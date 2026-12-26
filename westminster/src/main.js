@@ -89,11 +89,12 @@ async function loadLayer(name, embedded) {
 }
 async function loadLayers() {
   // Versioned semantic layers fetched by tools/fetch_*.py; offline pages embed them as window.BUS_ROUTES etc.
-  const [bus, tube, busStops, cycles, listed, osmTags, groundAO, roadTags, crossings] = await Promise.all([
+  const [bus, tube, busStops, cycles, listed, osmTags, groundAO, roadTags, crossings, uclDetail] = await Promise.all([
     loadLayer('bus_routes', window.BUS_ROUTES), loadLayer('tube_entrances', window.TUBE_ENTRANCES), loadLayer('bus_stops', window.BUS_STOPS), loadLayer('cycle_hire', window.CYCLE_HIRE), loadLayer('listed_buildings', window.LISTED_BUILDINGS),
     PHONE ? Promise.resolve(null) : loadLayer('osm_building_tags', window.OSM_BUILDING_TAGS),
     loadLayer('ground_ao', window.GROUND_AO),
     loadLayer('osm_road_tags', window.OSM_ROAD_TAGS), loadLayer('osm_crossings', window.OSM_CROSSINGS),
+    PHONE ? Promise.resolve(null) : loadLayer('ucl_detail', window.UCL_DETAIL),
   ]);
   return {
     bus: bus && Array.isArray(bus.routes) ? bus.routes : [],
@@ -105,6 +106,7 @@ async function loadLayers() {
     ao: groundAO && groundAO.data ? groundAO : null,
     roadTags: roadTags && roadTags.roads ? roadTags.roads : null,
     crossings: crossings && Array.isArray(crossings.crossings) ? crossings.crossings : [],
+    uclDetail: uclDetail && Array.isArray(uclDetail.steps) ? uclDetail : null,
   };
 }
 async function loadBakedFacades() {
@@ -1959,7 +1961,8 @@ await breathe(78, 'Carving stonework');
   // Wilkins central block: plain pedimented decastyle Corinthian portico on a high podium with imperial steps,
   // rusticated ground floor, console-bracketed sash windows and the octagonal drum + ribbed copper dome behind.
   {
-    const copper = std(0x829b90, { roughness: 0.58, metalness: 0.28 }), copperRib = std(0x637c73, { roughness: 0.5, metalness: 0.35 });
+    const copper = std(0x7d968c, { roughness: 0.6, metalness: 0.26 }), copperRib = std(0x5f776e, { roughness: 0.55, metalness: 0.3 });
+    const domeMat = std(0x9aa39e, { roughness: 0.65, metalness: 0.18 }), domeRib = std(0x7a847f, { roughness: 0.6, metalness: 0.22 });
     const darkIron = std(0x1b1e20, { roughness: 0.55, metalness: 0.45 }), globe = std(0xf5efdf, { roughness: 0.3, emissive: 0xfff0cc, emissiveIntensity: 0.35 }), wood = std(0x2a211a, { roughness: 0.7 }), glass = std(0x26352f, { roughness: 0.25, metalness: 0.1 });
     const uclCenter = [-212, -2576];
     for (const b of buildings) {
@@ -1980,8 +1983,9 @@ await breathe(78, 'Carving stonework');
       // explicit central portico site facing down the Front Quad; plain pediment (no sculpture group)
       // the quad ground by the portico is lower than b.base (the wings wrap the slope): place the whole portico on
       // the local ground so its podium, imperial steps and door sit at the real first-floor height.
-      const quadGround = Math.max(hAt(-212, -2572), hAt(-216, -2570), hAt(-219, -2568));
-      const P = portico(b, 0, 0, 26, 11.5, 10, { base: 3.6, depth: 5, free: true, plain: true, y: quadGround, at: [-207, -2576, -0.832, 0.555, 16] });
+      const quadGround = Math.max(hAt(-209, -2574), hAt(-213, -2571), hAt(-217, -2568));
+      // aligned to the mapped OSM building:part "Portico" footprint (centre -202.4,-2581.0; 31.6 m wide; columns at the outer face)
+      const P = portico(b, 0, 0, 26, 11.5, 10, { base: 3.6, depth: 5, free: true, plain: true, y: quadGround, at: [-204.1, -2577.9, -0.832, 0.555, 16] });
       if (P) {
         const g = P.g, ry = g.rotation.y, dx = -Math.sin(ry), dz = -Math.cos(ry), base = 3.6, frontZ = 5 + 1;
         const cR = Math.cos(ry), sR = Math.sin(ry), gy0 = g.position.y, plat = (lx, lz, hw, hd, top, climb = 0.5) => { const wx = g.position.x + lx * cR + lz * sR, wz = g.position.z - lx * sR + lz * cR; addPlatform(wx, wz, hw, hd, gy0 + top, ry, climb); };
@@ -2016,13 +2020,35 @@ await breathe(78, 'Carving stonework');
         // octagonal stone drum and ribbed copper dome behind the pediment
         add(g, new THREE.CylinderGeometry(5.7, 6.2, 6.4, 8), pale, 0, P.top + 0.6, -8);
         add(g, new THREE.CylinderGeometry(6.25, 6.25, 0.5, 8), pale, 0, P.top + 3.9, -8);
-        const dome = add(g, new THREE.SphereGeometry(6.1, 28, 14, 0, TAU, 0, PI / 2), copper, 0, P.top + 4.05, -8); dome.scale.y = 1.08;
-        for (let i = 0; i < 12; i++) { const rib = add(g, new THREE.TorusGeometry(6.12, 0.085, 6, 28, Math.PI), copperRib, 0, P.top + 4.05, -8, false); rib.scale.y = 1.08; rib.rotation.y = i * PI / 12; }
+        const dome = add(g, new THREE.SphereGeometry(6.1, 28, 14, 0, TAU, 0, PI / 2), domeMat, 0, P.top + 4.05, -8); dome.scale.y = 1.08;
+        for (let i = 0; i < 12; i++) { const rib = add(g, new THREE.TorusGeometry(6.12, 0.085, 6, 28, Math.PI), domeRib, 0, P.top + 4.05, -8, false); rib.scale.y = 1.08; rib.rotation.y = i * PI / 12; }
         add(g, new THREE.CylinderGeometry(1.5, 1.8, 4.4, 10), pale, 0, P.top + 11.8, -8);
-        add(g, new THREE.ConeGeometry(1.7, 2.2, 8), copper, 0, P.top + 15.1, -8);
+        add(g, new THREE.ConeGeometry(1.7, 2.2, 8), domeMat, 0, P.top + 15.1, -8);
         add(g, new THREE.SphereGeometry(0.45, 10, 8), M_GOLD, 0, P.top + 16.5, -8);
         // the octagonal drum and ribbed copper dome above are modelled directly; no circular temple ring
       }
+    }
+    // North and South Wing semicircular rotundas: curved stone bays with giant Corinthian columns, entablature and
+    // parapet facing into the quad (Historic England 1113056: "centre bays form projecting semi-rotundas").
+    for (const [rx, rz, rnx, rnz] of [[-246, -2612, 0.59, 0.80], [-189, -2528, -0.57, -0.82]]) {
+      const gy = hAt(rx, rz), rg = group(rx, rz, Math.atan2(rnx, rnz)), rr = 3.45;
+      add(rg, new THREE.CylinderGeometry(rr, rr + 0.12, 12.4, 24), pale, 0, 6.2, 0, true);
+      add(rg, new THREE.CylinderGeometry(rr + 0.12, rr + 0.12, 0.42, 24), pale, 0, 12.55, 0, true);
+      add(rg, new THREE.CylinderGeometry(rr - 0.1, rr - 0.1, 3.8, 24), pale, 0, 14.66, 0, true);
+      add(rg, new THREE.CylinderGeometry(rr + 0.42, rr + 0.42, 0.95, 24), pale, 0, 16.95, 0, true);
+      add(rg, new THREE.CylinderGeometry(rr + 0.62, rr + 0.62, 0.28, 24), pale, 0, 17.56, 0, true);
+      add(rg, new THREE.CylinderGeometry(rr + 0.1, rr + 0.1, 0.95, 24), pale, 0, 18.15, 0, true);
+      for (const a of [-1.08, -0.36, 0.36, 1.08]) { const cx = Math.sin(a) * (rr + 0.28), cz = Math.cos(a) * (rr + 0.28);
+        add(rg, new THREE.CylinderGeometry(0.42, 0.5, 6.9, 14), pale, cx, 10.85, cz, true);
+        add(rg, new THREE.BoxGeometry(1.2, 0.35, 1.2), pale, cx, 7.18, cz, true);
+        add(rg, new THREE.BoxGeometry(1.28, 0.48, 1.28), pale, cx, 14.42, cz, true); }
+      // tall dark glazing bays between the columns on the curved front
+      for (const a of [-0.72, 0, 0.72]) { const gx = Math.sin(a) * (rr - 0.04), gz = Math.cos(a) * (rr - 0.04), f = new THREE.Group(); f.position.set(gx, 0, gz); f.rotation.y = a; rg.add(f);
+        add(f, new THREE.BoxGeometry(0.92, 3.2, 0.12), pale, 0, 3.1, 0, false);
+        add(f, new THREE.BoxGeometry(0.68, 2.7, 0.14), glass, 0, 3.1, 0.03, false);
+        add(f, new THREE.BoxGeometry(0.62, 2.1, 0.14), glass, 0, 10.7, 0.03, false);
+        add(f, new THREE.BoxGeometry(0.82, 0.12, 0.16), pale, 0, 9.58, 0.02, false); }
+      addPlatform(rx, rz, rr + 0.3, rr + 0.3, gy + 18.6, Math.atan2(rnx, rnz), 0.45);
     }
     // the two Grade II observatories in the quadrangle: banded stone drums with windows, doors and ribbed copper domes
     for (const nm of ['North Observatory', 'South Observatory']) {
@@ -2919,6 +2945,32 @@ let mappedCrossingCount = 0;
     m.receiveShadow = true; scene.add(m); return [m];
   }
   for (const c of cellMap(C, q => [q.x, q.z], 300)) addLazy(c.x, c.z, 150, 240, () => build(c.list));
+})();
+
+// ---------- mapped local steps (OSM ucl_detail layer): walkable entrance steps with platform collision ----------
+let mappedStepCount = 0;
+(function mappedSteps() {
+  const layer = A.layers && A.layers.uclDetail; if (!layer || !Array.isArray(layer.steps) || !layer.steps.length) return;
+  const D = soupBuilder();
+  for (const st of layer.steps) {
+    if (!st || st.indoor || st.conv || !Array.isArray(st.p) || st.p.length < 2) continue;
+    const a = st.p[0], b = st.p[st.p.length - 1];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1 || L > 9) continue;
+    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+    if (Math.hypot(mx + 204, mz + 2578) < 27 || buildingAt(mx, mz) || inWaterRaw(mx, mz) || onRoad(mx, mz, -0.2)) continue;
+    const n = Math.min(10, Math.max(2, st.n || Math.round(L / 0.38) || 4)), w = Math.min(5, Math.max(1.2, st.w || 2.4)), tread = L / n;
+    const dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, tx = -dz, tz = dx;
+    const base = Math.min(hAt(a[0], a[1]), hAt(b[0], b[1])) - 0.04, riseTot = Math.min(1.15, n * 0.14), sr = riseTot / n;
+    const highAtStart = st.inc === 'down' || (buildingAt(a[0] + dx * 1.2, a[1] + dz * 1.2) && !buildingAt(b[0] - dx * 1.2, b[1] - dz * 1.2));
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n, px = a[0] + (b[0] - a[0]) * t, pz = a[1] + (b[1] - a[1]) * t;
+      const topRel = highAtStart ? riseTot - (i + 0.5) * sr : (i + 0.5) * sr;
+      D.box(px, base + topRel / 2 - 0.06, pz, tx, tz, dx, dz, w, topRel + 0.16, tread + 0.02, i & 1 ? '#c9c2b0' : '#d4cdbb', true);
+      addPlatform(px, pz, w / 2, tread / 2 + 0.02, base + topRel, Math.atan2(dx, dz), 0.5);
+    }
+    mappedStepCount++;
+  }
+  const m = D.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 })); if (m) { m.castShadow = m.receiveShadow = true; scene.add(m); }
 })();
 
 await breathe(84, 'Planting gardens');
@@ -4819,7 +4871,7 @@ window.__game = { get town() { return town; }, get cityMap() { return cityMap; }
   // advance the simulation without waiting for the screen, for testing
   sim(seconds, each) { started = true; $('start').hidden = true; const dt = 1 / 60; for (let t = 0; t < seconds; t += dt) { now += dt; if (each && each(t) === false) break; update(dt); } },
   get state() { return { night, raining }; }, get worldCycle() { return { phase: AUTO.phase, weatherT: AUTO.weatherT, pauseNight: AUTO.pauseNight, pauseRain: AUTO.pauseRain }; }, advanceAuto(sec) { for (let t = 0; t < sec; t += 10) autoAtmosphere(Math.min(10, sec - t)); return { night, raining, ...AUTO }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, listedCount: listedInfo.length, listedMatched, osmTagged, typologySummary, typologyGrammar, tagStats, groundAO: !!(A.layers && A.layers.ao), aoChannels: (A.layers && A.layers.ao && A.layers.ao.channels) || 0, roadTags: { matched: roadTagged, laned: roadLaned, busLanes: roadBus }, crossings: mappedCrossingCount, chooseBusRoute, bakeFacades,
-    get ucl() { const out = []; for (const b of buildings) if (/^(Wilkins Building|North Wing|South Wing|Chadwick Building|North-West Wing|Physics Building|Cruciform Building)$/.test(b.n) && Math.hypot((b.bb[0] + b.bb[2]) / 2 + 220, (b.bb[1] + b.bb[3]) / 2 + 2580) < 185) out.push({ n: b.n, col: b.col, brick: !!b.brick, style: b.style, id: b.treat && b.treat.id, wall: b.treat && b.treat.wall }); return { buildings: out, porticos: sites.porticos.filter(q => Math.hypot(q.x + 207, q.z + 2576) < 6).map(q => ({ w: q.w, cols: q.cols, x: q.x, z: q.z })) }; },
+    get ucl() { const out = []; for (const b of buildings) if (/^(Wilkins Building|North Wing|South Wing|Chadwick Building|North-West Wing|Physics Building|Cruciform Building)$/.test(b.n) && Math.hypot((b.bb[0] + b.bb[2]) / 2 + 220, (b.bb[1] + b.bb[3]) / 2 + 2580) < 185) out.push({ n: b.n, col: b.col, brick: !!b.brick, style: b.style, id: b.treat && b.treat.id, wall: b.treat && b.treat.wall }); return { buildings: out, mappedSteps: mappedStepCount, porticos: sites.porticos.filter(q => Math.hypot(q.x + 204, q.z + 2578) < 6).map(q => ({ w: q.w, cols: q.cols, x: q.x, z: q.z, ry: q.ry })) }; },
     get facadeStats() { return { available: bakedFacades.size, matched: bakedFacadeMatched, built: bakedFacadeBuilt, loadedDistricts: [...loadedFacadeDistricts], pendingDistricts: facadeDistrictDefs.filter(d => !loadedFacadeDistricts.has(d.name)).map(d => d.name) }; }, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
   get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, arches, info() { return renderer.info.render; },
   get settings() { return gameG.settings; }, get binds() { return gameG.binds; }, get capturing() { return gameG.capturing; }, controls() { return gameG.controls(); }, cycleGamma() { gameG.cycleGamma(); }, cycleContrast() { gameG.cycleContrast(); }, cycleSubtitle() { gameG.cycleSubtitle(); }, setBind(a, c) { gameG.setBind(a, c); }, resetBinds() { gameG.resetBinds(); }, kb: (...a) => gameG.kb(...a), keyLabel: (...a) => gameG.keyLabel(...a) };

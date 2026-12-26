@@ -17,14 +17,15 @@
     "fetch:cycles": "python3 tools/fetch_cycle_hire.py",
     "fetch:listed": "python3 tools/fetch_listed_buildings.py",
     "fetch:osmtags": "python3 tools/fetch_osm_building_tags.py",
-    "fetch:layers": "npm run fetch:bus && npm run fetch:tube && npm run fetch:stops && npm run fetch:cycles && npm run fetch:listed && npm run fetch:osmtags && npm run fetch:roads && npm run fetch:crossings",
+    "fetch:layers": "npm run fetch:bus && npm run fetch:tube && npm run fetch:stops && npm run fetch:cycles && npm run fetch:listed && npm run fetch:osmtags && npm run fetch:roads && npm run fetch:crossings && npm run fetch:ucl",
     "test:tiles": "node tools/tile_roundtrip.mjs && node tools/tile_store_check.mjs",
     "test:typology": "node tools/typology_check.mjs",
     "bake:facades": "node tools/bake_render_tiles.mjs",
     "bake:ao": "python3 tools/bake_ground_ao.py",
     "shots": "node tools/golden_shots.mjs",
     "fetch:roads": "python3 tools/fetch_osm_road_tags.py",
-    "fetch:crossings": "python3 tools/fetch_osm_crossings.py"
+    "fetch:crossings": "python3 tools/fetch_osm_crossings.py",
+    "fetch:ucl": "python3 tools/fetch_ucl_detail.py"
   },
   "devDependencies": {
     "esbuild": "0.24.0",

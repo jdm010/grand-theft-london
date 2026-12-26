@@ -20,7 +20,7 @@ Built from open data rather than invented streets: OpenStreetMap roads, parks, b
 - **Listed buildings** — 5,843 Historic England listed-building points; low listed buildings keep stone/brick styling instead of random modern upgrades, and nearby hints show listing grade/name.
 - **London high streets** — matched OSM shops show their real cuisine and whether they are open now from `opening_hours` in the HUD hint; known UK chains get their real fascia/awning colour families (Pret burgundy, Tesco blue, Starbucks green, Boots navy, Caffè Nero navy/cream…) and generic shopfronts follow category palettes for cafés, pubs, chemists, bakeries and bookshops; real shop names render on canvas sign atlases with matching serif/sans lettering.
 - **Walkable landmarks** — solid landmark podiums, steps, stair cheek walls, gate piers/leaves and benches use a general platform layer: you can climb steps onto porticos but cannot walk through walls or columns.
-- **UCL & Bloomsbury** — the Grade I Wilkins Building and its quadrangle wings render as Portland-stone neoclassical ranges with the decastyle Corinthian portico, copper dome and the two copper-domed observatories; the red-brick Gothic Cruciform Building sits opposite on Gower Street.
+- **UCL & Bloomsbury** — the Grade I Wilkins Building and its quadrangle wings render as Portland-stone neoclassical ranges with the plain-pedimented decastyle Corinthian portico on its podium and Imperial steps, weathered grey dome, semicircular wing rotundas, the two copper-domed observatories, mapped OSM entrance steps and the red-brick Gothic Cruciform Building opposite; Gower Street has the stone lodges, gate piers and railings.
 - **Building typology** — 24,929 buildings join raw OSM tags to a deterministic London typology classifier (Georgian/Victorian/Edwardian, mews, civic classical, Gothic revival, modern office, post-war estate, City tower, railway arch, place of worship, industrial); strong calls drive facade grammar (Gothic pointed surrounds, mews carriage doors, bay rhythm, service ground floors, classical/industrial/modern palettes).
 - **The city** — full map with pan/zoom, waypoints/routes, **Travel here** fast travel, Tube travel, walk-in pubs/cafés/shops, and a phone for taxis, car drop-off, city guide and settings.
 - **Atmosphere** — an automatic ~12-minute day/night cycle and weather state machine (dry spells/showers) run on their own; N/R/phone still override for two minutes. Photo skies, two graphics modes (`G`) and two art styles (`T`).
@@ -86,6 +86,7 @@ npm run fetch:listed  # refresh Historic England listed-building points (4 pagin
 npm run fetch:osmtags # refresh raw OSM building tags (16 tiled Overpass requests, resumable cache)
 npm run fetch:roads   # refresh OSM road rules/lane counts/bus lanes/maxspeed joined to map roads
 npm run fetch:crossings # refresh mapped pedestrian crossings (zebra/pelican/toucan/signal)
+npm run fetch:ucl     # local OSM detail around UCL (steps, building parts, barriers, entrances)
 npm run test:typology # Node checks for the typology classifier
 npm run fetch:layers  # all eight layers (TfL + Historic England + OSM buildings/roads/crossings)
 npm run test:tiles    # compile twice, verify all tiles + worker tile store / terrain cache tests
@@ -135,6 +136,7 @@ tools/                  build script, data-conversion scripts and map validation
   fetch_osm_building_tags.py OSM building class/material/date/use tags -> osm_building_tags.json
   fetch_osm_road_tags.py    OSM lane/oneway/bus-lane/maxspeed tags joined to map roads -> osm_road_tags.json
   fetch_osm_crossings.py    OSM pedestrian crossings (zebra/pelican/toucan/signal) -> osm_crossings.json
+  fetch_ucl_detail.py       local OSM detail around UCL (steps, building parts, barriers, benches) -> ucl_detail.json
   typology_check.mjs   Node checks for the typology classifier
   bake_facade_tiles.mjs     precompiles one district's facade instance batches -> render-tiles/*.json.gz
   bake_render_tiles.mjs     bakes Whitehall/Soho/City districts + render-tiles/manifest.json
