@@ -1881,7 +1881,7 @@ await breathe(78, 'Carving stonework');
     for (let i = 0; i < p.length; i++) { const a = p[i], c = p[(i + 1) % p.length], l = Math.hypot(c[0] - a[0], c[1] - a[1]); if (l < 7) continue; const sg = area > 0 ? 1 : -1, nx = sg * (c[1] - a[1]) / l, nz = -sg * (c[0] - a[0]) / l, mx = (a[0] + c[0]) / 2, mz = (a[1] + c[1]) / 2, d = Math.hypot(tx - mx, tz - mz) || 1;
       const face = (nx * (tx - mx) + nz * (tz - mz)) / d; if (face < 0.6) continue; const s = Math.min(l, 80) * face - d * 0.8; if (s > bs) { bs = s; best = { x: mx, z: mz, nx, nz, l }; } }
     return best; }
-  function portico(b, tx, tz, width, h, cols, opt = {}) { if (!b) return null; const f = frontage(b, tx, tz); if (!f) return null; const w = Math.min(width, opt.free ? width : f.l + 4), depth = opt.depth || 4;
+  function portico(b, tx, tz, width, h, cols, opt = {}) { if (!b) return null; const f = opt.at ? { x: opt.at[0], z: opt.at[1], nx: opt.at[2], nz: opt.at[3], l: opt.at[4] } : frontage(b, tx, tz); if (!f) return null; const w = Math.min(width, opt.free ? width : f.l + 4), depth = opt.depth || 4;
     const g = group(f.x, f.z, Math.atan2(f.nx, f.nz)); g.position.y = b.base; const base = opt.base || 3.5;
     box(g, w + 2, base, depth + 2, pale, 0, base / 2, depth / 2);
     for (let i = 0; i < cols; i++) { const x = -w / 2 + 1 + (w - 2) * i / (cols - 1); add(g, new THREE.CylinderGeometry(0.54, 0.65, h, 12), pale, x, base + h / 2, depth); box(g, 1.7, 0.6, 1.7, pale, x, base + h + 0.3, depth); }
@@ -1891,6 +1891,8 @@ await breathe(78, 'Carving stonework');
     add(g, new THREE.ExtrudeGeometry(tri, { depth: depth + 1.2, bevelEnabled: false }), pale, 0, base + h + 2.6, -0.4);
     return { g, f, w, top: base + h + 2.6 + w * 0.16, depth }; }
   const stone = (b, col = '#e2d8c2') => { if (b) { b.style = 0; b.col = col; b.seed = 999; } };
+  // Neoclassical stone front with rusticated ground floor, pilasters and cornice (keeps a real seed so grammar runs).
+  const classical = (b, col, bay = 'regular', ornament = 'high') => { if (!b) return; b.style = 0; b.brick = false; b.col = col; b.seed = (b.seed % 7) + 1; b.treat = { id: 'civic-classical', bay, ornament, groundFloor: 'civic', wall: 'stone', roof: 'parapet', confidence: 1 }; };
   // Buckingham Palace: Portland stone front, central columns, balcony and the flag
   { const b = find('Buckingham Palace'), v = LM['Victoria Memorial']; if (b && v) { stone(b, '#ded6c3'); const P = portico(b, v.x, v.z, 30, 13, 8, { base: 7, depth: 2.6 });
     if (P) { box(P.g, 17, 0.5, 2.4, pale, 0, 8.2, P.depth + 1.4); box(P.g, 17, 1, 0.15, dark, 0, 9, P.depth + 2.55);
@@ -1915,9 +1917,55 @@ await breathe(78, 'Carving stonework');
       if (P) { add(P.g, new THREE.CylinderGeometry(6.2, 6.6, 5.5, 20), pale, 0, P.top + 0.4, -7); add(P.g, new THREE.SphereGeometry(6.3, 24, 12, 0, TAU, 0, PI / 2), lead, 0, P.top + 3.2, -7).scale.y = 1.0; box(P.g, 0.7, 3.5, 0.7, pale, 0, P.top + 10.5, -7); sites.domes.push({ x: P.g.position.x - 7 * Math.sin(P.g.rotation.y), y: P.g.position.y, z: P.g.position.z - 7 * Math.cos(P.g.rotation.y), r: 6.3, drum0: P.top - 2.5, drum1: P.top + 3.2, tall: 1.0 }); } } }
   // County Hall and Burlington House: Portland stone
   { for (const b of buildings) if (/^(County Hall|The County Hall (North|East) Block|Burlington House)$/.test(b.n || '')) stone(b, '#e0d7c2'); }
-  // UCL Wilkins Building: Portland stone front, portico and dome looking over the Main Quad
-  { const b = find('Wilkins Building'); if (b) { stone(b, '#e6dfcc'); const P = portico(b, -225, -2560, 28, 12, 10, { base: 4, depth: 5 });
-      if (P) { add(P.g, new THREE.CylinderGeometry(6.2, 6.6, 6, 20), pale, 0, P.top + 0.5, -7); add(P.g, new THREE.SphereGeometry(6.3, 24, 12, 0, TAU, 0, PI / 2), lead, 0, P.top + 3.5, -7).scale.y = 1.1; box(P.g, 0.7, 3.5, 0.7, pale, 0, P.top + 11, -7); sites.domes.push({ x: P.g.position.x - 7 * Math.sin(P.g.rotation.y), y: P.g.position.y, z: P.g.position.z - 7 * Math.cos(P.g.rotation.y), r: 6.3, drum0: P.top - 2.5, drum1: P.top + 3.5, tall: 1.1 }); } } }
+  // UCL Main Building (Grade I): Wilkins Building plus the attached North/South/North-West wings and Chadwick Building
+  // are all Portland stone around the quadrangle (Historic England list entry 1113056; Survey of London). The central
+  // block carries a decastyle Corinthian portico on a high podium with the octagonal drum and copper dome behind.
+  {
+    const copper = std(0x829b90, { roughness: 0.58, metalness: 0.28 });
+    const uclCenter = [-212, -2576];
+    for (const b of buildings) {
+      if (Math.hypot((b.bb[0] + b.bb[2]) / 2 - uclCenter[0], (b.bb[1] + b.bb[3]) / 2 - uclCenter[1]) > 185) continue;
+      if (/^(Wilkins Building|North Wing|South Wing|Chadwick Building|North-West Wing|Physics Building)$/.test(b.n)) classical(b, b.n === 'Physics Building' ? '#dbd4c0' : '#e3dcc8', b.n === 'Wilkins Building' ? 'wide' : 'regular', 'high');
+      else if (/^(North Observatory|South Observatory)$/.test(b.n)) { b.style = 0; b.brick = false; b.col = '#e2dbc8'; b.seed = 999; }
+    }
+    // Cruciform Building opposite the quad: Alfred Waterhouse's red-brick Gothic revival block with stone dressings
+    {
+      const b = find('Cruciform Building');
+      if (b) { b.style = 0; b.brick = true; b.col = '#964634'; b.seed = 4; b.roof = 'parapet'; b.treat = { id: 'gothic-revival', bay: 'regular', ornament: 'high', groundFloor: 'civic', wall: 'brick', roof: 'parapet', confidence: 1 }; }
+    }
+    // the two small listed entrance lodges framing the Gower Street gate are Portland stone too
+    for (const b of buildings) {
+      if (b.n) continue;
+      const mx = (b.bb[0] + b.bb[2]) / 2, mz = (b.bb[1] + b.bb[3]) / 2;
+      if (b.h <= 6 && Math.hypot(mx + 253.5, mz + 2547) < 16) { b.style = 0; b.brick = false; b.col = '#e3dcc8'; }
+    }
+    const b = find('Wilkins Building');
+    if (b) {
+      classical(b, '#e3dcc8', 'wide', 'high');
+      // explicit central portico site on the quad-facing front (the OSM outline splits it into short segments)
+      const P = portico(b, 0, 0, 26, 11.5, 10, { base: 3.6, depth: 5, free: true, at: [-207, -2576, -0.832, 0.555, 16] });
+      if (P) {
+        const ry = P.g.rotation.y, dx = -Math.sin(ry), dz = -Math.cos(ry);
+        add(P.g, new THREE.CylinderGeometry(5.7, 6.2, 6.4, 8), pale, 0, P.top + 0.6, -8);
+        add(P.g, new THREE.CylinderGeometry(6.25, 6.25, 0.5, 8), pale, 0, P.top + 3.9, -8);
+        const dome = add(P.g, new THREE.SphereGeometry(6.1, 28, 14, 0, TAU, 0, PI / 2), copper, 0, P.top + 4.05, -8); dome.scale.y = 1.08;
+        add(P.g, new THREE.CylinderGeometry(1.5, 1.8, 4.4, 10), pale, 0, P.top + 11.8, -8);
+        add(P.g, new THREE.ConeGeometry(1.7, 2.2, 8), copper, 0, P.top + 15.1, -8);
+        add(P.g, new THREE.SphereGeometry(0.45, 10, 8), M_GOLD, 0, P.top + 16.5, -8);
+        sites.domes.push({ x: P.g.position.x + dx * 8, y: P.g.position.y, z: P.g.position.z + dz * 8, r: 6.1, drum0: P.top - 2.7, drum1: P.top + 4.05, tall: 1.08 });
+      }
+    }
+    // the two small Grade II observatories in the quadrangle: octagonal stone drums with revolving copper domes
+    for (const nm of ['North Observatory', 'South Observatory']) {
+      const o = find(nm); if (!o) continue;
+      let cx = 0, cz = 0; for (const q of o.p) { cx += q[0]; cz += q[1]; } cx /= o.p.length; cz /= o.p.length;
+      const g = group(cx, cz, 0); g.position.y = o.base + o.h - 0.4;
+      add(g, new THREE.CylinderGeometry(2.35, 2.5, 0.55, 8), pale, 0, 0.2, 0);
+      const dm = add(g, new THREE.SphereGeometry(2.25, 18, 10, 0, TAU, 0, PI / 2), copper, 0, 0.45, 0); dm.scale.y = 0.95;
+      add(g, new THREE.CylinderGeometry(0.16, 0.2, 1.4, 8), pale, 0, 3.1, 0);
+      add(g, new THREE.SphereGeometry(0.24, 8, 6), M_GOLD, 0, 3.9, 0);
+    }
+  }
   // Methodist Central Hall dome
   { const b = find('Methodist Central Hall'); if (b) { stone(b); const g = group(49, 143); g.position.y = b.base; sites.domes.push({ x: 49, y: b.base, z: 143, r: 12.6, drum0: 39, drum1: 47, tall: 0.95 }); add(g, new THREE.CylinderGeometry(12.5, 13, 8, 32), pale, 0, 43, 0); add(g, new THREE.SphereGeometry(12.6, 32, 14, 0, TAU, 0, PI / 2), lead, 0, 47, 0).scale.y = 0.95; add(g, new THREE.CylinderGeometry(1.6, 1.8, 5, 12), pale, 0, 60.5, 0); add(g, new THREE.SphereGeometry(1.2, 12, 8), M_GOLD, 0, 64, 0); } }
   // Tate Modern: the square brick chimney, full height
@@ -2403,7 +2451,7 @@ function fullFacades(list) {
             } else {
               const style = b.seed % 6;
               let sur = brickish ? (style < 4 ? 'gauged' : 'archi') : 'archi';
-              if ((tyId === 'gothic-revival' || tyId === 'place-of-worship') && !brickish) sur = 'gothic';
+              if (tyId === 'gothic-revival' || tyId === 'place-of-worship') sur = 'gothic';
               else if (kind !== 'ground') { if (f === 1 && (grand || style > 2)) sur = style % 3 === 0 ? 'hood' : style % 3 === 1 || j % 2 ? 'tri' : 'seg'; else if (!brickish && f >= 3 && !grand) sur = 'sill'; }
               win(um, v0, w, h, dp, sur);
             }
@@ -4646,7 +4694,9 @@ addEventListener('pagehide', () => { if (started) saveGame(); });
 window.__game = { get town() { return town; }, get cityMap() { return cityMap; }, get menu() { return menu; }, interact, teleport, step(dt) { started = true; $('start').hidden = true; tick(dt); }, camera, keys, update, collide, buildingAt, solidAt, inWaterRaw, onRoad, carNet, toggleCar, saveGame, readSave, applySave, cells: { eGrid, tGrid, wallGrid, GW, ci }, SPAWN,
   // advance the simulation without waiting for the screen, for testing
   sim(seconds, each) { started = true; $('start').hidden = true; const dt = 1 / 60; for (let t = 0; t < seconds; t += dt) { now += dt; if (each && each(t) === false) break; update(dt); } },
-  get state() { return { night, raining }; }, get worldCycle() { return { phase: AUTO.phase, weatherT: AUTO.weatherT, pauseNight: AUTO.pauseNight, pauseRain: AUTO.pauseRain }; }, advanceAuto(sec) { for (let t = 0; t < sec; t += 10) autoAtmosphere(Math.min(10, sec - t)); return { night, raining, ...AUTO }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, listedCount: listedInfo.length, listedMatched, osmTagged, typologySummary, typologyGrammar, tagStats, groundAO: !!(A.layers && A.layers.ao), aoChannels: (A.layers && A.layers.ao && A.layers.ao.channels) || 0, roadTags: { matched: roadTagged, laned: roadLaned, busLanes: roadBus }, crossings: mappedCrossingCount, chooseBusRoute, bakeFacades, get facadeStats() { return { available: bakedFacades.size, matched: bakedFacadeMatched, built: bakedFacadeBuilt, loadedDistricts: [...loadedFacadeDistricts], pendingDistricts: facadeDistrictDefs.filter(d => !loadedFacadeDistricts.has(d.name)).map(d => d.name) }; }, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
+  get state() { return { night, raining }; }, get worldCycle() { return { phase: AUTO.phase, weatherT: AUTO.weatherT, pauseNight: AUTO.pauseNight, pauseRain: AUTO.pauseRain }; }, advanceAuto(sec) { for (let t = 0; t < sec; t += 10) autoAtmosphere(Math.min(10, sec - t)); return { night, raining, ...AUTO }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, listedCount: listedInfo.length, listedMatched, osmTagged, typologySummary, typologyGrammar, tagStats, groundAO: !!(A.layers && A.layers.ao), aoChannels: (A.layers && A.layers.ao && A.layers.ao.channels) || 0, roadTags: { matched: roadTagged, laned: roadLaned, busLanes: roadBus }, crossings: mappedCrossingCount, chooseBusRoute, bakeFacades,
+    get ucl() { const out = []; for (const b of buildings) if (/^(Wilkins Building|North Wing|South Wing|Chadwick Building|North-West Wing|Physics Building|Cruciform Building)$/.test(b.n) && Math.hypot((b.bb[0] + b.bb[2]) / 2 + 220, (b.bb[1] + b.bb[3]) / 2 + 2580) < 185) out.push({ n: b.n, col: b.col, brick: !!b.brick, style: b.style, id: b.treat && b.treat.id, wall: b.treat && b.treat.wall }); return { buildings: out, porticos: sites.porticos.filter(q => Math.hypot(q.x + 207, q.z + 2576) < 6).map(q => ({ w: q.w, cols: q.cols, x: q.x, z: q.z })) }; },
+    get facadeStats() { return { available: bakedFacades.size, matched: bakedFacadeMatched, built: bakedFacadeBuilt, loadedDistricts: [...loadedFacadeDistricts], pendingDistricts: facadeDistrictDefs.filter(d => !loadedFacadeDistricts.has(d.name)).map(d => d.name) }; }, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
   get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, arches, info() { return renderer.info.render; },
   get settings() { return gameG.settings; }, get binds() { return gameG.binds; }, get capturing() { return gameG.capturing; }, controls() { return gameG.controls(); }, cycleGamma() { gameG.cycleGamma(); }, cycleContrast() { gameG.cycleContrast(); }, cycleSubtitle() { gameG.cycleSubtitle(); }, setBind(a, c) { gameG.setBind(a, c); }, resetBinds() { gameG.resetBinds(); }, kb: (...a) => gameG.kb(...a), keyLabel: (...a) => gameG.keyLabel(...a) };
 requestAnimationFrame(frame);
