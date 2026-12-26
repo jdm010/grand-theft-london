@@ -43,10 +43,11 @@ WANTED = [
     'building', 'building:levels', 'building:material', 'building:colour',
     'roof:shape', 'roof:colour', 'start_date',
     'heritage', 'listed_status', 'amenity', 'tourism', 'historic', 'office',
+    'shop', 'brand', 'cuisine', 'opening_hours', 'leisure', 'craft',
     'addr:street', 'addr:housenumber', 'addr:postcode', 'name', 'ref:GB:nhle', 'wikidata',
 ]
 BUILDING_YES = {'', 'yes', 'true', '1'}
-USEFUL_EXTRA = ('listed_status', 'heritage', 'start_date', 'building:material', 'amenity', 'tourism', 'historic', 'office')
+USEFUL_EXTRA = ('listed_status', 'heritage', 'start_date', 'building:material', 'amenity', 'tourism', 'historic', 'office', 'shop', 'brand')
 
 
 class FetchError(RuntimeError):

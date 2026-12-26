@@ -2612,6 +2612,14 @@ let mappedCrossingCount = 0;
         // signal-controlled crossing: two rows of white studs across the carriageway + stop lines
         for (let v = -hw + 0.55; v < hw - 0.4; v += 0.82) for (const u of [-1.1, 1.1]) quad(u - 0.09, v - 0.09, u + 0.09, v + 0.09, '#e8e4d8');
         for (const u of [-2.6, 2.6]) quad(u - 0.14, -hw + 0.45, u + 0.14, hw - 0.45, '#e8e4d8');
+        // kerbside signal poles with push-button units and dark lamp heads
+        for (const e of [-1, 1]) {
+          const bx = x + dz * e * (hw + 0.6), bz = z - dx * e * (hw + 0.6), gy = hAt(bx, bz) + 0.02;
+          D.box(bx, gy + 1.55, bz, dx, dz, dz, -dx, 0.09, 3.1, 0.09, '#1b1e20', true);
+          D.box(bx, gy + 1.12, bz, dx, dz, dz, -dx, 0.22, 0.34, 0.22, '#e8b52a', true);
+          D.box(bx, gy + 2.72, bz, dx, dz, dz, -dx, 0.34, 0.86, 0.28, '#15181a', true);
+          D.box(bx - dx * 0.02, gy + 2.82, bz - dz * 0.02, dx, dz, dz, -dx, 0.18, 0.18, 0.3, '#3a2020', true);
+        }
       } else if (k === 'marked' || k === 'other') {
         for (let v = -hw + 0.65; v < hw - 0.4; v += 1.2) for (const u of [-0.75, 0.75]) quad(u - 0.07, v - 0.07, u + 0.07, v + 0.07, '#d8d4c8');
       }
