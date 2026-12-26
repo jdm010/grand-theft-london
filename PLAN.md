@@ -19,8 +19,8 @@ Measured on an Apple M3 (headless Chrome, 1152×720, default “smart” quality
 | Triangles / frame, p50 / p95 / max | 9.75 / 18.23 / 22.73 M | **7.70 / 8.52 / 12.34 M** | **7.92 / 8.99 / 8.99 M** | < 3 M |
 | Scene meshes (instanced) | 11,015 (6,607) | **~7,000–7,800 (2,892)** | **3,451 (932)** | compiled tiles |
 | Lazy detail tasks registered | 80,795 | **70,125** | **61,168** | precompiled tiles |
-| Teleport blocking call | 769 ms | **106 ms** | ~90 ms budget; detail reload worst 1.1 s | < 50 ms |
-| Worst frame in 120 after teleport | 983 ms | **233 ms** | stable streaming look-ahead | < 50 ms |
+| Teleport blocking call | 769 ms | **106 ms** | **54–63 ms** (50 ms stream budget; resumable builds) | < 50 ms |
+| Worst frame in 120 after teleport | 983 ms | **233 ms** | **133–200 ms** first GPU-upload frame; build stalls ≤ ~40 ms | < 50 ms |
 | Ready time (local server) | 6–8 s | 5.7 s | 6.6 s | < 2 s to playable |
 | Geometry kept on GPU | 276 MB | 251 MB | 261 MB | < 350 MB |
 
@@ -49,7 +49,7 @@ The good news: the existing world is already built from real open data, and the 
 - Smart mode has a frame-time governor: after a sustained slow window (EMA > 20.5 ms) it drops the composer resolution share by 0.06 (floor 0.58) and recovers by 0.04 when under ~14.8 ms, with caps at the original 0.75 share. Resets whenever the quality mode changes.
 - Close-up vehicle LOD: wheels are hidden beyond 70 m (phone) / 150 m (desktop) and drivers beyond 70 / 140 m; buses keep their existing near/far body swap.
 - `lod.js` now thins more small repeated pieces at distance: qualification lowered from 270 triangles / 3 m size to **100 triangles / 5 m** (max scaled size 6 m). This catches shopfronts and larger mouldings, trimming p50 triangles from 7.95→7.70 M and p95 from 8.77→8.52 M with Whitehall/Soho golden views unchanged.
-- Streaming now checks the frame budget *before* starting the next cell, catches build errors so one bad task cannot loop forever, and teleport blocks for at most 90 ms instead of 900 ms; the rest of the destination fills over subsequent frames. This cut the teleport blocking call from 769 ms to 106 ms and the worst follow-up frame from 983 ms to 233 ms.
+- Streaming now checks the frame budget *before* starting the next cell, catches build errors so one bad task cannot loop forever, and teleport blocks for at most 50 ms instead of 900 ms; the rest of the destination fills over subsequent frames. The heaviest lazy tasks — detailed Whitehall government fronts (~196 wall segments), road cells, standard building detail cells and posed crowds — are now resumable generators stepped inside the frame budget, so a single cell cannot stall a frame: the teleport blocking call fell from ~141 ms to ~54–63 ms and individual build stalls from ~130 ms to ≤ ~40 ms. The remaining first-frame upload spike (~133–200 ms) is GPU geometry upload/shader work rather than JS generation.
 - Accuracy was preserved in golden screenshots at Whitehall, Parliament Square, Trafalgar Square, the Thames and Soho (no visible geometry regressions; river differences are water-animation phase).
 
 Triangles are now down to 8.0 M p50 / 8.8 M p95. At Whitehall the largest remaining source is the full-facade kit (roughly 420 draw calls / 3 M triangles in view after the changes), followed by regular mesh draws (~680 calls), roads/pavement and the far-shadow frame. The long pole remains the target 3 M: that needs P2/P4 compiled LODs, not more range tuning.

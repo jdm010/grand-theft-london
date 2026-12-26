@@ -167,7 +167,7 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 
   // ------------------------------------------------------------ dressing the walls of one building
   // each wall: a, c (ends), nx, nz (outward), L, y0, y1, base, grand (faces the street), top, door, banq, open, seed, ground(s) = terrain height above base
-  function build(walls, scene) {
+  function* buildGen(walls, scene) {
     const solid = bag(), inst = new Map(), GL = { p: [], n: [], u: [], r: [] };
     const m4 = new THREE.Matrix4(), local = new THREE.Matrix4(), frame = new THREE.Matrix4(), q = new THREE.Quaternion();
     for (const w of walls) {
@@ -237,6 +237,7 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       // area railings
       if (grand && ground && open && L > 5 && w.railOK) { const door = doorBay >= 0 ? (doorBay + 0.5) * cw : -99; for (let x = 0.75; x < L - 0.6; x += 1.08) if (Math.abs(x - door) > 2.5) place(railing(), x, gAt(x) + 0.1, 1.05); }
       for (const [mat, list] of B) for (const g of list) { g.applyMatrix4(frame); add(solid, g, mat); }
+      yield;
     }
     const out = [];
     for (const [mat, list] of solid) { const g = mergeGeometries(list, false); list.forEach(x => x.dispose()); g.computeBoundingSphere(); const mesh = new THREE.Mesh(g, mat); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh); out.push(mesh); }
@@ -244,6 +245,8 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     if (GL.p.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(GL.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(GL.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(GL.u, 2)); g.setAttribute('aRoom', new THREE.Float32BufferAttribute(GL.r, 3)); g.computeBoundingSphere(); const mesh = new THREE.Mesh(g, glassMat); mesh.receiveShadow = true; scene.add(mesh); out.push(mesh); }
     return out;
   }
+  // synchronous wrapper for callers that need the full result immediately
+  function build(walls, scene) { const it = buildGen(walls, scene); let r; do { r = it.next(); } while (!r.done); return r.value; }
   // ------------------------------------------------------------ the rest of the city: the same craft, tinted to each building
   const grey = surface([226, 224, 220], 0.7, 1.5), ashl = photoStone(new THREE.Color(0.9, 0.9, 0.9)), lift = 1.24;
   const tinted = (set, o = {}) => std({ color: new THREE.Color(lift, lift, lift), ...set, roughness: 1, normalScale: V2(0.55, 0.55), ...o });
@@ -434,5 +437,5 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     for (let f = 0; f < 4; f++) for (let i = 1; i < 8; i++) { const t = i / 8.5, q = 0.28 * (1 - t) + 0.05, a = f * PI / 2 + PI / 4, k = new THREE.IcosahedronGeometry(0.052 * (1 - t * 0.5), 0); k.translate(Math.sin(a) * q, 1.55 + t * 2.1, Math.cos(a) * q); add(B, k, M.trim); } });
   const merlon = () => module('merlon', B => { sweep(B, M.trim, [[-0.2, -0.26], [-0.2, 0.26], [0.2, 0.26], [0.2, -0.26]], [[0, 0], [0, 0.07], [-0.055, 0.07], [-0.065, 0]], 0.14, true); const t = new THREE.TorusGeometry(0.075, 0.018, 5, 14); t.translate(0, 0.02, 0.18); add(B, t, M.trim); box(B, M.trim, 0, 0.3, 0.02, 0.48, 0.09, 0.4, 0.015); });
   const gothic = { window: gothicWindow, gablet, pinnacle, merlon };
-  return { build, city, street, gothic, M, tools: { module, box, lathe, prism, sweep, add } };
+  return { build, buildGen, city, street, gothic, M, tools: { module, box, lathe, prism, sweep, add } };
 }

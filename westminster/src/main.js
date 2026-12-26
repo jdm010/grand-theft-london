@@ -757,7 +757,7 @@ function stream(px, pz, budget) {
   const todo = [];
   // each block remembers how far you'd have to travel before it could matter again, so the long list is cheap to walk
   if (lastAt) travelled += Math.hypot(px - lastAt[0], pz - lastAt[1]); lastAt = [px, pz];
-  for (const l of lazy) { if (l.wake > travelled) continue; const d = Math.hypot(Math.max(0, Math.abs(px - l.x) - l.half), Math.max(0, Math.abs(pz - l.z) - l.half));
+  for (const l of lazy) { if (l.it) { todo.push([-1, l]); continue; } if (l.wake > travelled) continue; const d = Math.hypot(Math.max(0, Math.abs(px - l.x) - l.half), Math.max(0, Math.abs(pz - l.z) - l.half));
     if (!l.objs) { if (d < l.range) todo.push([d, l]); }
     if (l.objs && d <= l.range + (l.slack || 220)) l.wake = travelled + (l.range + (l.slack || 220) - d);
     else if (!l.objs) { if (d >= l.range) l.wake = travelled + (d - l.range); }
@@ -766,11 +766,21 @@ function stream(px, pz, budget) {
   const t0 = performance.now();
   let built = 0;
   for (const [, l] of todo) {
-    if (built && performance.now() - t0 > budget) break;   // check before starting, so one slow cell cannot drag in another
-    const mark = new THREE.BufferGeometry().id;
-    try { l.objs = l.build(); } catch (e) { console.error('stream build failed', (e && e.stack) || e, l.kind || 'terrain', l.x, l.z); l.failed = true; l.objs = []; l.build = () => []; }
+    if ((built || l.it) && performance.now() - t0 > budget) break;   // check before starting, so one slow cell cannot drag in another
+    if (!l.it) l.mark = new THREE.BufferGeometry().id;
+    if (l.gen) {
+      let r;
+      try {
+        if (!l.it) l.it = l.gen();
+        do { r = l.it.next(); } while (!r.done && performance.now() - t0 < budget);
+      } catch (e) { console.error('stream build failed', (e && e.stack) || e, l.kind || 'terrain', l.x, l.z); l.it = null; l.failed = true; l.objs = []; l.gen = null; l.build = () => []; continue; }
+      if (!r.done) break;   // budget spent mid-build; resume this generator next frame
+      l.it = null; l.objs = r.value;
+    } else {
+      try { l.objs = l.build(); } catch (e) { console.error('stream build failed', (e && e.stack) || e, l.kind || 'terrain', l.x, l.z); l.failed = true; l.objs = []; l.build = () => []; }
+    }
     if (!l.failed) {
-      l.objs.forEach(freeze); l.objs.forEach(o => o.traverse(m => { if (releasable(m) && m.geometry.id > mark) release(m.geometry); }));
+      l.objs.forEach(freeze); l.objs.forEach(o => o.traverse(m => { if (releasable(m) && m.geometry.id > l.mark) release(m.geometry); }));
       if (l.far) l.far.visible = false;
     }
     built++;
@@ -973,7 +983,7 @@ float frn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 { vec2 p = vFr.xz; float fw = fwidth(p.x) + fwidth(p.y), near = 1.0 - smoothstep(0.3, 1.2, fw);
   vec2 cell = floor(p / vec2(2.4, 5.5)), q = fract(p / vec2(2.4, 5.5)); float seam = (1.0 - smoothstep(0.015, 0.04, min(q.x, q.y * 2.3))) * near;
   diffuseColor.rgb *= 0.9 + 0.2 * frh(cell) * near + 0.1 * (1.0 - near); diffuseColor.rgb *= 0.8 + 0.28 * frn(p * 0.23) + 0.14 * frn(p * 1.7); diffuseColor.rgb *= 1.0 - 0.35 * seam; }`); }; m.customProgramCacheKey = () => 'flatroof'; }
-  function detail(list) {
+  function* detailGen(list) {
     const acc = new Map(), out = [];
     for (const b of list) {
       let A2 = acc.get(b.style); if (!A2) acc.set(b.style, A2 = { style: b.style, p: [], c: [], t: [], s: [], bs: [], id: [], sp: [], rp: [] });
@@ -1000,6 +1010,7 @@ float frn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       }
       g.dispose();
     }
+    yield;
   }
   acc.forEach(A2 => {
     const g = new THREE.BufferGeometry();
@@ -1017,6 +1028,7 @@ float frn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       if (P.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, slateMat); m.castShadow = m.receiveShadow = true; scene.add(m); out.push(m); } }
     return out;
   }
+  function detail(list) { const it = detailGen(list); let r; do { r = it.next(); } while (!r.done); return r.value; }
   // the far version of each cell: footprints pulled up to roof height, one flat colour, no windows
   const farMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), glass = new THREE.Color(0x6a7880), roofC = new THREE.Color(0x77767a);
   farMat.onBeforeCompile = sh => { sh.uniforms.uNight = facadeUniforms.uNight; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFw; varying vec3 vFn;').replace('#include <project_vertex>', '#include <project_vertex>\nvFw = (modelMatrix * vec4(transformed, 1.0)).xyz; vFn = objectNormal;');
@@ -1062,7 +1074,7 @@ float farLit = 0.0;
     const m = new THREE.Mesh(g, farMat); scene.add(m); return m;
   }
   for (const c of cellMap(buildings.filter(b => !b.hand && byThames((b.bb[0] + b.bb[2]) / 2, (b.bb[1] + b.bb[3]) / 2, 110)), b => [(b.bb[0] + b.bb[2]) / 2, (b.bb[1] + b.bb[3]) / 2], 300)) { await breathe(38, 'Raising buildings'); { const m = simple(c.list); scene.remove(m); culls.push({ o: mirror(m), x: c.x, z: c.z, range: 1100 }); } }
-  for (const c of cellMap(buildings.filter(b => !b.hand), b => [(b.bb[0] + b.bb[2]) / 2, (b.bb[1] + b.bb[3]) / 2], 400)) { await breathe(46, 'Raising buildings'); addLazy(c.x, c.z, 200, VIEW(360, 720), () => detail(c.list), simple(c.list)); }
+  for (const c of cellMap(buildings.filter(b => !b.hand), b => [(b.bb[0] + b.bb[2]) / 2, (b.bb[1] + b.bb[3]) / 2], 400)) { await breathe(46, 'Raising buildings'); { addLazy(c.x, c.z, 200, VIEW(360, 720), null, simple(c.list)); const l = lazy[lazy.length - 1]; l.gen = () => detailGen(c.list); } }
 })();
 
 await breathe(54, 'Building landmarks');
@@ -1445,7 +1457,7 @@ const soup = (O, mat, noSplit = true) => { const g = new THREE.BufferGeometry();
     m.customProgramCacheKey = () => 'paint'; }
   softNormals.push(mats.gutter);
   mats.gutter.onBeforeCompile = sh => { sh.uniforms.uSoft = styleU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSoft;').replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, mix(texture2D(map, vMapUv, 12.0).rgb, diffuseColor.rgb, 0.3) * vec3(1.75, 1.7, 1.6), uSoft);'); };
-  function buildCell(list) {
+  function* buildCellGen(list) {
   const P = [], U = [], Ac = [], Pp = [], Pw = [], Py = [], K = [], KN = [], KC = [], Gt = [], GtU = [], Z = [], out = [], boxes = [];
   let surf = hAt;     // height of the surface the current road lies on
   const quad = (arr, ax, az, bx, bz, hw, y, uv) => { const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, m = Math.max(1, Math.ceil(l / 3)), c = Math.max(1, Math.ceil(hw * 2 / 3.5));
@@ -1501,6 +1513,7 @@ const soup = (O, mat, noSplit = true) => { const g = new THREE.BufferGeometry();
     // zebra crossings near the ends of long main-road segments
     if (r.zebra && r.w >= 9 && !r.br && p.length >= 2) { const a = p[0], b = p[1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > 25) { const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, cx = a[0] + dx * 9, cz = a[1] + dz * 9;
       for (let k = -hw + 0.6; k < hw - 0.4; k += 1.0) { const x = cx + dz * k, z = cz - dx * k; quad(Z, x - dx * 1.6, z - dz * 1.6, x + dx * 1.6, z + dz * 1.6, 0.25, 0.115); } } }
+    yield;
   }
   const mk = (arr, uv, mat, nrm, extra) => { if (!arr.length) return null;
     for (let i = 0; i < arr.length; i += 9) { const ux = arr[i + 3] - arr[i], uy = arr[i + 4] - arr[i + 1], uz = arr[i + 5] - arr[i + 2], vx = arr[i + 6] - arr[i], vy = arr[i + 7] - arr[i + 1], vz = arr[i + 8] - arr[i + 2];
@@ -1512,6 +1525,7 @@ const soup = (O, mat, noSplit = true) => { const g = new THREE.BufferGeometry();
   mk(Pp, null, mats.path); const rd = mk(P, U, mats.road, null, Ac); if (rd) rd.geometry.setAttribute('aAcross', new THREE.Float32BufferAttribute(Ac, 2)); mk(Gt, GtU, mats.gutter); mk(Pw, null, mats.white); mk(Z, null, mats.white); mk(Py, null, mats.yellow); const k = mk(K, null, mats.kerb, KN); if (k) { k.castShadow = true; k.geometry.setAttribute('color', new THREE.Float32BufferAttribute(KC, 3)); }
   return out;
   }
+  function buildCell(list) { const it = buildCellGen(list); let r; do { r = it.next(); } while (!r.done); return r.value; }
   // long ways are split into <=110 m drawing chunks so every stretch streams in on its own instead of waiting for the way's midpoint
   const drawRoads = [], boundary = data.c ? data.c.half : 3000;
   const extendEnd = (pts, atStart) => {
@@ -1543,7 +1557,7 @@ const soup = (O, mat, noSplit = true) => { const g = new THREE.BufferGeometry();
       drawRoads.push({ p: pts, w: r.w, ow: r.ow, lanes: r.lanes || 0, br: nbr, cutStart: c.cs, cutEnd: c.ce, zebra: !mappedCrossingsOn && idx === 0 && z0 });
     });
   }
-  for (const c of cellMap(drawRoads, r => r.p[r.p.length >> 1], 300)) addLazy(c.x, c.z, 150, 520, () => buildCell(c.list));
+  for (const c of cellMap(drawRoads, r => r.p[r.p.length >> 1], 300)) { addLazy(c.x, c.z, 150, 520, null); const l = lazy[lazy.length - 1]; l.gen = () => buildCellGen(c.list); }
 })();
 
 
@@ -2781,8 +2795,9 @@ await breathe(86, 'Scattering details');
         const open = wallOpen(b, mx + nx * 0.7, mz + nz * 0.7, y0 + 0.8), top = !prisms.some(q => q[1] <= y1 + 0.2 && q[2] > y1 + 0.5 && pip(q[0], mx - nx * 0.4, mz - nz * 0.4));
         all.push({ a, c, nx, nz, L, y0, y1, base: b.base, grand: !!g, banq: b.n === 'Banqueting House', door: !!(g && g.door), top, open, seed: (b.seed % 90) + i, ground: (x, z) => hAt(x, z) - b.base, railOK: !onRoad(mx + nx * 1.4, mz + nz * 1.4, 0.2) }); } }
     const x = (b.bb[0] + b.bb[2]) / 2, z = (b.bb[1] + b.bb[3]) / 2, half = Math.max(b.bb[2] - b.bb[0], b.bb[3] - b.bb[1]) / 2;
-    addLazy(x, z, half, VIEW(110, 220), () => { setHidden([b], 255); return kit.build(all, scene); });
-    const near = lazy[lazy.length - 1]; near.slack = 50; near.drop = () => setHidden([b], 0);
+    // Resumable generator: the heavy detailed front is built one wall at a time across frames instead of stalling one.
+    addLazy(x, z, half, VIEW(110, 220), null);
+    const near = lazy[lazy.length - 1]; near.gen = () => { setHidden([b], 255); return kit.buildGen(all, scene); }; near.slack = 50; near.drop = () => setHidden([b], 0);
     if (grand.length) for (const m of bold(grand)) culls.push({ o: m, x, z, range: 520, near });
   }
 
@@ -3338,17 +3353,19 @@ function posed(v, pose) {
   out = { p: op, n: on, c: g.attributes.color.array, count: n }; poseCache.set(key, out); return out;
 }
 const standing = new Set();
-function crowd(list) {   // list of [x, y, z, heading, variant, pose]
+function* crowdGen(list) {   // list of [x, y, z, heading, variant, pose]
   if (!list.length) return [];
   for (const [x, , z, , , pose] of list) if (pose !== 'sit' && pose !== 'sip') { const k = x.toFixed(1) + ',' + z.toFixed(1); if (!standing.has(k)) { standing.add(k); gAdd(standGrid, x - 0.8, z - 0.8, x + 0.8, z + 0.8, [x, z]); } }
   const real = list.filter(q => PEOPLE[q[4]].real !== undefined).map(([x, y, z, h, v, pose]) => { const m = folk.place(PEOPLE[v].real, pose, x, y, z, h, PEOPLE[v].tall); scene.add(m); return m; });
   list = list.filter(q => PEOPLE[q[4]].real === undefined); if (!list.length) return real;
-  let total = 0; const parts = list.map(q => { const g = posed(q[4], q[5]); total += g.count; return g; });
+  let total = 0; const parts = [];
+  for (const q of list) { const g = posed(q[4], q[5]); total += g.count; parts.push(g); yield; }
   const P = new Float32Array(total * 3), N = new Float32Array(total * 3), C = new Float32Array(total * 3); let o = 0;
   list.forEach(([x, y, z, h], k) => { const g = parts[k], s = Math.sin(h), c = Math.cos(h); for (let i = 0; i < g.count * 3; i += 3) { P[o + i] = x + g.p[i] * c + g.p[i + 2] * s; P[o + i + 1] = y + g.p[i + 1]; P[o + i + 2] = z - g.p[i] * s + g.p[i + 2] * c; N[o + i] = g.n[i] * c + g.n[i + 2] * s; N[o + i + 1] = g.n[i + 1]; N[o + i + 2] = -g.n[i] * s + g.n[i + 2] * c; } C.set(g.c, o); o += g.count * 3; });
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('color', new THREE.BufferAttribute(C, 3));
   const mesh = new THREE.Mesh(geo, personMat); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh); return [mesh, ...real];
 }
+function crowd(list) { const it = crowdGen(list); let r; do { r = it.next(); } while (!r.done); return r.value; }
 // a stock of different people for each pose (a limited set keeps the cache small)
 const sitter = h => [((h * 977 | 0) % 14 + 1) % 7 ? (h * 977 | 0) % 14 + 1 : 15, h * 31 % 1 < 0.35 ? 'sip' : 'sit'], stander = h => [(h * 613 | 0) % 18 + 12, h * 47 % 1 < 0.35 ? 'look' : 'wait'];
 { const X = data.x || {};
@@ -3361,7 +3378,8 @@ const sitter = h => [((h * 977 | 0) % 14 + 1) % 7 ? (h * 977 | 0) % 14 + 1 : 15,
     for (const [x, z] of c.list) { const h = facing(x, z), n = 2 + (hashAt(x, z) * 3 | 0); for (let i = 0; i < n; i++) { const r = hashAt(x + i * 7.1, z - i * 3.3), side = (i - (n - 1) / 2) * 0.95 + (r - 0.5) * 0.4, back = 0.35 + hashAt(z + i, x) * 0.7, px = x + Math.cos(h) * side - Math.sin(h) * back, pz = z - Math.sin(h) * side - Math.cos(h) * back; if (!open([px, pz]) || onRoad(px, pz, 0.2)) continue; list.push([px, groundAt(px, pz), pz, h + (r - 0.5) * 1.6, ...stander(r)]); } }
     return crowd(list); });
   // officers on the door at Downing Street
-  addLazy(299, -208, 12, 160, () => crowd([[300.1, hAt(300.1, -214.4), -214.4, PI / 2, POLICE[0], 'behind'], [300.1, hAt(300.1, -202.2), -202.2, PI / 2 + 0.25, POLICE[1], 'wait'], [230.9, hAt(230.9, -220.6), -220.6, 0.15, POLICE[1], 'behind']]));
+  addLazy(299, -208, 12, 160, null);
+  lazy[lazy.length - 1].gen = () => crowdGen([[300.1, hAt(300.1, -214.4), -214.4, PI / 2, POLICE[0], 'behind'], [300.1, hAt(300.1, -202.2), -202.2, PI / 2 + 0.25, POLICE[1], 'wait'], [230.9, hAt(230.9, -220.6), -220.6, 0.15, POLICE[1], 'behind']]);
 }
 
 await breathe(93, 'Parking cars');
@@ -4213,7 +4231,7 @@ function updateIndoors(dt) {
   soundUpdate(dt);
 }
 function place(x, z, h) { Object.assign(player, { x, z, h, gy: undefined, px: undefined, sy: undefined, q: undefined, swim: false, vx: 0, vz: 0, jump: 0, spd: 0 }); collide(player, 0.4); player.m.position.set(player.x, settle(player), player.z); player.m.rotation.set(0, h, 0); camYaw = h; camPitch = 0.16; camInit = false; lastLook = now; }
-const TELEPORT_BUILD_MS = 90;   // block long enough for the destination to look populated, finish the rest over following frames
+const TELEPORT_BUILD_MS = 50;   // block long enough for the destination to look populated, finish the rest over following frames
 function teleport(x, z, h) { place(x, z, h); stream(player.x, player.z, TELEPORT_BUILD_MS); }
 
 // ---------- render ----------
