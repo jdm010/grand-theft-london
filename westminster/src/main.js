@@ -1882,17 +1882,17 @@ await breathe(78, 'Carving stonework');
       const face = (nx * (tx - mx) + nz * (tz - mz)) / d; if (face < 0.6) continue; const s = Math.min(l, 80) * face - d * 0.8; if (s > bs) { bs = s; best = { x: mx, z: mz, nx, nz, l }; } }
     return best; }
   function portico(b, tx, tz, width, h, cols, opt = {}) { if (!b) return null; const f = opt.at ? { x: opt.at[0], z: opt.at[1], nx: opt.at[2], nz: opt.at[3], l: opt.at[4] } : frontage(b, tx, tz); if (!f) return null; const w = Math.min(width, opt.free ? width : f.l + 4), depth = opt.depth || 4;
-    const g = group(f.x, f.z, Math.atan2(f.nx, f.nz)); g.position.y = b.base; const base = opt.base || 3.5;
+    const g = group(f.x, f.z, Math.atan2(f.nx, f.nz)); g.position.y = opt.y !== undefined ? opt.y : b.base; const base = opt.base || 3.5;
     box(g, w + 2, base, depth + 2, pale, 0, base / 2, depth / 2);
     for (let i = 0; i < cols; i++) { const x = -w / 2 + 1 + (w - 2) * i / (cols - 1); add(g, new THREE.CylinderGeometry(0.54, 0.65, h, 12), pale, x, base + h / 2, depth); box(g, 1.7, 0.6, 1.7, pale, x, base + h + 0.3, depth); }
-    sites.porticos.push({ x: f.x, y: b.base, z: f.z, ry: g.rotation.y, w, h, cols, base, depth });
+    sites.porticos.push({ x: f.x, y: g.position.y, z: f.z, ry: g.rotation.y, w, h, cols, base, depth, plain: !!opt.plain });
     box(g, w + 1.4, 2, depth + 1.6, pale, 0, base + h + 1.6, depth / 2 + 0.2);
     const tri = new THREE.Shape([new THREE.Vector2(-(w + 1.4) / 2, 0), new THREE.Vector2((w + 1.4) / 2, 0), new THREE.Vector2(0, w * 0.16)]);
     add(g, new THREE.ExtrudeGeometry(tri, { depth: depth + 1.2, bevelEnabled: false }), pale, 0, base + h + 2.6, -0.4);
     return { g, f, w, top: base + h + 2.6 + w * 0.16, depth }; }
   const stone = (b, col = '#e2d8c2') => { if (b) { b.style = 0; b.col = col; b.seed = 999; } };
   // Neoclassical stone front with rusticated ground floor, pilasters and cornice (keeps a real seed so grammar runs).
-  const classical = (b, col, bay = 'regular', ornament = 'high') => { if (!b) return; b.style = 0; b.brick = false; b.col = col; b.seed = (b.seed % 7) + 1; b.treat = { id: 'civic-classical', bay, ornament, groundFloor: 'civic', wall: 'stone', roof: 'parapet', confidence: 1 }; };
+  const classical = (b, col, bay = 'regular', ornament = 'high', opt = {}) => { if (!b) return; b.style = 0; b.brick = false; b.col = col; b.seed = (b.seed % 7) + 1; b.roofs = null; b.roof = 'parapet'; b.cleanRoof = true; b.treat = { id: 'civic-classical', bay, ornament, groundFloor: 'civic', wall: 'stone', roof: 'parapet', sur: opt.sur || 'hood', confidence: 1 }; };
   // Buckingham Palace: Portland stone front, central columns, balcony and the flag
   { const b = find('Buckingham Palace'), v = LM['Victoria Memorial']; if (b && v) { stone(b, '#ded6c3'); const P = portico(b, v.x, v.z, 30, 13, 8, { base: 7, depth: 2.6 });
     if (P) { box(P.g, 17, 0.5, 2.4, pale, 0, 8.2, P.depth + 1.4); box(P.g, 17, 1, 0.15, dark, 0, 9, P.depth + 2.55);
@@ -1917,53 +1917,133 @@ await breathe(78, 'Carving stonework');
       if (P) { add(P.g, new THREE.CylinderGeometry(6.2, 6.6, 5.5, 20), pale, 0, P.top + 0.4, -7); add(P.g, new THREE.SphereGeometry(6.3, 24, 12, 0, TAU, 0, PI / 2), lead, 0, P.top + 3.2, -7).scale.y = 1.0; box(P.g, 0.7, 3.5, 0.7, pale, 0, P.top + 10.5, -7); sites.domes.push({ x: P.g.position.x - 7 * Math.sin(P.g.rotation.y), y: P.g.position.y, z: P.g.position.z - 7 * Math.cos(P.g.rotation.y), r: 6.3, drum0: P.top - 2.5, drum1: P.top + 3.2, tall: 1.0 }); } } }
   // County Hall and Burlington House: Portland stone
   { for (const b of buildings) if (/^(County Hall|The County Hall (North|East) Block|Burlington House)$/.test(b.n || '')) stone(b, '#e0d7c2'); }
-  // UCL Main Building (Grade I): Wilkins Building plus the attached North/South/North-West wings and Chadwick Building
-  // are all Portland stone around the quadrangle (Historic England list entry 1113056; Survey of London). The central
-  // block carries a decastyle Corinthian portico on a high podium with the octagonal drum and copper dome behind.
+  // UCL Main Building (Grade I, Historic England 1113056): Portland-stone quadrangle around the Front Quad.
+  // Wilkins central block: plain pedimented decastyle Corinthian portico on a high podium with imperial steps,
+  // rusticated ground floor, console-bracketed sash windows and the octagonal drum + ribbed copper dome behind.
   {
-    const copper = std(0x829b90, { roughness: 0.58, metalness: 0.28 });
+    const copper = std(0x829b90, { roughness: 0.58, metalness: 0.28 }), copperRib = std(0x637c73, { roughness: 0.5, metalness: 0.35 });
+    const darkIron = std(0x1b1e20, { roughness: 0.55, metalness: 0.45 }), globe = std(0xf5efdf, { roughness: 0.3, emissive: 0xfff0cc, emissiveIntensity: 0.35 }), wood = std(0x2a211a, { roughness: 0.7 }), glass = std(0x26352f, { roughness: 0.25, metalness: 0.1 });
     const uclCenter = [-212, -2576];
     for (const b of buildings) {
       if (Math.hypot((b.bb[0] + b.bb[2]) / 2 - uclCenter[0], (b.bb[1] + b.bb[3]) / 2 - uclCenter[1]) > 185) continue;
-      if (/^(Wilkins Building|North Wing|South Wing|Chadwick Building|North-West Wing|Physics Building)$/.test(b.n)) classical(b, b.n === 'Physics Building' ? '#dbd4c0' : '#e3dcc8', b.n === 'Wilkins Building' ? 'wide' : 'regular', 'high');
-      else if (/^(North Observatory|South Observatory)$/.test(b.n)) { b.style = 0; b.brick = false; b.col = '#e2dbc8'; b.seed = 999; }
-    }
-    // Cruciform Building opposite the quad: Alfred Waterhouse's red-brick Gothic revival block with stone dressings
-    {
-      const b = find('Cruciform Building');
-      if (b) { b.style = 0; b.brick = true; b.col = '#964634'; b.seed = 4; b.roof = 'parapet'; b.treat = { id: 'gothic-revival', bay: 'regular', ornament: 'high', groundFloor: 'civic', wall: 'brick', roof: 'parapet', confidence: 1 }; }
+      if (/^(Wilkins Building|North Wing|South Wing|Chadwick Building|North-West Wing|Physics Building)$/.test(b.n)) classical(b, b.n === 'Physics Building' ? '#dbd4c0' : '#e3dcc8', b.n === 'Wilkins Building' ? 'wide' : 'regular', 'high', { sur: 'hood' });
+      else if (/^(North Observatory|South Observatory)$/.test(b.n)) { b.style = 0; b.brick = false; b.col = '#d9d0ba'; b.seed = 999; b.cleanRoof = true; b.roofs = null; b.roof = 'dome'; }
     }
     // the two small listed entrance lodges framing the Gower Street gate are Portland stone too
     for (const b of buildings) {
       if (b.n) continue;
       const mx = (b.bb[0] + b.bb[2]) / 2, mz = (b.bb[1] + b.bb[3]) / 2;
-      if (b.h <= 6 && Math.hypot(mx + 253.5, mz + 2547) < 16) { b.style = 0; b.brick = false; b.col = '#e3dcc8'; }
+      if (b.h <= 6 && Math.hypot(mx + 253.5, mz + 2547) < 16) { b.style = 0; b.brick = false; b.col = '#e3dcc8'; b.cleanRoof = false; }
     }
+    // Cruciform Building opposite the quad: Alfred Waterhouse's red-brick Gothic revival block with stone dressings
+    { const b = find('Cruciform Building'); if (b) { b.style = 0; b.brick = true; b.col = '#964634'; b.seed = 4; b.roof = 'parapet'; b.treat = { id: 'gothic-revival', bay: 'regular', ornament: 'high', groundFloor: 'civic', wall: 'brick', roof: 'parapet', confidence: 1 }; } }
     const b = find('Wilkins Building');
     if (b) {
-      classical(b, '#e3dcc8', 'wide', 'high');
-      // explicit central portico site on the quad-facing front (the OSM outline splits it into short segments)
-      const P = portico(b, 0, 0, 26, 11.5, 10, { base: 3.6, depth: 5, free: true, at: [-207, -2576, -0.832, 0.555, 16] });
+      // explicit central portico site facing down the Front Quad; plain pediment (no sculpture group)
+      // the quad ground by the portico is lower than b.base (the wings wrap the slope): place the whole portico on
+      // the local ground so its podium, imperial steps and door sit at the real first-floor height.
+      const quadGround = Math.max(hAt(-212, -2572), hAt(-216, -2570), hAt(-219, -2568));
+      const P = portico(b, 0, 0, 26, 11.5, 10, { base: 3.6, depth: 5, free: true, plain: true, y: quadGround, at: [-207, -2576, -0.832, 0.555, 16] });
       if (P) {
-        const ry = P.g.rotation.y, dx = -Math.sin(ry), dz = -Math.cos(ry);
-        add(P.g, new THREE.CylinderGeometry(5.7, 6.2, 6.4, 8), pale, 0, P.top + 0.6, -8);
-        add(P.g, new THREE.CylinderGeometry(6.25, 6.25, 0.5, 8), pale, 0, P.top + 3.9, -8);
-        const dome = add(P.g, new THREE.SphereGeometry(6.1, 28, 14, 0, TAU, 0, PI / 2), copper, 0, P.top + 4.05, -8); dome.scale.y = 1.08;
-        add(P.g, new THREE.CylinderGeometry(1.5, 1.8, 4.4, 10), pale, 0, P.top + 11.8, -8);
-        add(P.g, new THREE.ConeGeometry(1.7, 2.2, 8), copper, 0, P.top + 15.1, -8);
-        add(P.g, new THREE.SphereGeometry(0.45, 10, 8), M_GOLD, 0, P.top + 16.5, -8);
-        sites.domes.push({ x: P.g.position.x + dx * 8, y: P.g.position.y, z: P.g.position.z + dz * 8, r: 6.1, drum0: P.top - 2.7, drum1: P.top + 4.05, tall: 1.08 });
+        const g = P.g, ry = g.rotation.y, dx = -Math.sin(ry), dz = -Math.cos(ry), base = 3.6, frontZ = 5 + 1;
+        // Imperial steps: wide upper flight to a half-landing, then the central flight down into the quad.
+        const rise = 0.2, tread = 0.36, upper = 9, lower = 9, W = 30, LW = 17;
+        for (let i = 0; i < upper; i++) { const top = base - (i + 1) * rise, zc = frontZ + i * tread + tread / 2; add(g, new THREE.BoxGeometry(W, Math.max(0.12, top), tread + 0.02), pale, 0, top / 2, zc); }
+        const landZ = frontZ + upper * tread; add(g, new THREE.BoxGeometry(W + 0.6, 1.8, 1.8), pale, 0, 0.9, landZ + 0.9);
+        const lowZ = landZ + 1.8;
+        for (let i = 0; i < lower; i++) { const top = 1.8 - (i + 1) * rise, zc = lowZ + i * tread + tread / 2; add(g, new THREE.BoxGeometry(LW, Math.max(0.12, top), tread + 0.02), pale, 0, top / 2, zc); }
+        // solid stone balustrade walls flanking the landing / lower flight, with piers and lamp standards
+        for (const e of [-1, 1]) {
+          add(g, new THREE.BoxGeometry(0.55, 1.65, 2.0), pale, e * (W / 2 - 0.3), 1.8 + 0.82, landZ + 0.9, true);
+          add(g, new THREE.BoxGeometry(0.7, 1.3, 0.7), pale, e * (W / 2 - 0.3), 1.8 + 1.45, landZ + 0.25, true);
+          add(g, new THREE.BoxGeometry(0.55, 0.95, 3.5), pale, e * (LW / 2 - 0.28), 0.9 + 0.42, lowZ + 1.65, true);
+          add(g, new THREE.BoxGeometry(0.95, 1.35, 0.95), pale, e * (LW / 2 - 0.28), 0.67, lowZ + 3.5, true);
+          add(g, new THREE.BoxGeometry(1.1, 0.22, 1.1), pale, e * (LW / 2 - 0.28), 1.44, lowZ + 3.5, true);
+          for (const [lx, lz, by] of [[e * (LW / 2 - 0.28), lowZ + 3.5, 1.5], [e * (W / 2 - 0.3), landZ + 0.25, 3.25]]) {
+            add(g, new THREE.CylinderGeometry(0.055, 0.085, 2.6, 8), darkIron, lx, by + 1.3, lz, true);
+            add(g, new THREE.SphereGeometry(0.2, 10, 8), globe, lx, by + 2.72, lz, false);
+            add(g, new THREE.BoxGeometry(0.34, 0.09, 0.34), darkIron, lx, by + 0.08, lz, true);
+          }
+        }
+        // big panelled double door on the podium behind the columns, with a stone surround and fanlight
+        const doorY = base;
+        add(g, new THREE.BoxGeometry(4.0, 4.5, 0.3), std(0xd8cfb8, { roughness: 0.85 }), 0, doorY + 2.25, 0.12, false);
+        add(g, new THREE.BoxGeometry(2.7, 3.7, 0.22), wood, 0, doorY + 1.85, 0.28, false);
+        add(g, new THREE.BoxGeometry(0.08, 3.6, 0.24), dark, 0, doorY + 1.85, 0.3, false);
+        for (const e of [-1, 1]) for (const yy of [0.8, 1.9, 2.9]) add(g, new THREE.BoxGeometry(1.05, 0.12, 0.08), std(0x3a2e24, { roughness: 0.7 }), e * 0.72, doorY + yy, 0.32, false);
+        add(g, new THREE.BoxGeometry(3.1, 0.36, 0.42), pale, 0, doorY + 4.08, 0.28, true);
+        add(g, new THREE.BoxGeometry(0.32, 4.1, 0.38), pale, -1.55, doorY + 2.05, 0.24, true);
+        add(g, new THREE.BoxGeometry(0.32, 4.1, 0.38), pale, 1.55, doorY + 2.05, 0.24, true);
+        // octagonal stone drum and ribbed copper dome behind the pediment
+        add(g, new THREE.CylinderGeometry(5.7, 6.2, 6.4, 8), pale, 0, P.top + 0.6, -8);
+        add(g, new THREE.CylinderGeometry(6.25, 6.25, 0.5, 8), pale, 0, P.top + 3.9, -8);
+        const dome = add(g, new THREE.SphereGeometry(6.1, 28, 14, 0, TAU, 0, PI / 2), copper, 0, P.top + 4.05, -8); dome.scale.y = 1.08;
+        for (let i = 0; i < 12; i++) { const rib = add(g, new THREE.TorusGeometry(6.12, 0.085, 6, 28, Math.PI), copperRib, 0, P.top + 4.05, -8, false); rib.scale.y = 1.08; rib.rotation.y = i * PI / 12; }
+        add(g, new THREE.CylinderGeometry(1.5, 1.8, 4.4, 10), pale, 0, P.top + 11.8, -8);
+        add(g, new THREE.ConeGeometry(1.7, 2.2, 8), copper, 0, P.top + 15.1, -8);
+        add(g, new THREE.SphereGeometry(0.45, 10, 8), M_GOLD, 0, P.top + 16.5, -8);
+        // the octagonal drum and ribbed copper dome above are modelled directly; no circular temple ring
       }
     }
-    // the two small Grade II observatories in the quadrangle: octagonal stone drums with revolving copper domes
+    // the two Grade II observatories in the quadrangle: banded stone drums with windows, doors and ribbed copper domes
     for (const nm of ['North Observatory', 'South Observatory']) {
       const o = find(nm); if (!o) continue;
       let cx = 0, cz = 0; for (const q of o.p) { cx += q[0]; cz += q[1]; } cx /= o.p.length; cz /= o.p.length;
-      const g = group(cx, cz, 0); g.position.y = o.base + o.h - 0.4;
-      add(g, new THREE.CylinderGeometry(2.35, 2.5, 0.55, 8), pale, 0, 0.2, 0);
-      const dm = add(g, new THREE.SphereGeometry(2.25, 18, 10, 0, TAU, 0, PI / 2), copper, 0, 0.45, 0); dm.scale.y = 0.95;
-      add(g, new THREE.CylinderGeometry(0.16, 0.2, 1.4, 8), pale, 0, 3.1, 0);
-      add(g, new THREE.SphereGeometry(0.24, 8, 6), M_GOLD, 0, 3.9, 0);
+      let rad = 0; for (const q of o.p) rad = Math.max(rad, Math.hypot(q[0] - cx, q[1] - cz));
+      const ap = rad * 0.9, wallTop = o.h;
+      const g = group(cx, cz, 0);
+      add(g, new THREE.CylinderGeometry(rad + 0.16, rad + 0.28, 0.85, 8), std(0xb9b09a, { roughness: 0.9 }), 0, 0.42, 0, true);
+      add(g, new THREE.CylinderGeometry(rad + 0.12, rad + 0.16, 0.16, 8), pale, 0, wallTop - 0.1, 0, true);
+      // shallow octagonal dome on a stone ring with copper ribs
+      const dg = new THREE.Group(); dg.position.y = wallTop - 0.2; g.add(dg);
+      add(dg, new THREE.CylinderGeometry(rad + 0.12, rad + 0.2, 0.42, 8), pale, 0, 0.2, 0, true);
+      const dm = add(dg, new THREE.SphereGeometry(rad - 0.18, 20, 10, 0, TAU, 0, PI / 2), copper, 0, 0.4, 0); dm.scale.y = 0.95;
+      for (let i = 0; i < 8; i++) { const rib = add(dg, new THREE.TorusGeometry(rad - 0.17, 0.045, 6, 20, Math.PI), copperRib, 0, 0.4, 0, false); rib.scale.y = 0.95; rib.rotation.y = i * PI / 8; }
+      add(dg, new THREE.CylinderGeometry(0.13, 0.19, 1.25, 8), pale, 0, rad - 0.18 + 0.95, 0, true);
+      add(dg, new THREE.SphereGeometry(0.2, 8, 6), M_GOLD, 0, rad - 0.18 + 1.65, 0, false);
+      // a door and windows on the faces toward the quad
+      const face = (ang) => { const f = new THREE.Group(); f.rotation.y = ang; g.add(f); return f; };
+      const angBase = Math.atan2(-212 - cx, -2576 - cz);
+      const door = face(angBase);
+      add(door, new THREE.BoxGeometry(1.18, 2.25, 0.14), pale, 0, 0.85 + 1.12, ap + 0.02, true);
+      add(door, new THREE.BoxGeometry(0.92, 2.0, 0.16), wood, 0, 0.85 + 1.05, ap + 0.06, false);
+      add(door, new THREE.BoxGeometry(1.3, 0.16, 0.22), pale, 0, 0.85 + 2.36, ap + 0.06, true);
+      for (const da of [PI / 2, -PI / 2, PI]) {
+        const wf = face(angBase + da);
+        const wy = 0.85 + 2.05;
+        add(wf, new THREE.BoxGeometry(1.04, 1.46, 0.14), pale, 0, wy, ap + 0.02, true);
+        add(wf, new THREE.BoxGeometry(0.78, 1.2, 0.16), glass, 0, wy, ap + 0.05, false);
+        add(wf, new THREE.BoxGeometry(0.05, 1.2, 0.18), pale, 0, wy, ap + 0.06, false);
+        add(wf, new THREE.BoxGeometry(0.78, 0.055, 0.18), pale, 0, wy, ap + 0.06, false);
+        add(wf, new THREE.BoxGeometry(1.22, 0.12, 0.24), pale, 0, wy - 0.82, ap + 0.06, true);
+      }
+    }
+    // benches around the Front Quad lawn, like the dark timber benches along the paths
+    {
+      const wood = std(0x463427, { roughness: 0.85 }), iron2 = std(0x1d2022, { roughness: 0.5, metalness: 0.45 });
+      for (const [bx, bz] of [[-224, -2542.2], [-212, -2542.2], [-243.5, -2556], [-201, -2557]]) {
+        const y = hAt(bx, bz), g = new THREE.Group(); g.position.set(bx, y, bz); g.rotation.y = Math.atan2(-222 - bx, -2560 - bz); scene.add(g);
+        for (let i = 0; i < 5; i++) add(g, new THREE.BoxGeometry(1.85, 0.045, 0.085), wood, 0, 0.45, -0.17 + i * 0.085, true);
+        for (let i = 0; i < 4; i++) add(g, new THREE.BoxGeometry(1.85, 0.085, 0.045), wood, 0, 0.62 + i * 0.115, -0.27, true);
+        for (const e of [-1, 1]) { add(g, new THREE.BoxGeometry(0.07, 1.0, 0.07), iron2, e * 0.82, 0.5, -0.25, true); add(g, new THREE.BoxGeometry(0.07, 0.7, 0.07), iron2, e * 0.82, 0.35, 0.2, true); add(g, new THREE.BoxGeometry(0.07, 0.06, 0.62), iron2, e * 0.82, 0.68, -0.02, true); add(g, new THREE.BoxGeometry(0.07, 0.05, 0.58), iron2, e * 0.82, 0.25, 0.0, true); }
+      }
+    }
+    // Gower Street gate: stone piers and open iron gates between the two stone lodges on the quad axis
+    {
+      const mx = -253.5, mz = -2547, tx = 0.53, tz = 0.848, ax = -0.848, az = 0.53;
+      for (const e of [-1, 1]) {
+        const px = mx + tx * e * 2.6, pz = mz + tz * e * 2.6, y = hAt(px, pz);
+        add(scene, new THREE.BoxGeometry(0.82, 2.7, 0.82), pale, px, y + 1.35, pz, true).rotation.y = Math.atan2(tx, tz);
+        add(scene, new THREE.BoxGeometry(1.02, 0.2, 1.02), pale, px, y + 2.78, pz, true).rotation.y = Math.atan2(tx, tz);
+        add(scene, new THREE.SphereGeometry(0.24, 10, 8), pale, px, y + 3.05, pz, false);
+        // open leaf swung inward along the path, made of dark iron bars
+        const leaf = new THREE.Group(), lx = px - tx * e * 0.18, lz = pz - tz * e * 0.18;
+        leaf.position.set(lx, y + 0.02, lz); leaf.rotation.y = Math.atan2(ax, az) + e * 0.15; scene.add(leaf);
+        const len = 2.2;
+        for (const yy of [0.16, 1.05, 1.9]) add(leaf, new THREE.BoxGeometry(0.06, 0.07, len), darkIron, 0, yy, len / 2, true);
+        for (let i = 0; i <= 9; i++) { const zz = i * len / 9; add(leaf, new THREE.BoxGeometry(0.045, 1.95, 0.045), darkIron, 0, 1.02, zz, true); }
+        for (let i = 0; i <= 9; i += 2) add(leaf, new THREE.ConeGeometry(0.05, 0.24, 6), darkIron, 0, 2.08, i * len / 9, false);
+      }
     }
   }
   // Methodist Central Hall dome
@@ -2246,7 +2326,7 @@ function decorate(list) {
         }
       }
       // rooftop clutter: chimney stacks with clay pots on older roofs, plant and vents on modern ones
-      if (pi === prisms.length - 1) {
+      if (pi === prisms.length - 1 && !b.cleanRoof) {
         if (b.roofs && !plain && !b.civic && b.seed % 2 === 0) { const r = b.roofs[0], n = r.q.length;
           for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = r.lo[i], c = r.lo[j], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 4.5 || r.y1 - r.y0 < 1.6) continue;
             const tx = (c[0] - a[0]) / L, tz = (c[1] - a[1]) / L, sg2 = ringArea(r.lo) > 0 ? 1 : -1, nx = sg2 * tz, nz = -sg2 * tx, mid = [(r.hi[i][0] + r.hi[j][0] - a[0] - c[0]) / 2, (r.hi[i][1] + r.hi[j][1] - a[1] - c[1]) / 2], inset = -(mid[0] * nx + mid[1] * nz); if (inset < 0.5) continue;
@@ -2451,7 +2531,8 @@ function fullFacades(list) {
             } else {
               const style = b.seed % 6;
               let sur = brickish ? (style < 4 ? 'gauged' : 'archi') : 'archi';
-              if (tyId === 'gothic-revival' || tyId === 'place-of-worship') sur = 'gothic';
+              if (tr.sur) sur = tr.sur;
+              else if (tyId === 'gothic-revival' || tyId === 'place-of-worship') sur = 'gothic';
               else if (kind !== 'ground') { if (f === 1 && (grand || style > 2)) sur = style % 3 === 0 ? 'hood' : style % 3 === 1 || j % 2 ? 'tri' : 'seg'; else if (!brickish && f >= 3 && !grand) sur = 'sill'; }
               win(um, v0, w, h, dp, sur);
             }

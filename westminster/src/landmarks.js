@@ -191,8 +191,10 @@ export function createLandmarkDetail({ kit, sites, bridges, bridgeLamps }) {
         for (let y = 0.06, r = 0; y + rowH <= q.base - 0.25; y += rowH, r++) { let x = -half; for (const hx of [...holes, half + hw + 0.2]) { const open = y < Math.min(q.base - 1.1, 4.6), end = Math.min(hx - hw - 0.2, half); if (!open && hx <= half) continue; let from = x, first = (r % 2) * 0.7; while (end - from > 0.1) { let len = first || 1.4; first = 0; if (end - from - len < 0.4) len = end - from; front(city.chip(), from + len / 2, y + rowH / 2, zb, len - 0.025, rowH - 0.01, 0.18); from += len; } x = hx + hw + 0.2; } }
         for (const hx of holes) front(roundWin, hx, 0.45, zb, hw * 1.75, Math.min(q.base - 1.5, 4.2) / 2.4, 1.2);
         front(city.moulding('cornice'), 0, q.base - 0.28, zb, half * 2 + 0.2, 0.9, 0.8); }
-      const n = Math.floor(w / 2.1); for (let i = 0; i < n; i++) { const u = (i - (n - 1) / 2) * 1.9, room = rise * (1 - Math.abs(u) / (w / 2 + 0.7)) - 0.45, k = Math.min(1.35, room / 1.9); if (k > 0.25) front(figure(marble, Math.abs(u) < 0.5 ? 'crown' : ''), u, top + 0.2, zf - 0.22, k, k, k * 0.5, tone(0xefe8d8)); }
-      for (const u of [-w / 2 - 0.5, 0, w / 2 + 0.5]) { const y = u ? top + 0.35 : peak + 0.65; front(unitBox(M.trim), u, y, zf - 0.4, 1.1, 0.5, 1.0); front(figure(marble, ''), u, y + 0.25, zf - 0.4, u ? 1.2 : 1.5); }
+      if (!q.plain) {
+        const n = Math.floor(w / 2.1); for (let i = 0; i < n; i++) { const u = (i - (n - 1) / 2) * 1.9, room = rise * (1 - Math.abs(u) / (w / 2 + 0.7)) - 0.45, k = Math.min(1.35, room / 1.9); if (k > 0.25) front(figure(marble, Math.abs(u) < 0.5 ? 'crown' : ''), u, top + 0.2, zf - 0.22, k, k, k * 0.5, tone(0xefe8d8)); }
+        for (const u of [-w / 2 - 0.5, 0, w / 2 + 0.5]) { const y = u ? top + 0.35 : peak + 0.65; front(unitBox(M.trim), u, y, zf - 0.4, 1.1, 0.5, 1.0); front(figure(marble, ''), u, y + 0.25, zf - 0.4, u ? 1.2 : 1.5); }
+      }
     }); }
   for (const q of sites.shafts) site(q.x, q.z, 190, 3, K => { const F = frame(K, q.x, q.y, q.z, q.ry, tone(0xe6dcc4)); F.column(0, 0, 0, q.h, q.r); });
 
