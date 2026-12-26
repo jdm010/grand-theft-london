@@ -68,6 +68,8 @@ try {
     const roadInfo = await page.evaluate(() => ({ r: __game.dbg.roadTags, c: __game.dbg.crossings }));
     ok(roadInfo.r.matched >= 10000 && roadInfo.r.laned >= 3000 && roadInfo.r.busLanes >= 50, `OSM road rules joined (${roadInfo.r.matched} roads, ${roadInfo.r.laned} with real lane counts, ${roadInfo.r.busLanes} with bus lanes)`);
     ok(roadInfo.c >= 5000, `OSM mapped crossings loaded and snapped to roads (${roadInfo.c} crossings)`);
+    const osmShops = await page.evaluate(() => { const t = __game.town; const tags = t.shopTags({ sx: -64.3, sz: -283.3, name: "St. James’s Café" }); const h = tags && tags.opening_hours; return { hours: h || '', open: t.openState('Mo-Fr 09:00-17:00', new Date(2026, 11, 28, 10, 30)), closed: t.openState('Mo-Fr 09:00-17:00', new Date(2026, 11, 28, 18, 30)), sun: t.openState('Mo-Fr 09:00-17:00; Su off', new Date(2026, 11, 27, 12, 0)), unknown: t.openState('sunrise-sunset', new Date(2026, 11, 28, 12, 0)) }; });
+    ok(!!osmShops.hours && osmShops.open === true && osmShops.closed === false && osmShops.sun === false && osmShops.unknown === null, `OSM shop opening_hours tagged on a real cafe (${osmShops.hours}) and evaluated open/closed/unknown`);
     const typoInfo = await page.evaluate(() => ({ tagged: __game.dbg.osmTagged, s: __game.dbg.typologySummary, grammar: __game.dbg.typologyGrammar, ao: __game.dbg.groundAO }));
     ok(typoInfo.ao, 'baked ground ambient-occlusion map loaded');
     const g = typoInfo.grammar || {}, grammarTotal = Object.values(g).reduce((a, b) => a + b, 0);

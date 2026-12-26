@@ -21,6 +21,63 @@ const PLACES = {
 };
 const KIND = {}; for (const [k, p] of Object.entries(PLACES)) for (const t of p.types) KIND[t] = k;
 
+// OSM opening_hours evaluator for the common weekly subset (day lists/ranges + time ranges, off, 24/7).
+// Returns true/false when confident, null when the expression is too complex (e.g. seasonal or "sunrise").
+const DOW = { mo: 1, tu: 2, we: 3, th: 4, fr: 5, sa: 6, su: 0 };
+function parseDayPart(str, day) {
+  let matched = false;
+  for (const seg of str.split(',')) {
+    const m = /^([a-z]{2})(?:-([a-z]{2}))?$/.exec(seg); if (!m) return null;
+    const a = DOW[m[1]], b = m[2] ? DOW[m[2]] : a; if (a === undefined || b === undefined) return null;
+    if (a <= b ? day >= a && day <= b : day >= a || day <= b) matched = true;
+  }
+  return matched;
+}
+function parseTimeRanges(hours) {
+  if (/\boff\b|\bclosed\b/i.test(hours)) return { off: true };
+  const ranges = [], m = /(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})/g; let r;
+  while ((r = m.exec(hours))) { const a = +r[1] * 60 + +r[2], b = +r[3] * 60 + +r[4]; if (a <= 1440 && b <= 1440) ranges.push([a, b]); }
+  return ranges.length ? { ranges } : null;
+}
+export function openState(spec, now = new Date()) {
+  if (!spec) return null;
+  const raw = String(spec).trim(); if (!raw) return null;
+  if (/^24\/7$/i.test(raw)) return true;
+  const rules = raw.split(';').map(x => x.trim()).filter(Boolean), parsed = [];
+  for (const rule of rules) {
+    if (/^24\/7$/i.test(rule)) { parsed.push({ all: true, ranges: [[0, 1440]] }); continue; }
+    const m = /^((?:[A-Za-z]{2}(?:-[A-Za-z]{2})?)(?:,(?:[A-Za-z]{2}(?:-[A-Za-z]{2})?))*)\s+(.+)$/.exec(rule);
+    if (m) {
+      if (/^PH$/i.test(m[1])) continue;
+      const t = parseTimeRanges(m[2]); if (!t) return null;
+      parsed.push({ days: m[1].toLowerCase(), ...t });
+    } else { const t = parseTimeRanges(rule); if (!t) return null; parsed.push({ days: null, ...t }); }
+  }
+  if (!parsed.length) return null;
+  const mins = now.getHours() * 60 + now.getMinutes(), day = now.getDay(), prev = (day + 6) % 7;
+  let anyDay = false, open = false, closed = false;
+  for (const r of parsed) {
+    if (r.all) { anyDay = true; open = true; continue; }
+    const today = r.days === null ? true : parseDayPart(r.days, day);
+    if (today === null) return null;
+    if (today) {
+      anyDay = true;
+      if (r.off) closed = true;
+      else if (r.ranges) { for (const [a, b] of r.ranges) { if (b === a) continue; if (a < b ? mins >= a && mins < b : mins >= a || mins < b) open = true; } }
+    } else if (r.days !== null) {
+      // a range crossing midnight from yesterday still covers the early hours today
+      const yes = parseDayPart(r.days, prev); if (yes === null) return null;
+      if (yes && r.ranges) for (const [a, b] of r.ranges) if (a > b && mins < b) open = true;
+    }
+  }
+  if (open) return true;
+  if (!anyDay) return false;
+  return closed || parsed.some(r => r.ranges) ? false : null;
+}
+
+const shopNorm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const capWords = s => String(s).replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+
 export function createCity(G) {
   const { player, rand, clamp, angDiff, menu } = G;
 
@@ -92,6 +149,22 @@ export function createCity(G) {
   // ---- doors of real shops, pubs and cafés ----
   const shops = new Map(), all = [];
   for (const [x, z, name, type] of G.data.sh || []) { const kind = KIND[type]; if (!kind) continue; const s = { sx: x, sz: z, name, kind, door: null }; all.push(s); const k = Math.floor(x / 40) + ',' + Math.floor(z / 40); let a = shops.get(k); if (!a) shops.set(k, a = []); a.push(s); }
+  // Raw OSM building tags joined by exact shop name within 25 m: real cuisine and opening_hours for HUD hints.
+  const osmByCell = new Map();
+  for (const b of (G.layers && G.layers.osmTags) || []) { const t = b.tags || {}; if (!t.name || !(t.cuisine || t.opening_hours)) continue; const k = Math.floor(b.x / 40) + ',' + Math.floor(b.z / 40); let a = osmByCell.get(k); if (!a) osmByCell.set(k, a = []); a.push({ x: b.x, z: b.z, key: shopNorm(t.name), t }); }
+  function shopTags(s) {
+    if (s._tags !== undefined) return s._tags;
+    let best = null, bd = 25, key = shopNorm(s.name);
+    if (key && osmByCell.size) for (let i = Math.floor(s.sx / 40) - 1; i <= Math.floor(s.sx / 40) + 1; i++) for (let j = Math.floor(s.sz / 40) - 1; j <= Math.floor(s.sz / 40) + 1; j++) for (const o of osmByCell.get(i + ',' + j) || []) { if (o.key !== key) continue; const d = Math.hypot(o.x - s.sx, o.z - s.sz); if (d <= bd) { bd = d; best = o.t; } }
+    return s._tags = best;
+  }
+  function shopNote(s) {
+    const t = shopTags(s); if (!t) return '';
+    const bits = [];
+    if (t.cuisine) bits.push(capWords(String(t.cuisine).split(';')[0].replace(/[<>&]/g, '')));
+    if (t.opening_hours) { const o = openState(t.opening_hours); if (o === true) bits.push('open now'); else if (o === false) bits.push('closed now'); }
+    return bits.length ? ' · ' + bits.join(' · ') : '';
+  }
   // the door goes on the wall nearest the mapped shop, preferring the side that faces a street
   function doorOf(s) {
     if (s.door !== null) return s.door;
@@ -268,7 +341,7 @@ export function createCity(G) {
     if (inside) return player.z > 5.7 && Math.abs(player.x) < 1.4 ? G.kb('interact') + ' leave' : '';
     if (player.car || player.swim) return '';
     const s = station(); if (s) { const lines = (s.lines || []).length ? ' · ' + s.lines.slice(0, 3).join(', ') + (s.lines.length > 3 ? ' +' + (s.lines.length - 3) : '') : ''; return G.kb('interact') + ' Tube from ' + s.name + lines; }
-    const d = door(), car = G.carWithin(2.8); if (d && !(car && car < Math.hypot(d.x - player.x, d.z - player.z))) return G.kb('interact') + ' enter ' + d.name.replace(/[<>&]/g, '') + ' (' + PLACES[d.kind].word + ')';
+    const d = door(), car = G.carWithin(2.8); if (d && !(car && car < Math.hypot(d.x - player.x, d.z - player.z))) return G.kb('interact') + ' enter ' + d.name.replace(/[<>&]/g, '') + ' (' + PLACES[d.kind].word + shopNote(d.shop) + ')';
     return '';
   }
   // E, when it is not about a car
@@ -289,7 +362,7 @@ export function createCity(G) {
     marks.forEach((m, i) => { const d = near[i]; m.visible = !!d; if (d) { m.position.set(d.x, G.groundAt(d.x, d.z), d.z); m.rotation.y = Math.atan2(d.nx, d.nz); } });
     for (const s of stations) s.g.visible = Math.hypot(s.x - player.x, s.z - player.z) < 420;
   }
-  return { stations, doorsIn, enter, leave, use, hint, update, stepInside, render, phone, openSpot, tubeMenu, room,
+  return { stations, doorsIn, enter, leave, use, hint, update, stepInside, render, phone, openSpot, tubeMenu, room, openState, shopTags,
     get inside() { return !!inside; }, get where() { return inside ? inside.door.name : ''; }, get travelling() { return !!trip; }, get near() { return near; },
     spin(t) { for (const m of marks) if (m.visible) { m.children[0].rotation.y = t * 2; m.children[0].position.y = 2.55 + Math.sin(t * 3) * 0.06; } } };
 }
