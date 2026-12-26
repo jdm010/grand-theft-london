@@ -855,7 +855,7 @@ for (const w of whitehallWalls) { w.base = w.b.base; w.banq = w.b.n === 'Banquet
 const HQ = /^(Banqueting House|Royal United Service|Office of the Secretary of State for Wales|Horse Guards$)/, hqSites = buildings.filter(b => HQ.test(b.n) && !b.hand);
 for (const b of hqSites) b.hq = true;
 await breathe(34, 'Raising buildings');
-let typologySummary = null, typologyGrammar = null;
+let typologySummary = null, typologyGrammar = null, tagStats = { material: 0, colour: 0, roof: 0 };
 await (async function buildCity() {
   const col = new THREE.Color();
   let seed = 0, nid = 0;
@@ -887,16 +887,32 @@ await (async function buildCity() {
   typologyGrammar = grammarCounts;
   const NAMED = { white: '#e8e4da', cream: '#e2d6b8', beige: '#d6c4a0', brown: '#8f5e45', red: '#a9503c', orange: '#bd6f48', yellow: '#d9bf80', grey: '#b3b2ac', gray: '#b3b2ac', lightgrey: '#cfcec8', lightgray: '#cfcec8', darkgrey: '#76777a', black: '#57575a', blue: '#8aa0b4', green: '#8aa58a', pink: '#d9b0a4', tan: '#c9ab7c', silver: '#c8cdd0' };
   const MAT = { brick: ['#a8583f', '#b4644a', '#9f5640', '#c0704f'], stone: ['#d8cdb2', '#d0c4a6'], limestone: ['#ddd5bf'], sandstone: ['#d2b98a'], concrete: ['#bdbab2'], plaster: ['#e8e3d4'], stucco: ['#e8e3d4'], glass: ['#c4ccd1'], metal: ['#c1c6c8'] };
-  buildings.forEach((b, i) => { b.brick = b.style === 0 && /^#(b|a|9|c0)/i.test(b.col) && !/^#c9/i.test(b.col);
-    const t = (data.bt || {})[i]; if (!t) return; b.roof = t.rs; if (b.style === 2 || b.hand) return;
-    const mat = String(t.m || '').toLowerCase(), raw = String(t.c || '').toLowerCase().replace(/[ _-]/g, '');
+  buildings.forEach((b, i) => {
+    const old = (data.bt || {})[i] || {}, osm = b.osm || {}, ty = b.treat || {}, tyStrong = ty.confidence >= 0.55;
+    const mat = String(osm['building:material'] || old.m || '').toLowerCase(), raw = String(osm['building:colour'] || old.c || '').toLowerCase().replace(/[ _-]/g, ''), rs = osm['roof:shape'] || old.rs;
+    if (mat) tagStats.material++; if (raw) tagStats.colour++; if (rs) tagStats.roof++;
+    b.brick = b.style === 0 && /^#(b|a|9|c0)/i.test(b.col) && !/^#c9/i.test(b.col);
+    if (rs) b.roof = rs;
+    if (b.style === 2 || b.hand) return;
+    const listedLow = !!(b.listed && b.h < 40);
+    if (b.style === 0) {
+      if ((mat === 'glass' || mat === 'metal') && !listedLow) { b.style = 1; b.brick = false; }
+      else if (mat === 'brick') { b.style = 0; b.brick = true; }
+      else if (/stone|limestone|sandstone|granite/.test(mat)) b.brick = false;
+      else if (!mat && tyStrong && ty.wall === 'brick') b.brick = true;
+      else if (!mat && tyStrong && (ty.wall === 'stone' || ty.wall === 'stucco')) b.brick = false;
+    }
     let hex = /^#[0-9a-f]{6}$/.test(raw) ? raw : NAMED[raw];
     if (!hex && MAT[mat]) hex = MAT[mat][b.seed % MAT[mat].length];
-    if (!hex) return;
-    col.set(hex); const hsl = col.getHSL({}, THREE.SRGBColorSpace); col.setHSL(hsl.h, Math.min(hsl.s, 0.55), clamp(hsl.l, 0.34, 0.87), THREE.SRGBColorSpace); b.col = '#' + col.getHexString();
-    if (mat === 'glass') b.style = 1;
-    const warm = hsl.s > 0.25 && (hsl.h < 0.06 || hsl.h > 0.95);
-    b.brick = mat === 'brick' || (!mat && warm && b.style === 0); if (mat === 'brick') b.style = 0; });
+    if (hex) {
+      col.set(hex); const hsl = col.getHSL({}, THREE.SRGBColorSpace); col.setHSL(hsl.h, Math.min(hsl.s, 0.55), clamp(hsl.l, 0.34, 0.87), THREE.SRGBColorSpace); b.col = '#' + col.getHexString();
+      const warm = hsl.s > 0.25 && (hsl.h < 0.06 || hsl.h > 0.95);
+      if (b.style === 0) b.brick = mat === 'brick' || (mat === '' ? (warm && !tyStrong) || ty.wall === 'brick' : b.brick);
+      if (mat === 'brick') b.style = 0;
+    } else if (b.style === 0) {
+      if (mat === 'brick') b.brick = true; else if (tyStrong) b.brick = ty.wall === 'brick';
+    }
+  });
   for (const b of buildings) { if (b.civic && b.style !== 2) { b.style = 0; b.brick = false; b.col = b.n === 'Banqueting House' ? '#e6dfca' : ['#ddd3bb', '#d5ccb6', '#e3dac4', '#cfc6b0'][b.seed % 4]; b.seed = 999; }
     if (/^1[012] Downing Street|^9 Downing Street/.test(b.n)) { b.style = 0; b.brick = true; b.col = '#4e4541'; b.seed = 999; } }
   for (const b of buildings) {
@@ -4455,7 +4471,7 @@ addEventListener('pagehide', () => { if (started) saveGame(); });
 window.__game = { get town() { return town; }, get cityMap() { return cityMap; }, get menu() { return menu; }, interact, teleport, step(dt) { started = true; $('start').hidden = true; tick(dt); }, camera, keys, update, collide, buildingAt, solidAt, inWaterRaw, onRoad, carNet, toggleCar, saveGame, readSave, applySave, cells: { eGrid, tGrid, wallGrid, GW, ci }, SPAWN,
   // advance the simulation without waiting for the screen, for testing
   sim(seconds, each) { started = true; $('start').hidden = true; const dt = 1 / 60; for (let t = 0; t < seconds; t += dt) { now += dt; if (each && each(t) === false) break; update(dt); } },
-  get state() { return { night, raining }; }, get worldCycle() { return { phase: AUTO.phase, weatherT: AUTO.weatherT, pauseNight: AUTO.pauseNight, pauseRain: AUTO.pauseRain }; }, advanceAuto(sec) { for (let t = 0; t < sec; t += 10) autoAtmosphere(Math.min(10, sec - t)); return { night, raining, ...AUTO }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, listedCount: listedInfo.length, listedMatched, osmTagged, typologySummary, typologyGrammar, groundAO: !!(A.layers && A.layers.ao), aoChannels: (A.layers && A.layers.ao && A.layers.ao.channels) || 0, roadTags: { matched: roadTagged, laned: roadLaned, busLanes: roadBus }, crossings: mappedCrossingCount, chooseBusRoute, bakeFacades, get facadeStats() { return { available: bakedFacades.size, matched: bakedFacadeMatched, built: bakedFacadeBuilt, loadedDistricts: [...loadedFacadeDistricts], pendingDistricts: facadeDistrictDefs.filter(d => !loadedFacadeDistricts.has(d.name)).map(d => d.name) }; }, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
+  get state() { return { night, raining }; }, get worldCycle() { return { phase: AUTO.phase, weatherT: AUTO.weatherT, pauseNight: AUTO.pauseNight, pauseRain: AUTO.pauseRain }; }, advanceAuto(sec) { for (let t = 0; t < sec; t += 10) autoAtmosphere(Math.min(10, sec - t)); return { night, raining, ...AUTO }; }, set camPitchSet(v) { camPitch = v; }, boats, stream, lazy, look(y) { camYaw = y; lastLook = 1e9; }, hAt, groundAt, inWater, deckAt, data, dbg: { suspend, right, loosened, tGrid, showRate, listWalls, photoWalls, levels, upscale, smooth, renderer, scene, ao, sun, bloom, composer, PEOPLE, crowd, makeCarMesh, carProto, newCar, tunnelPortals, busRouteLabels, busStopCount: busStopInfo.length, cycleStopCount: cycleInfo.length, listedCount: listedInfo.length, listedMatched, osmTagged, typologySummary, typologyGrammar, tagStats, groundAO: !!(A.layers && A.layers.ao), aoChannels: (A.layers && A.layers.ao && A.layers.ao.channels) || 0, roadTags: { matched: roadTagged, laned: roadLaned, busLanes: roadBus }, crossings: mappedCrossingCount, chooseBusRoute, bakeFacades, get facadeStats() { return { available: bakedFacades.size, matched: bakedFacadeMatched, built: bakedFacadeBuilt, loadedDistricts: [...loadedFacadeDistricts], pendingDistricts: facadeDistrictDefs.filter(d => !loadedFacadeDistricts.has(d.name)).map(d => d.name) }; }, get detailScale() { return detailScale; }, get resolutionScale() { return resolutionScale; }, get perfEma() { return perfEma; } }, player, cars, peds, setNight, setRain, toWhitehall, setStyle, setQuality, view(v) { debugCam = v || null; }, bench(n) { const t = performance.now(); for (let i = 0; i < n; i++) render(0.016); renderer.getContext().finish(); return (performance.now() - t) / n; },
   get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, arches, info() { return renderer.info.render; } };
 requestAnimationFrame(frame);
 progress(100, 'Ready'); $('prog').hidden = true; go.disabled = false; $('goW').disabled = false; go.textContent = 'Start'; try { if (readSave()) $('goC').hidden = false; } catch (e) {} try { go.focus({ preventScroll: true }); } catch (e) { go.focus(); }
