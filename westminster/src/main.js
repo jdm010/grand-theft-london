@@ -2683,7 +2683,12 @@ const nameGrid = new Map();
         for (let s = 7; s < l - 3; s += 17) for (const side of [-1, 1]) strip(s, s + 0.8, side * (hw - 0.22) - 0.16, side * (hw - 0.22) + 0.16, 0.116, '#222427');
         // red bus lane where OSM has a bus/PSV lane (fallback to wide-road heuristic without the layer)
         if (r.w >= 9 && l > 18) { const sides = r.busSides || (!A.layers || !A.layers.roadTags ? [1] : []); for (const side of sides) { const a0 = hw - 0.7 - 3.1, a1 = hw - 0.7; strip(7, l - 7, side > 0 ? a0 : -a1, side > 0 ? a1 : -a0, 0.103, '#8e4a41'); } }
-        if (r.w >= 9 && l > 30) { strip(l - 7.2, l - 6.8, -hw + 0.5, -0.2, 0.118, '#e8e6df'); for (let s = l - 21; s < l - 9; s += 12) { strip(s, s + 2.2, -hw * 0.5 - 0.09, -hw * 0.5 + 0.09, 0.118, '#e8e6df'); D.tri(V(s + 3.6, -hw * 0.5, 0.118), V(s + 2.2, -hw * 0.5 - 0.5, 0.118), V(s + 2.2, -hw * 0.5 + 0.5, 0.118), D.rgb('#e8e6df')); } }
+        if (r.w >= 9 && l > 30) {
+          // one-way direction: stop line and lane arrows face the legal direction of travel (left-hand lane)
+          const rev = r.ow < 0, S = x => rev ? l - x : x, lo = x => Math.min(S(x[0]), S(x[1])), hi = x => Math.max(S(x[0]), S(x[1])), oo = rev ? hw * 0.5 : -hw * 0.5;
+          if (rev) strip(6.8, 7.2, 0.2, hw - 0.5, 0.118, '#e8e6df'); else strip(l - 7.2, l - 6.8, -hw + 0.5, -0.2, 0.118, '#e8e6df');
+          for (let s = l - 21; s < l - 9; s += 12) { strip(lo([s, s + 2.2]), hi([s, s + 2.2]), oo - 0.09, oo + 0.09, 0.118, '#e8e6df'); D.tri(V(S(s + 3.6), oo, 0.118), V(S(s + 2.2), oo - 0.5, 0.118), V(S(s + 2.2), oo + 0.5, 0.118), D.rgb('#e8e6df')); }
+        }
       } }
     const m = D.mesh(mat); if (!m) return []; m.receiveShadow = true; scene.add(m); return [m];
   }
