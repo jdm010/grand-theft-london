@@ -1996,7 +1996,108 @@ decorHideMat.userData.depth = hiddenDepth('decorhidedepth', 'aHide', 'if (aHide 
 // is a ground-level wall actually visible? Height tiers sit inside their own footprint, so that alone doesn't hide them
 function wallOpen(b, x, z, y) { const o = buildingAt(x, z); if (!o) return true; if (o !== b) return false; return !!b.prisms && !b.prisms.some(pr => pr[1] <= y && pr[2] > y + 1 && pip(pr[0], x, z)); }
 const SIGNS = ['#1f3b2c', '#7a3b1e', '#0f5c42', '#1d2a52', '#6e2848', '#7e1f1f', '#20150f', '#12303f', '#2b2b2b', '#4a5a1c', '#0d4474', '#3b2b52', '#4a2c1d', '#5a1426', '#e8e2d2', '#33373c'];
-const signCol = n => { let h = 7; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) % 9973; return SIGNS[h % SIGNS.length]; };
+// Real London chain/category fascia palettes (fascia [bg, ink, awning, sans]) so high streets read as London
+// rather than every shop drawing a random colour. Not logos: just the painted colour families of the actual brands.
+const BRAND_STYLES = [
+  [/pret a manger|\bpret\b/, '#6d1f2f', '#f6ead6', '#6d1f2f', true],
+  [/tesco/, '#00539f', '#ffffff', '#00539f', true],
+  [/sainsbury/, '#f06c00', '#ffffff', '#f06c00', true],
+  [/starbucks/, '#006241', '#ffffff', '#006241', true],
+  [/\bcosta\b/, '#6b1c2e', '#ffffff', '#6b1c2e', true],
+  [/caff[eè] nero/, '#1c2d52', '#e7d6a8', '#1c2d52', true],
+  [/greggs/, '#0064a4', '#ffe000', '#0064a4', true],
+  [/subway/, '#173a2b', '#f4d23c', '#173a2b', true],
+  [/mcdonald/, '#27251f', '#ffc72c', '#a11a24', true],
+  [/\bkfc\b|kentucky fried/, '#a51b1b', '#ffffff', '#a51b1b', true],
+  [/pizzaexpress/, '#25201c', '#f3ead8', '#6a1b1f', true],
+  [/nando/, '#1c1c1c', '#e23b33', '#a5231d', true],
+  [/\bitsu\b/, '#16191b', '#f5f1e6', '#16191b', true],
+  [/wasabi/, '#0b5d3b', '#ffffff', '#0b5d3b', true],
+  [/\bleon\b/, '#e8b03a', '#1c1a17', '#e8b03a', true],
+  [/joe & the juice/, '#141414', '#f4f0e6', '#141414', true],
+  [/^paul\b/, '#3a2418', '#f1e3c8', '#3a2418', true],
+  [/black sheep coffee/, '#151515', '#f2efe6', '#151515', true],
+  [/gail'?s/, '#f0e8d8', '#2a231c', '#e6dcc8', true],
+  [/^pure\b/, '#2f5a3a', '#f2efe6', '#2f5a3a', true],
+  [/holland & barrett/, '#00543d', '#ffffff', '#00543d', true],
+  [/^boots/, '#0b2c6b', '#ffffff', '#0b2c6b', true],
+  [/superdrug/, '#1b3f94', '#ffffff', '#e2077a', true],
+  [/wh ?smith/, '#1e3b8a', '#ffffff', '#1e3b8a', true],
+  [/ryman/, '#b5121b', '#ffffff', '#b5121b', true],
+  [/vodafone/, '#e60000', '#ffffff', '#e60000', true],
+  [/^ee\b/, '#0a9e8f', '#ffffff', '#0a9e8f', true],
+  [/^o2\b/, '#0019a5', '#ffffff', '#0019a5', true],
+  [/barclays/, '#009fd4', '#ffffff', '#009fd4', true],
+  [/hsbc/, '#c8102e', '#ffffff', '#c8102e', true],
+  [/lloyds/, '#006a4d', '#ffffff', '#006a4d', true],
+  [/natwest/, '#5a2d81', '#ffffff', '#5a2d81', true],
+  [/santander/, '#ec0000', '#ffffff', '#ec0000', true],
+  [/halifax/, '#005eb8', '#ffffff', '#005eb8', true],
+  [/nationwide/, '#004b8d', '#ffd100', '#004b8d', true],
+  [/william hill/, '#0a2e6b', '#ffe680', '#0a2e6b', true],
+  [/ladbrokes/, '#d81e27', '#ffffff', '#d81e27', true],
+  [/co-?op/, '#00a3e0', '#ffffff', '#00a3e0', true],
+  [/waitrose/, '#6c8c3b', '#ffffff', '#6c8c3b', true],
+  [/marks ?& ?spencer|\bm&s\b/, '#1b3d2f', '#f3eee2', '#1b3d2f', true],
+  [/selfridges/, '#f2d21b', '#1b1b1b', '#1b1b1b', true],
+  [/harrods/, '#1f3d2b', '#d9b45a', '#1f3d2b', true],
+  [/snappy snaps/, '#f4c300', '#1b1b1b', '#f4c300', true],
+  [/specsavers/, '#0b7d3e', '#ffffff', '#0b7d3e', true],
+  [/vision express/, '#0e4c92', '#ffffff', '#0e4c92', true],
+  [/card factory/, '#d21f3c', '#ffffff', '#d21f3c', true],
+  [/poundland/, '#e30613', '#ffffff', '#e30613', true],
+  [/screwfix/, '#1c3f94', '#ffffff', '#1c3f94', true],
+  [/argos/, '#d81e27', '#ffffff', '#d81e27', true],
+  [/currys/, '#0b2d5c', '#ffffff', '#0b2d5c', true],
+  [/primark/, '#0e4c92', '#ffffff', '#0e4c92', true],
+  [/sports direct/, '#0b2d5c', '#ffffff', '#0b2d5c', true],
+  [/\bhmv\b/, '#e4002b', '#ffffff', '#e4002b', true],
+  [/waterstones/, '#1d3a5f', '#f4e9c8', '#1d3a5f', false],
+  [/whittard/, '#1f3b2c', '#e7d7a8', '#1f3b2c', false],
+  [/jo malone/, '#1b1a17', '#e8dcc2', '#1b1a17', true],
+  [/clarks/, '#1b1b1b', '#f4f0e6', '#1b1b1b', true],
+  [/schuh/, '#151515', '#f4d23c', '#151515', true],
+  [/john lewis/, '#1f3b2c', '#f2efe6', '#1f3b2c', true],
+  [/debenhams/, '#1c1c1c', '#e6c36a', '#1c1c1c', true],
+];
+const KIND_STYLES = {
+  cafe: [['#4a2d20', '#f4e7cd'], ['#3b2a22', '#f2e3c8'], ['#274234', '#f3ead4']],
+  restaurant: [['#7a1f1f', '#f7ead0'], ['#5e2b13', '#ffe6b0'], ['#2f2f3a', '#f1e7d0'], ['#1f4f3a', '#f4eed8']],
+  pub: [['#1f3b2c', '#e9d8a6'], ['#3a1d18', '#f0d9a8'], ['#1b2333', '#e8d8b0'], ['#4b1d22', '#f2e3c8']],
+  bar: [['#1b1b22', '#e8d8b0'], ['#2b1f3a', '#f0e2c0']],
+  fast_food: [['#2b2b2b', '#ffe075'], ['#8e2a1f', '#fff1d0'], ['#1d3d2c', '#f4d23c']],
+  bakery: [['#e8d9b5', '#3a2418']],
+  chemist: [['#0f5c42', '#ffffff'], ['#0b5a63', '#ffffff'], ['#0b4a75', '#ffffff']],
+  convenience: [['#1d3a8a', '#ffffff'], ['#234b8a', '#ffe7a8'], ['#0e5a4a', '#ffffff']],
+  supermarket: [['#1d3a8a', '#ffffff'], ['#0e5a4a', '#ffffff']],
+  books: [['#1f3b2c', '#e7d7a8'], ['#2a2b33', '#f0e6cf']],
+  clothes: [['#1c1d21', '#f2eee4'], ['#3a2b33', '#f2eee4'], ['#1e3248', '#f2eee4']],
+  fashion_accessories: [['#3a2b33', '#f2eee4'], ['#1c1d21', '#f2eee4']],
+  shoes: [['#3c2a20', '#f2e6d2']],
+  jewelry: [['#1b2b4a', '#e6cd86'], ['#1d1c1a', '#e6cd86']],
+  florist: [['#254a2e', '#f6e6e8'], ['#2d3d2b', '#f7e7d9']],
+  department_store: [['#191919', '#e8d9a8'], ['#1f3b2c', '#f2efe6']],
+  gift: [['#5a2848', '#f6ead6'], ['#1d4b5a', '#f6ead6']],
+  health_food: [['#0f5c42', '#ffffff']],
+  optician: [['#0b5a63', '#ffffff'], ['#1b2f6b', '#ffffff']],
+  mobile_phone: [['#111111', '#f2efe6'], ['#1b2f6b', '#ffffff']],
+  estate_agent: [['#1b2f6b', '#ffffff'], ['#204a2d', '#f2efe6']],
+  hairdresser: [['#2a2a35', '#f2e8d8'], ['#3d2436', '#f2e8d8']],
+  bank: [['#1b2f6b', '#ffffff']],
+  post_office: [['#c8102e', '#ffffff']],
+  charity: [['#1f5c8a', '#ffffff'], ['#7a1f2e', '#ffffff']],
+  frame: [['#3a2b20', '#f4ead0']],
+};
+const nameHash = n => { let h = 7; for (const ch of String(n)) h = (h * 31 + ch.charCodeAt(0)) % 9973; return h; };
+const shopStyle = (name, kind) => {
+  const n = String(name || '').toLowerCase().trim();
+  for (const [re, bg, ink, aw, sans] of BRAND_STYLES) if (re.test(n)) return { bg, ink, aw, sans };
+  const list = KIND_STYLES[kind];
+  if (list) { const [bg, ink] = list[nameHash(name) % list.length]; return { bg, ink, aw: bg, sans: false }; }
+  const bg = SIGNS[nameHash(name) % SIGNS.length], ink = bg === '#e8e2d2' ? '#23211d' : '#f4ead0';
+  return { bg, ink, aw: bg === '#e8e2d2' ? '#8a1f1f' : bg, sans: false };
+};
+const signCol = (n, kind) => shopStyle(n, kind).bg;
 let shopEdges = null;
 function findShopWalls() {
   shopEdges = new Map();
@@ -2022,8 +2123,8 @@ function shopPlan(b, pi, i, lo, hi, ua, uc) {
 }
 function signAtlas(signs) {
   const rows = Math.ceil(signs.length / 2), c = document.createElement('canvas'); c.width = 1024; c.height = rows * 80; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle';
-  signs.forEach((sg, i) => { const x = (i % 2) * 512, y = Math.floor(i / 2) * 80, bg = signCol(sg.n), ink = bg === '#e8e2d2' ? '#23211d' : '#f4ead0'; g.fillStyle = bg; g.fillRect(x, y, 512, 80); g.strokeStyle = '#c9a85a'; g.lineWidth = 3; g.strokeRect(x + 6, y + 6, 500, 68);
-    const text = sg.n.toUpperCase(); let size = 50; do { g.font = `600 ${size -= 2}px Georgia, serif`; } while (size > 18 && g.measureText(text).width > 476); g.fillStyle = ink; g.fillText(text, x + 256, y + 42, 480);
+  signs.forEach((sg, i) => { const x = (i % 2) * 512, y = Math.floor(i / 2) * 80, st = shopStyle(sg.n, sg.kind), bg = st.bg, ink = st.ink; g.fillStyle = bg; g.fillRect(x, y, 512, 80); g.strokeStyle = st.sans ? 'rgba(255,255,255,0.22)' : '#c9a85a'; g.lineWidth = 3; g.strokeRect(x + 6, y + 6, 500, 68);
+    const text = sg.n.toUpperCase(); let size = 50; const face = st.sans ? 'Arial, Helvetica, sans-serif' : 'Georgia, serif'; do { g.font = `600 ${size -= 2}px ${face}`; } while (size > 18 && g.measureText(text).width > 476); g.fillStyle = ink; g.fillText(text, x + 256, y + 42, 480);
     sg.uv = [x / 1024 + 0.001, 1 - (y + 79) / c.height, (x + 511) / 1024, 1 - (y + 1) / c.height]; });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t;
 }
@@ -2078,12 +2179,12 @@ function decorate(list) {
           const u = lo + (k + 0.5) * gw, hw = gw * 0.47, [x, z] = atU(u, 0), gy = hAt(x + nx, z + nz), h = hashAt(k * 5.3, b.seed * 1.9), use = plan && plan[k];
           if (plan) {
             if (!use || gy > b.base + 2.0 || y1 < 3.9) continue;
-            const sc = signCol(use.n), yy = b.base + 3.42, p = (du, y) => [x + tx * du + nx * 0.3, y, z + tz * du + nz * 0.3];
-            if (use.sign) signs.push({ n: use.n, q: [p(-hw, yy), p(hw, yy), p(hw, yy + 0.62), p(-hw, yy + 0.62)] });
+            const st = shopStyle(use.n, use.kind), sc = st.bg, yy = b.base + 3.42, p = (du, y) => [x + tx * du + nx * 0.3, y, z + tz * du + nz * 0.3];
+            if (use.sign) signs.push({ n: use.n, kind: use.kind, q: [p(-hw, yy), p(hw, yy), p(hw, yy + 0.62), p(-hw, yy + 0.62)] });
             D.box(x + nx * 0.15, yy + 0.31, z + nz * 0.15, tx, tz, nx, nz, gw * 0.98, 0.76, 0.26, sc);
             D.swap(b.id, () => D.box(x + nx * 0.1 + tx * gw * 0.49, b.base + 1.9, z + nz * 0.1 + tz * gw * 0.49, tx, tz, nx, nz, 0.2, 3.8, 0.2, trim));
             const food = /cafe|restaurant|bakery|ice_cream|coffee|deli/.test(use.kind);
-            if (food ? h < 0.75 : hashAt(k, b.seed) < 0.22) { const q = (du, out, y) => [x + tx * du + nx * out, y, z + tz * du + nz * out], aw = sc === '#e8e2d2' ? awn : sc; D.quad(q(-hw, 0.25, b.base + 3.35), q(hw, 0.25, b.base + 3.35), q(hw, 1.35, b.base + 2.72), q(-hw, 1.35, b.base + 2.72), aw); for (let s2 = -hw; s2 < hw - 0.28; s2 += 0.58) D.quad(q(s2, 1.35, b.base + 2.72), q(s2 + 0.29, 1.35, b.base + 2.72), q(s2 + 0.29, 1.36, b.base + 2.47), q(s2, 1.36, b.base + 2.47), (Math.round(s2 * 10) & 2) ? aw : '#efe9da'); }
+            if (food ? h < 0.75 : hashAt(k, b.seed) < 0.22) { const q = (du, out, y) => [x + tx * du + nx * out, y, z + tz * du + nz * out], aw = st.aw || awn; D.quad(q(-hw, 0.25, b.base + 3.35), q(hw, 0.25, b.base + 3.35), q(hw, 1.35, b.base + 2.72), q(-hw, 1.35, b.base + 2.72), aw); for (let s2 = -hw; s2 < hw - 0.28; s2 += 0.58) D.quad(q(s2, 1.35, b.base + 2.72), q(s2 + 0.29, 1.35, b.base + 2.72), q(s2 + 0.29, 1.36, b.base + 2.47), q(s2, 1.36, b.base + 2.47), (Math.round(s2 * 10) & 2) ? aw : (st.bg === '#f0e8d8' || st.bg === '#f2d21b' ? '#2a2622' : '#efe9da')); }
             if (/cafe|restaurant|pub/.test(use.kind) && h > 0.45) { const [ox, oz] = atU(u, 1.5); if (!onRoad(ox, oz, 0.1)) { const y = hAt(ox, oz); D.box(ox, y + 0.74, oz, tx, tz, nx, nz, 0.7, 0.05, 0.7, '#d9d4c8', true); D.box(ox, y + 0.37, oz, tx, tz, nx, nz, 0.07, 0.74, 0.07, '#2b2e31', true); for (const e of [-0.7, 0.7]) { D.box(ox + tx * e, y + 0.45, oz + tz * e, tx, tz, nx, nz, 0.42, 0.05, 0.42, '#3a2c22', true); D.box(ox + tx * e * 1.28, y + 0.74, oz + tz * e * 1.28, tx, tz, nx, nz, 0.05, 0.54, 0.42, '#3a2c22', true); for (const f of [-0.17, 0.17]) D.box(ox + tx * (e + f), y + 0.22, oz + tz * (e + f), tx, tz, nx, nz, 0.04, 0.45, 0.4, '#2b2e31', true); } } }
           } else if (k % 2 === 0) {
             D.swap(b.id, () => {
@@ -2267,7 +2368,7 @@ function fullFacades(list) {
         if (open && L > 1.2) {
           if (ground && y1 > 3.7) { const list = [];
             for (let j = 0; j < gnb; j++) { const bu = lo + j * gcw, gy = hAt(...(p => [p[0] + nx, p[2] + nz])(at(bu + 0.5 * gcw, 0))) - b.base; if (gy > 2.0) continue;
-              if (mews && j % 2 === 0) list.push([bu + 0.14 * gcw, bu + 0.86 * gcw, 'carriage']); else if (plan && plan[j]) list.push([bu + 0.08 * gcw, bu + 0.92 * gcw, 'shop', plan[j].n]); else if (civic && street && L > 9 && j === Math.floor(gnb / 2)) continue; else if (civic || !(street && !plan && j % 2 === 0)) list.push([bu + 0.3 * gcw, bu + 0.7 * gcw, 'ground']); }
+              if (mews && j % 2 === 0) list.push([bu + 0.14 * gcw, bu + 0.86 * gcw, 'carriage']); else if (plan && plan[j]) list.push([bu + 0.08 * gcw, bu + 0.92 * gcw, 'shop', plan[j].n, undefined, plan[j].kind]); else if (civic && street && L > 9 && j === Math.floor(gnb / 2)) continue; else if (civic || !(street && !plan && j % 2 === 0)) list.push([bu + 0.3 * gcw, bu + 0.7 * gcw, 'ground']); }
             const top = Math.min(shops ? 3.4 : 3.25, y1 - 0.45), low = shops ? Math.max(0.18, g0 + 0.1) : Math.max(1.15, g0 + 0.9); if (list.length && top - low > 1) rows.push([low, top, list]); }
           for (let f = 0; f < 60; f++) { const gv = 0.4 + (f + wy[0]) * ch; if (gv > y1) break; if (ground && gv < 4.3) continue; const v0 = Math.max(gv, y0 + 0.3, g0 + 0.5), v1 = Math.min(0.4 + (f + wy[1]) * ch, y1 - 0.5); if (v1 - v0 < 0.8) continue;
             const list = []; for (let j = 0; j < nb; j++) list.push([lo + (j + wx[0]) * cw, lo + (j + wx[1]) * cw, 'win', f, j]);
@@ -2276,9 +2377,9 @@ function fullFacades(list) {
         let y = bot;
         for (const [v0, v1, ops] of rows) {
           panel(lo, hi, y, v0); let u = lo;
-          for (const [u0, u1, kind, f, j] of ops) {
+          for (const [u0, u1, kind, f, j, knd] of ops) {
             panel(u, u0, v0, v1); u = u1;
-            const shop = kind === 'shop', carriageKind = kind === 'carriage', shopC = shop ? signCol(f) : null, dp = shop ? 0.34 : modern ? 0.16 : 0.24, um = (u0 + u1) / 2, w = u1 - u0, h = v1 - v0, rc = shop ? D.rgb(shopC) : D.rgb(stone);
+            const shop = kind === 'shop', carriageKind = kind === 'carriage', shopC = shop ? signCol(f, knd) : null, dp = shop ? 0.34 : modern ? 0.16 : 0.24, um = (u0 + u1) / 2, w = u1 - u0, h = v1 - v0, rc = shop ? D.rgb(shopC) : D.rgb(stone);
             // reveals: the thickness of the wall around the opening
             const R = modern ? k : rc;
             wq(ST, [at(u0, v0), at(u0, v0, dp), at(u0, v1, dp), at(u0, v1)], [[0, v0], [dp, v0], [dp, v1], [0, v1]], [tx, 0, tz], R);
@@ -2705,7 +2806,7 @@ await breathe(86, 'Scattering details');
         if (!free(q[0] + nx * 2.1, q[1] + nz * 2.1, 0.5)) continue; if (!onRoad(q[0] + nx * 7, q[1] + nz * 7, 5)) d += 6; if (d < bd) { bd = d; best = { x: q[0], z: q[1], nx, nz, tx: (c[0] - a[0]) / L, tz: (c[1] - a[1]) / L, n }; } } }
     return best; }
   for (const c of cellMap(cafes, s => [s[0], s[1]], 70)) addLazy(c.x, c.z, 35, 95, () => { const D = soupBuilder(), used = [], guests = [];
-    for (const shop of c.list) { const s = frontSpot(shop); if (!s || used.some(u => Math.hypot(u.x - s.x, u.z - s.z) < 4.2)) continue; used.push(s); const hv = hashAt(s.x, s.z), cloth = signCol(s.n), pave = [];
+    for (const shop of c.list) { const s = frontSpot(shop); if (!s || used.some(u => Math.hypot(u.x - s.x, u.z - s.z) < 4.2)) continue; used.push(s); const hv = hashAt(s.x, s.z), cloth = signCol(s.n, shop[3]), pave = [];
       const put = (u, out, y, w, h, d, hex) => { const x = s.x + s.tx * u + s.nx * out, z = s.z + s.tz * u + s.nz * out; D.box(x, groundAt(x, z) + y, z, s.tx, s.tz, s.nx, s.nz, w, h, d, hex, true); };
       for (const u of [-1.15, 1.15]) { const out = 1.45, x = s.x + s.tx * u + s.nx * out, z = s.z + s.tz * u + s.nz * out; if (!free(x, z, 0.7)) continue; pave.push(u);
         put(u, out, 0.74, 0.72, 0.05, 0.72, '#c9c4b8'); put(u, out, 0.37, 0.07, 0.72, 0.07, '#25282b'); put(u, out, 0.03, 0.42, 0.05, 0.42, '#25282b');

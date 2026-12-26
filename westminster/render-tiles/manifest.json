@@ -16,9 +16,9 @@
    "instances": 196309,
    "meshes": 116,
    "vertices": 9129024,
-   "bytes": 5931988,
-   "gzipBytes": 5931988,
-   "rawBytes": 84389488
+   "bytes": 5931993,
+   "gzipBytes": 5931993,
+   "rawBytes": 84389553
   },
   {
    "name": "soho",
@@ -34,9 +34,9 @@
    "instances": 323519,
    "meshes": 80,
    "vertices": 13516200,
-   "bytes": 9465510,
-   "gzipBytes": 9465510,
-   "rawBytes": 133993622
+   "bytes": 9473644,
+   "gzipBytes": 9473644,
+   "rawBytes": 133992842
   },
   {
    "name": "city",
@@ -52,9 +52,9 @@
    "instances": 230020,
    "meshes": 70,
    "vertices": 15135120,
-   "bytes": 7648569,
-   "gzipBytes": 7648569,
-   "rawBytes": 120554598
+   "bytes": 7649040,
+   "gzipBytes": 7649040,
+   "rawBytes": 120554113
   }
  ],
  "files": [
@@ -62,6 +62,6 @@
   "soho-facades.json.gz",
   "city-facades.json.gz"
  ],
- "totalGzipBytes": 23046067,
+ "totalGzipBytes": 23054677,
  "totalCells": 67
 }
