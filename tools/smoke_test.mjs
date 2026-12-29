@@ -101,13 +101,15 @@ try {
     const shot = await page.screenshot({ type: 'jpeg', quality: 70 });
     ok(shot.length > 20000, `canvas draws the city (${Math.round(shot.length / 1024)} KB frame)`);
     const walkUp = await page.evaluate(() => { const g = __game, port = g.dbg.ucl.porticos.find(p => p.w >= 24), px = port.x, pz = port.z, nx = Math.sin(port.ry), nz = Math.cos(port.ry), cx = Math.cos(port.ry), cz = -Math.sin(port.ry); const toW = (lx, lz) => [px + lx * cx + lz * nx, pz + lx * cz + lz * nz], fromW = (x, z) => { const dx = x - px, dz = z - pz; return [dx * cx + dz * cz, dx * nx + dz * nz]; };
-      const [fx, fz] = toW(0, 16.5); g.teleport(fx, fz, Math.atan2(-nx, -nz)); g.look(Math.atan2(-nx, -nz)); const startH = g.groundAt(fx, fz); g.keys.KeyW = true; g.sim(8); g.keys.KeyW = false; g.sim(0.4); const endLocal = fromW(g.player.x, g.player.z), endH = g.player.gy;
-      const [sx, sz] = toW(10.5, 13.5); g.teleport(sx, sz, Math.atan2(-cx, -cz)); g.look(Math.atan2(-cx, -cz)); g.keys.KeyW = true; g.sim(2); g.keys.KeyW = false; const sideX = fromW(g.player.x, g.player.z)[0];
+      // Real UCL Imperial Steps: twin flanking return flights at local x = ±11.4, solid inscribed podium wall across centre.
+      const [fx, fz] = toW(11.4, 16.6); g.teleport(fx, fz, Math.atan2(-nx, -nz)); g.look(Math.atan2(-nx, -nz)); const startH = g.groundAt(fx, fz); g.keys.KeyW = true; g.sim(4.2); g.keys.KeyW = false; g.sim(0.3); const landLocal = fromW(g.player.x, g.player.z), landH = g.player.gy;
+      const [ux, uz] = toW(0, 10.6); g.teleport(ux, uz, Math.atan2(-nx, -nz)); g.look(Math.atan2(-nx, -nz)); g.keys.KeyW = true; g.sim(3.5); g.keys.KeyW = false; g.sim(0.3); const endLocal = fromW(g.player.x, g.player.z), endH = g.player.gy;
+      const [wx, wz] = toW(0, 16.5); g.teleport(wx, wz, Math.atan2(-nx, -nz)); g.look(Math.atan2(-nx, -nz)); g.keys.KeyW = true; g.sim(2); g.keys.KeyW = false; const wallZ = fromW(g.player.x, g.player.z)[1];
       g.teleport(g.SPAWN.x, g.SPAWN.z, g.SPAWN.h); g.sim(0.2);
-      return { startH, endH, endLocal, sideX, platforms: g.cells.pGrid.size }; });
-    ok(walkUp.platforms > 15 && walkUp.endH > walkUp.startH + 3 && walkUp.endLocal[1] < 6.2 && Math.abs(walkUp.endLocal[0]) < 1.5, `player climbs the UCL imperial steps onto the portico podium (+${(walkUp.endH - walkUp.startH).toFixed(1)} m, local z ${walkUp.endLocal[1]})`);
+      return { startH, landH, landLocal, endH, endLocal, wallZ, platforms: g.cells.pGrid.size }; });
+    ok(walkUp.platforms > 15 && walkUp.landH > walkUp.startH + 1.5 && walkUp.endH > walkUp.startH + 3.4 && walkUp.endLocal[1] < 6.4, `player climbs the UCL flanking return flight (+${(walkUp.landH - walkUp.startH).toFixed(1)} m) and upper flight onto the portico podium (+${(walkUp.endH - walkUp.startH).toFixed(1)} m, local z ${walkUp.endLocal[1].toFixed(2)})`);
     ok(ucl.mappedSteps >= 5, `OSM mapped local steps layer rendered (${ucl.mappedSteps} outdoor step runs with platform collision)`);
-    ok(walkUp.sideX > 8.6, `platform cheek walls block walking through the UCL steps from the side (stopped at local x ${walkUp.sideX})`);
+    ok(walkUp.wallZ > 11.4, `solid central podium retaining wall blocks walking straight under the UCL landing (stopped at local z ${walkUp.wallZ.toFixed(2)})`);
     // map and phone open and close without errors
     await page.keyboard.press('m'); await page.waitForTimeout(700);
     ok(await page.evaluate(() => __game.cityMap.open), 'M opens the map');

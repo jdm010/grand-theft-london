@@ -12,7 +12,7 @@ Usage: python -I tools/photo_walls.py <walls.json> <photo_dir> <out_dir> [game_d
 Camera model and rotation follow OpenSfM, which Mapillary's computed_rotation and camera_parameters come from.
 Photos (c) their Mapillary contributors, CC BY-SA 4.0; so are the wall pictures made from them.
 """
-import base64, json, math, os, sys
+import base64, json, math, os, re, sys
 import numpy as np
 from PIL import Image
 
@@ -176,7 +176,7 @@ def main():
 
     def load(photo):
         pid = str(photo['id'])
-        if not pid.isdigit():
+        if not re.fullmatch(r'[A-Za-z0-9_-]+', pid):
             return None
         if pid not in cache:
             path = os.path.join(photo_dir, pid + '.jpg')

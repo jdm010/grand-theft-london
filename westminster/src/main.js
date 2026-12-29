@@ -374,8 +374,14 @@ for (const [i, whole, parts] of (data.bp || [])) { const b = buildings[i]; if (!
     if (wt - y0 > 0.3) { const q = [poly, y0, wt]; if (wall) q.c = '#' + soft(wall).getHexString(); prisms.push(q); }
     if (shape !== 'flat') caps.push([poly, wt, top, shape, bearing, wall, roof]); }
   if (!prisms.length && !caps.length) continue;
-  if (whole && prisms.length) { b.prisms = prisms; b.mapped = true; } else b.prisms = (b.prisms || [[b.p, 0, b.h]]).concat(prisms);
-  b.h = Math.max(...parts.map(q => q[3]), whole ? 3 : b.h); b.capList = caps; b.soft = soft; mappedBuildings++;
+  const bpTop = Math.max(...parts.map(q => q[3]));
+  // Guard against incomplete OSM building:part (whole=1) records overwriting a much taller EA LiDAR footprint
+  // (e.g. UCL Cruciform 17.2 vs 28.3 m, Supreme Court 14.2 vs 31.8 m, [16172] 16 vs 33.3 m, [14834] 6 vs 66 m).
+  if (whole && prisms.length) {
+    if (b.prisms && b.h > 8 && bpTop < b.h * 0.72) continue;
+    b.prisms = prisms; b.mapped = true;
+  } else b.prisms = (b.prisms || [[b.p, 0, b.h]]).concat(prisms);
+  b.h = Math.max(bpTop, whole ? 3 : b.h); b.capList = caps; b.soft = soft; mappedBuildings++;
 }
 // solid footprints for hand-built monuments so you can't drive through them
 const monument = (name, s) => { const p = LM[name]; if (!p) return; buildings.push({ p: [[p.x - s, p.z - s], [p.x + s, p.z - s], [p.x + s, p.z + s], [p.x - s, p.z + s]], h: 40, n: name, bb: [p.x - s, p.z - s, p.x + s, p.z + s], prisms: null, hand: true }); };
@@ -828,13 +834,10 @@ function stream(px, pz, budget) {
 const waterU = { value: 0 };
 // reflections: copies of whatever stands beside the Thames, turned upside down beneath its surface and set rippling
 const mirrorMats = new Map();
-function mirrorMat(src) { let m = mirrorMats.get(src); if (m) return m; m = new THREE.MeshBasicMaterial({ vertexColors: src.vertexColors, map: src.map || null, color: new THREE.Color(src.color).multiplyScalar(0.55), side: THREE.DoubleSide });
-  m.onBeforeCompile = sh => { sh.uniforms.uT = waterU; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <project_vertex>', `vec4 wp = modelMatrix * vec4(transformed, 1.0);
-    float deep = clamp((${data.th.toFixed(2)} - wp.y) * 0.12, 0.0, 1.6);
-    wp.x += sin(wp.y * 2.1 + wp.z * 0.19 + uT * 1.7) * 0.6 * deep; wp.z += sin(wp.y * 2.7 + wp.x * 0.23 - uT * 1.3) * 0.6 * deep;
-    vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition;`); };
-  mirrorMats.set(src, m); return m; }
-function mirror(mesh) { const m = new THREE.Mesh(mesh.geometry, mirrorMat(mesh.material)); m.scale.y = -1; m.position.y = 2 * data.th; scene.add(m); return m; }
+function mirrorMat(src) { return src; }
+// The old upside-down geometry mirror produced jagged barcode artifacts beneath the Thames; waterMat now uses
+// real photoSky Fresnel reflections and multi-octave animated normal ripples instead.
+function mirror(mesh) { const dummy = new THREE.Group(); dummy.visible = false; return dummy; }
 const byThames = (x, z, r) => { if (inWaterRaw(x, z)) return true; for (let a = 0; a < 8; a++) for (const f of [0.35, 0.7, 1]) if (inWaterRaw(x + Math.cos(a / 8 * TAU) * r * f, z + Math.sin(a / 8 * TAU) * r * f) && waterY(x + Math.cos(a / 8 * TAU) * r * f, z + Math.sin(a / 8 * TAU) * r * f) === data.th) return true; return false; };
 
 // ---------- roofs: the survey's stacked steps near the top of a building are really its pitched roof ----------
@@ -1211,9 +1214,22 @@ let eyeWheel = null, eyePods = [];
 (function stPauls() {
   const b = buildings.find(q => q.n === "St Paul's Cathedral"); if (!b || !b.prisms) return;
   const top = b.prisms.reduce((m, q) => q[2] > m[2] ? q : m, b.prisms[0]), cx = top[0].reduce((a, q) => a + q[0], 0) / top[0].length, cz = top[0].reduce((a, q) => a + q[1], 0) / top[0].length;
-  const WALL = 32; b.prisms = b.prisms.filter(([poly, y0]) => y0 < WALL).map(([poly, y0, y1]) => [poly, y0, Math.min(y1, WALL)]); b.h = WALL;
+  // Preserve the real ~65 m Baroque west towers and ~35 m nave while trimming only the central crossing under the
+  // hand-built dome, and ground any floating upper apse/transept prisms outside the drum so nothing hangs in mid-air.
+  const WALL = 32;
+  b.prisms = b.prisms.filter(([poly, y0]) => {
+    const px = poly.reduce((a, q) => a + q[0], 0) / poly.length, pz = poly.reduce((a, q) => a + q[1], 0) / poly.length;
+    return Math.hypot(px - cx, pz - cz) >= 27 || y0 < WALL;
+  }).map(([poly, y0, y1]) => {
+    const px = poly.reduce((a, q) => a + q[0], 0) / poly.length, pz = poly.reduce((a, q) => a + q[1], 0) / poly.length;
+    if (Math.hypot(px - cx, pz - cz) < 27) return [poly, y0, Math.min(y1, WALL)];
+    return [poly, y0 > 0 && y0 < 24 ? 0 : y0, y1];
+  });
+  b.h = Math.max(WALL, ...b.prisms.map(q => q[2]));
+  // Dress St Paul's as monumental Portland stone cathedral masonry (no residential sash windows or flower boxes).
+  b.style = 0; b.brick = false; b.col = '#dfd5be'; b.seed = 999; b.civic = false; b.cathedral = true;
   const g = new THREE.Group(); g.position.set(cx, hAt(cx, cz), cz);
-  const stone = std(0xded3bb), lead = std(0x8d989e, { roughness: 0.55, metalness: 0.25 });
+  const stone = std(0xded3bb), lead = std(0x6e777d, { roughness: 0.52, metalness: 0.28 });
   add(g, new THREE.CylinderGeometry(21, 21, 6, 40), stone, 0, 34, 0);
   add(g, new THREE.CylinderGeometry(15.5, 15.5, 17, 40), stone, 0, 45, 0);
   for (let i = 0; i < 32; i++) { const a = i / 32 * TAU; add(g, new THREE.CylinderGeometry(0.7, 0.7, 13, 10), stone, Math.cos(a) * 18.6, 43.5, Math.sin(a) * 18.6); }
@@ -1268,10 +1284,24 @@ const lawnTex = canvasTex(512, (g, S) => { for (let i = 0; i < 8; i++) { g.fillS
   speckle(g, S, 5000, 0.07); }, 1);
 const PUDDLE_FN = `
 uniform float uWet; float ph(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); } float pn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(ph(i), ph(i+vec2(1,0)), f.x), mix(ph(i+vec2(0,1)), ph(i+vec2(1,1)), f.x), f.y); }`;
-// standing water mirrors the grey sky, more strongly at a glancing angle, with raindrop rings
+// standing water mirrors the real photographed sky with Schlick Fresnel and animated raindrop ripple rings
 const PUDDLE = (xz, mask) => `#include <emissivemap_fragment>
-  if (uWet > 0.5) { float pud = smoothstep(0.52, 0.66, pn(${xz} * 0.23) * 0.7 + pn(${xz} * 0.9) * 0.3) * ${mask}; float graze = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);
-    diffuseColor.rgb *= 1.0 - pud * 0.45; roughnessFactor = mix(roughnessFactor, 0.4, pud); totalEmissiveRadiance += vec3(0.30, 0.37, 0.45) * (graze * (0.05 + pud * 0.3) + pud * 0.025); }`;
+  if (uWet > 0.5) {
+    float pud = smoothstep(0.46, 0.64, pn(${xz} * 0.21) * 0.68 + pn(${xz} * 0.85) * 0.32) * ${mask};
+    vec3 Vw = normalize(vec3((${xz}).x - cameraPosition.x, max(1.8, abs(cameraPosition.y) * 0.65), (${xz}).y - cameraPosition.z));
+    float graze = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 4.0);
+    // Animated raindrop ripple rings across puddles
+    vec2 rp = ${xz} * 0.95, rc = floor(rp), rf = fract(rp) - 0.5;
+    float rt = fract(uTime * 0.9 + ph(rc) * 3.7);
+    float rd = length(rf - (vec2(ph(rc + 1.3), ph(rc + 7.1)) - 0.5) * 0.5);
+    float ring = sin((rd - rt * 0.45) * 52.0) * exp(-abs(rd - rt * 0.45) * 20.0) * (1.0 - rt) * step(rd, 0.48);
+    vec2 skyUv = vec2(atan(Vw.z, Vw.x) / 6.2831853 + uSkyTurn, clamp(asin(clamp(Vw.y, 0.05, 0.98)) / 3.1415927 + 0.5 + ring * 0.025, 0.0, 1.0));
+    vec3 skyE = pow(texture2D(uSky, skyUv).rgb, vec3(2.2));
+    vec3 skyRef = min(skyE / max(1.0 - skyE, vec3(0.0163)), vec3(3.0));
+    diffuseColor.rgb *= 1.0 - (0.28 * ${mask} + pud * 0.34);
+    roughnessFactor = mix(roughnessFactor, mix(0.28, 0.06, pud), ${mask});
+    totalEmissiveRadiance += skyRef * (graze * (0.14 + pud * 0.55) + pud * 0.08 + max(0.0, ring) * pud * 0.06);
+  }`;
 (function terrain() {
   const span = (HG.n - 1) * HG.step, S = PHONE ? 2048 : 4096, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), k = S / span;
   g.fillStyle = '#000'; g.fillRect(0, 0, S, S);
@@ -1292,9 +1322,9 @@ const PUDDLE = (xz, mask) => `#include <emissivemap_fragment>
   // the river bed really is lower than the banks: inside water polygons the terrain floor drops below the water surface
   const floorH = (x, z) => inWaterRaw(x, z) ? Math.min(hAt(x, z), waterY(x, z) - 3.5) : hAt(x, z);
   mat.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { uMask: { value: mask }, uLawn: { value: lawnTex }, uWet: wetU, uSoft: styleU, uPave: { value: surf.pic('pave') }, uGrass: { value: surf.pic('grass') }, uGrassN: { value: surf.pic('grass_n') }, uAO: { value: aoTex }, uAOX0: { value: aoX0 }, uAOSpan: { value: aoSpan } });
+    Object.assign(sh.uniforms, { uMask: { value: mask }, uLawn: { value: lawnTex }, uWet: wetU, uTime: waterU, uSky: photoSky.uniforms.uMap, uSkyTurn: photoSky.uniforms.uOffset, uSoft: styleU, uPave: { value: surf.pic('pave') }, uGrass: { value: surf.pic('grass') }, uGrassN: { value: surf.pic('grass_n') }, uAO: { value: aoTex }, uAOX0: { value: aoX0 }, uAOSpan: { value: aoSpan } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vXZ;').replace('#include <project_vertex>', '#include <project_vertex>\nvXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vXZ; uniform sampler2D uMask, uLawn, uPave, uGrass, uGrassN, uAO; uniform float uSoft, uAOX0, uAOSpan;' + PUDDLE_FN)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vXZ; uniform sampler2D uMask, uLawn, uPave, uGrass, uGrassN, uAO, uSky; uniform float uSoft, uAOX0, uAOSpan, uTime, uSkyTurn;' + PUDDLE_FN)
       .replace('#include <emissivemap_fragment>', PUDDLE('vXZ', '(1.0 - smoothstep(0.2, 0.5, texture2D(uMask, (vXZ - (' + HG.x0.toFixed(1) + ')) / ' + span.toFixed(1) + ').r))'))
       .replace('#include <map_fragment>', `#include <map_fragment>
   { vec4 mk = texture2D(uMask, (vXZ - (${HG.x0.toFixed(1)})) / ${span.toFixed(1)});
@@ -1349,14 +1379,30 @@ const waterNormals = (() => { const S = 256, c = document.createElement('canvas'
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const dx = h(x + 1, y) - h(x - 1, y), dy = h(x, y + 1) - h(x, y - 1), l = Math.hypot(dx * 2, dy * 2, 1), i = (y * S + x) * 4;
     img.data[i] = (-dx * 2 / l * .5 + .5) * 255; img.data[i + 1] = (-dy * 2 / l * .5 + .5) * 255; img.data[i + 2] = (1 / l * .5 + .5) * 255; img.data[i + 3] = 255; }
   g.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / 14, 1 / 14); return t; })();
-// the murk under the surface
-{ const bed = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000), new THREE.MeshBasicMaterial({ color: 0x2c4a4c })); bed.rotation.x = -PI / 2; bed.position.y = data.th - 230; scene.add(bed); }
-const waterMat = new THREE.MeshStandardMaterial({ color: 0x46757c, roughness: 0.1, metalness: 0.15, normalMap: waterNormals, normalScale: new THREE.Vector2(0.3, 0.3), side: THREE.DoubleSide, transparent: true, opacity: 0.8 });
-waterMat.onBeforeCompile = sh => { sh.uniforms.uT = waterU;
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <normal_fragment_maps>', `{ vec2 uv = vNormalMapUv;
-    vec3 a = texture2D(normalMap, uv).xyz * 2.0 - 1.0, b = texture2D(normalMap, uv.yx * 2.7 + vec2(uT * 0.021, -uT * 0.013)).xyz * 2.0 - 1.0, c = texture2D(normalMap, uv * 0.23 - vec2(uT * 0.003, uT * 0.004)).xyz * 2.0 - 1.0;
-    vec3 mapN = normalize(vec3((a.xy + b.xy * 0.7 + c.xy * 0.9) * normalScale, 1.0)); normal = normalize(tbn * mapN); }`)
-    .replace('#include <opaque_fragment>', '{ float face = clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0); diffuseColor.a = mix(0.5, 0.86, smoothstep(0.03, 0.45, face)); }\n#include <opaque_fragment>'); };
+// the murky silt bed under the Thames
+{ const bed = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000), new THREE.MeshBasicMaterial({ color: 0x1b2321 })); bed.rotation.x = -PI / 2; bed.position.y = data.th - 230; scene.add(bed); }
+// Authentic River Thames: deep olive-grey-slate water with world-space multi-octave ripples & subtle photoSky Fresnel
+const waterMat = new THREE.MeshStandardMaterial({ color: 0x222c2a, roughness: 0.16, metalness: 0.08, normalMap: waterNormals, normalScale: new THREE.Vector2(0.28, 0.28), side: THREE.DoubleSide, transparent: true, opacity: 0.96 });
+waterMat.onBeforeCompile = sh => {
+  Object.assign(sh.uniforms, { uT: waterU, uSky: photoSky.uniforms.uMap, uSkyTurn: photoSky.uniforms.uOffset, uNight: facadeUniforms.uNight });
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWWater;').replace('#include <project_vertex>', '#include <project_vertex>\nvWWater = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uT, uSkyTurn, uNight; uniform sampler2D uSky; varying vec3 vWWater;').replace('#include <normal_fragment_maps>', `{ vec2 wp = vWWater.xz;
+    vec3 a = texture2D(normalMap, wp / 23.0 + vec2(uT * 0.011, uT * 0.004)).xyz * 2.0 - 1.0;
+    vec3 b = texture2D(normalMap, wp.yx / 59.0 + vec2(-uT * 0.007, uT * 0.005)).xyz * 2.0 - 1.0;
+    vec3 c = texture2D(normalMap, wp / 137.0 + vec2(uT * 0.002, -uT * 0.003)).xyz * 2.0 - 1.0;
+    vec3 mapN = normalize(vec3((a.xy * 0.55 + b.xy * 0.65 + c.xy * 0.85) * normalScale, 1.0)); normal = normalize(tbn * mapN); }`)
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    { vec2 wp = vWWater.xz;
+      vec2 w1 = texture2D(normalMap, wp / 27.0 + vec2(uT * 0.012, uT * 0.004)).xy * 2.0 - 1.0;
+      vec2 w2 = texture2D(normalMap, wp.yx / 71.0 + vec2(-uT * 0.008, uT * 0.006)).xy * 2.0 - 1.0;
+      vec3 Nw = normalize(vec3((w1.x + w2.x) * 0.055, 1.0, (w1.y + w2.y) * 0.055));
+      vec3 Vw = normalize(vWWater - cameraPosition);
+      vec3 R = reflect(Vw, Nw); float fres = 0.06 + 0.84 * pow(1.0 - clamp(dot(-Vw, Nw), 0.0, 1.0), 4.2);
+      vec2 suv = vec2(atan(R.z, R.x) / 6.2831853 + uSkyTurn, asin(clamp(abs(R.y), 0.05, 1.0)) / 3.1415927 + 0.5);
+      vec3 se = pow(texture2D(uSky, suv).rgb, vec3(2.2)); vec3 sr = min(se / max(1.0 - se, vec3(0.0163)), vec3(1.15));
+      vec3 deepCol = mix(vec3(0.04, 0.06, 0.055), vec3(0.015, 0.02, 0.024), uNight);
+      totalEmissiveRadiance += mix(deepCol, sr * mix(0.46, 0.24, uNight), fres); }`)
+    .replace('#include <opaque_fragment>', '{ float face = clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0); diffuseColor.a = mix(0.86, 0.99, smoothstep(0.02, 0.4, face)); }\n#include <opaque_fragment>'); };
 const water = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000), waterMat); water.rotation.x = -PI / 2; water.position.y = data.th; water.receiveShadow = true; scene.add(water);
 { const uv = water.geometry.attributes.uv, pos = water.geometry.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i), pos.getY(i)); }
 waters.forEach(w => { if (w.y === data.th) return; const m = new THREE.Mesh(shapeGeo([w.p]), waterMat); m.rotation.x = -PI / 2; m.position.y = w.y; m.receiveShadow = true; scene.add(m); });
@@ -1454,8 +1500,8 @@ const soup = (O, mat, noSplit = true) => { const g = new THREE.BufferGeometry();
   setts[0].colorSpace = THREE.SRGBColorSpace;
   const roadMat = new THREE.MeshStandardMaterial(Object.assign({ map: surf.pic('road', 8 / surf.size('road')), normalMap: surf.pic('road_n', 8 / surf.size('road')), roughness: 0.88 }, off(2)));
   // wheel tracks polished dark, grit and damp collecting along the gutters
-  roadMat.onBeforeCompile = sh => { sh.uniforms.uWet = wetU; sh.uniforms.uSoft = styleU; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aAcross; varying vec2 vAc; varying vec2 vRXZ;').replace('#include <project_vertex>', '#include <project_vertex>\nvAc = aAcross; vRXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vAc; varying vec2 vRXZ; uniform float uSoft;' + PUDDLE_FN).replace('#include <emissivemap_fragment>', PUDDLE('vRXZ', '1.0')).replace('#include <map_fragment>', `#include <map_fragment>
+  roadMat.onBeforeCompile = sh => { Object.assign(sh.uniforms, { uWet: wetU, uSoft: styleU, uTime: waterU, uSky: photoSky.uniforms.uMap, uSkyTurn: photoSky.uniforms.uOffset }); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aAcross; varying vec2 vAc; varying vec2 vRXZ;').replace('#include <project_vertex>', '#include <project_vertex>\nvAc = aAcross; vRXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vAc; varying vec2 vRXZ; uniform float uSoft, uTime, uSkyTurn; uniform sampler2D uSky;' + PUDDLE_FN).replace('#include <emissivemap_fragment>', PUDDLE('vRXZ', '1.0')).replace('#include <map_fragment>', `#include <map_fragment>
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * mix(texture2D(map, vMapUv, 12.0).rgb, texture2D(map, vMapUv).rgb, 0.24) * vec3(1.6, 1.52, 1.43), uSoft);
   diffuseColor.rgb *= (0.86 + 0.28 * (pn(vRXZ * 0.17) * 0.65 + pn(vRXZ * 0.9) * 0.35)) * (1.0 - 0.13 * step(0.78, pn(floor(vRXZ / vec2(2.3, 3.7)) * 0.71)));
   if (vAc.y > 2.4) { float a = abs(vAc.x), lane = vAc.y * 0.5, tr = exp(-pow((abs(a - lane) - 0.8) / 0.28, 2.0)), worn = 1.0 - 0.65 * uSoft; diffuseColor.rgb *= 1.0 - 0.22 * tr * worn; diffuseColor.rgb *= 1.0 - 0.25 * worn * smoothstep(vAc.y - 0.9, vAc.y - 0.15, a);
@@ -1927,9 +1973,12 @@ await breathe(78, 'Carving stonework');
     for (let i = 0; i < cols; i++) { const x = -w / 2 + 1 + (w - 2) * i / (cols - 1); add(g, new THREE.CylinderGeometry(0.54, 0.65, h, 12), pale, x, base + h / 2, depth); box(g, 1.7, 0.6, 1.7, pale, x, base + h + 0.3, depth); }
     sites.porticos.push({ x: f.x, y: g.position.y, z: f.z, ry: g.rotation.y, w, h, cols, base, depth, plain: !!opt.plain });
     box(g, w + 1.4, 2, depth + 1.6, pale, 0, base + h + 1.6, depth / 2 + 0.2);
-    const tri = new THREE.Shape([new THREE.Vector2(-(w + 1.4) / 2, 0), new THREE.Vector2((w + 1.4) / 2, 0), new THREE.Vector2(0, w * 0.16)]);
-    add(g, new THREE.ExtrudeGeometry(tri, { depth: depth + 1.2, bevelEnabled: false }), pale, 0, base + h + 2.6, -0.4);
-    return { g, f, w, top: base + h + 2.6 + w * 0.16, depth }; }
+    // Extend a solid coffered stone soffit/roof slab back into the parent building so sky never shows behind the pediment.
+    const backLen = opt.backDepth || 10;
+    box(g, w + 1.6, 1.6, backLen, pale, 0, base + h + 1.7, -backLen / 2 + 0.4);
+    const tri = new THREE.Shape([new THREE.Vector2(-(w + 1.4) / 2, 0), new THREE.Vector2((w + 1.4) / 2, 0), new THREE.Vector2(0, w * (opt.pedRatio || 0.16))]);
+    add(g, new THREE.ExtrudeGeometry(tri, { depth: depth + 1.2 + Math.min(4, backLen * 0.4), bevelEnabled: false }), pale, 0, base + h + 2.6, -Math.min(4, backLen * 0.4));
+    return { g, f, w, top: base + h + 2.6 + w * (opt.pedRatio || 0.16), depth }; }
   const stone = (b, col = '#e2d8c2') => { if (b) { b.style = 0; b.col = col; b.seed = 999; } };
   // Neoclassical stone front with rusticated ground floor, pilasters and cornice (keeps a real seed so grammar runs).
   const classical = (b, col, bay = 'regular', ornament = 'high', opt = {}) => { if (!b) return; b.style = 0; b.brick = false; b.col = col; b.seed = (b.seed % 7) + 1; b.roofs = null; b.roof = 'parapet'; b.cleanRoof = true; b.treat = { id: 'civic-classical', bay, ornament, groundFloor: 'civic', wall: 'stone', roof: 'parapet', sur: opt.sur || 'hood', confidence: 1 }; };
@@ -1961,9 +2010,10 @@ await breathe(78, 'Carving stonework');
   // Wilkins central block: plain pedimented decastyle Corinthian portico on a high podium with imperial steps,
   // rusticated ground floor, console-bracketed sash windows and the octagonal drum + ribbed copper dome behind.
   {
-    const copper = std(0x7d968c, { roughness: 0.6, metalness: 0.26 }), copperRib = std(0x5f776e, { roughness: 0.55, metalness: 0.3 });
-    const domeMat = std(0x9aa39e, { roughness: 0.65, metalness: 0.18 }), domeRib = std(0x7a847f, { roughness: 0.6, metalness: 0.22 });
-    const darkIron = std(0x1b1e20, { roughness: 0.55, metalness: 0.45 }), globe = std(0xf5efdf, { roughness: 0.3, emissive: 0xfff0cc, emissiveIntensity: 0.35 }), wood = std(0x2a211a, { roughness: 0.7 }), glass = std(0x26352f, { roughness: 0.25, metalness: 0.1 });
+    const copper = std(0x697c74, { roughness: 0.62, metalness: 0.24 }), copperRib = std(0x4e5f58, { roughness: 0.56, metalness: 0.28 });
+    // Real Wilkins dome is weathered dark pewter-lead zinc with crisp standing seams (confirmed by Wikimedia ref photo).
+    const domeMat = std(0x5b6163, { roughness: 0.55, metalness: 0.34 }), domeRib = std(0x3f4446, { roughness: 0.48, metalness: 0.4 });
+    const darkIron = std(0x1b1e20, { roughness: 0.55, metalness: 0.45 }), globe = std(0xf5efdf, { roughness: 0.3, emissive: 0xfff0cc, emissiveIntensity: 0.35 }), wood = std(0x2a211a, { roughness: 0.7 }), glass = std(0x1e282d, { roughness: 0.15, metalness: 0.2 });
     const uclCenter = [-212, -2576];
     for (const b of buildings) {
       if (Math.hypot((b.bb[0] + b.bb[2]) / 2 - uclCenter[0], (b.bb[1] + b.bb[3]) / 2 - uclCenter[1]) > 185) continue;
@@ -1976,39 +2026,63 @@ await breathe(78, 'Carving stonework');
       const mx = (b.bb[0] + b.bb[2]) / 2, mz = (b.bb[1] + b.bb[3]) / 2;
       if (b.h <= 6 && Math.hypot(mx + 253.5, mz + 2547) < 16) { b.style = 0; b.brick = false; b.col = '#e3dcc8'; b.cleanRoof = false; }
     }
-    // Cruciform Building opposite the quad: Alfred Waterhouse's red-brick Gothic revival block with stone dressings
-    { const b = find('Cruciform Building'); if (b) { b.style = 0; b.brick = true; b.col = '#964634'; b.seed = 4; b.roof = 'parapet'; b.treat = { id: 'gothic-revival', bay: 'regular', ornament: 'high', groundFloor: 'civic', wall: 'brick', roof: 'parapet', confidence: 1 }; } }
+    // Cruciform Building opposite the quad: Alfred Waterhouse's warm terracotta red-brick Gothic revival block
+    { const b = find('Cruciform Building'); if (b) { b.style = 0; b.brick = true; b.col = '#ae5239'; b.seed = 4; b.roof = 'parapet'; b.treat = { id: 'gothic-revival', bay: 'regular', ornament: 'high', groundFloor: 'civic', wall: 'brick', roof: 'parapet', confidence: 1 }; } }
     const b = find('Wilkins Building');
     if (b) {
-      // explicit central portico site facing down the Front Quad; plain pediment (no sculpture group)
-      // the quad ground by the portico is lower than b.base (the wings wrap the slope): place the whole portico on
-      // the local ground so its podium, imperial steps and door sit at the real first-floor height.
+      // Explicit central portico facing down the Front Quad; plain pediment (no sculpture group).
+      // Pediment top ~19.2 m above quadGround matches EA 1 m LiDAR (p95 18.79 m, max 19.46 m).
       const quadGround = Math.max(hAt(-209, -2574), hAt(-213, -2571), hAt(-217, -2568));
-      // aligned to the mapped OSM building:part "Portico" footprint (centre -202.4,-2581.0; 31.6 m wide; columns at the outer face)
-      const P = portico(b, 0, 0, 26, 11.5, 10, { base: 3.6, depth: 5, free: true, plain: true, y: quadGround, at: [-204.1, -2577.9, -0.832, 0.555, 16] });
+      const P = portico(b, 0, 0, 26, 9.6, 10, { base: 3.9, depth: 5.2, backDepth: 14, pedRatio: 0.12, free: true, plain: true, y: quadGround, at: [-204.1, -2577.9, -0.832, 0.555, 16] });
       if (P) {
-        const g = P.g, ry = g.rotation.y, dx = -Math.sin(ry), dz = -Math.cos(ry), base = 3.6, frontZ = 5 + 1;
+        const g = P.g, ry = g.rotation.y, base = 3.9, frontZ = 5.2 + 1;
         const cR = Math.cos(ry), sR = Math.sin(ry), gy0 = g.position.y, plat = (lx, lz, hw, hd, top, climb = 0.5) => { const wx = g.position.x + lx * cR + lz * sR, wz = g.position.z - lx * sR + lz * cR; addPlatform(wx, wz, hw, hd, gy0 + top, ry, climb); };
-        // Imperial steps: wide upper flight to a half-landing, then the central flight down into the quad.
-        const rise = 0.2, tread = 0.36, upper = 9, lower = 9, W = 30, LW = 17;
-        for (let i = 0; i < upper; i++) { const top = base - (i + 1) * rise, zc = frontZ + i * tread + tread / 2; add(g, new THREE.BoxGeometry(W, Math.max(0.12, top), tread + 0.02), pale, 0, top / 2, zc); plat(0, zc, W / 2, tread / 2 + 0.01, Math.max(0.1, top), 0.5); }
-        const landZ = frontZ + upper * tread; add(g, new THREE.BoxGeometry(W + 0.6, 1.8, 1.8), pale, 0, 0.9, landZ + 0.9); plat(0, landZ + 0.9, (W + 0.6) / 2, 0.9, 1.8, 0.5);
-        const lowZ = landZ + 1.8;
-        for (let i = 0; i < lower; i++) { const top = 1.8 - (i + 1) * rise, zc = lowZ + i * tread + tread / 2; add(g, new THREE.BoxGeometry(LW, Math.max(0.12, top), tread + 0.02), pale, 0, top / 2, zc); plat(0, zc, LW / 2, tread / 2 + 0.01, Math.max(0.08, top), 0.5); }
-        // solid stone balustrade walls flanking the landing / lower flight, with piers and lamp standards
+        // Authentic Wilkins Imperial Steps (confirmed against Wikimedia ref photo):
+        // 1) Wide FULL-WIDTH upper flight descending from podium (3.9 m) to half-landing (1.95 m).
+        const rise = 0.195, tread = 0.34, upper = 10, lower = 10, W = 28.0, landD = 2.4;
+        for (let i = 0; i < upper; i++) {
+          const top = base - (i + 1) * rise, zc = frontZ + i * tread + tread / 2;
+          add(g, new THREE.BoxGeometry(W, Math.max(0.12, top), tread + 0.02), pale, 0, top / 2, zc);
+          plat(0, zc, W / 2, tread / 2 + 0.01, Math.max(0.1, top), 0.5);
+        }
+        // 2) Wide stone terrace landing supported by the iconic SOLID BLANK CENTRAL RETAINING WALL (inscribed plaque)
+        //    facing straight out into the quad (NO central lower flight!).
+        const landY = 1.95, landZ = frontZ + upper * tread;
+        const wallW = 19.6;
+        add(g, new THREE.BoxGeometry(W + 0.8, landY, landD), pale, 0, landY / 2, landZ + landD / 2);
+        plat(0, landZ + landD / 2, (W + 0.8) / 2, landD / 2, landY, 0.5);
+        // Solid stone parapet + recessed inscribed plaque along the centre of the terrace front
+        add(g, new THREE.BoxGeometry(wallW, 1.05, 0.48), pale, 0, landY + 0.52, landZ + landD - 0.24, true);
+        plat(0, landZ + landD - 0.24, wallW / 2, 0.24, landY + 1.05, 0.45);
+        add(g, new THREE.BoxGeometry(wallW + 0.2, 0.16, 0.62), pale, 0, landY + 1.12, landZ + landD - 0.24, true);
+        add(g, new THREE.BoxGeometry(8.5, 1.05, 0.08), std(0xc8bfa6, { roughness: 0.9 }), 0, landY * 0.55, landZ + landD + 0.02, false);
+        // 3) Twin FLANKING RETURN FLIGHTS descending LEFT and RIGHT alongside the podium face!
+        const retW = 3.2;
         for (const e of [-1, 1]) {
-          add(g, new THREE.BoxGeometry(0.55, 1.65, 2.0), pale, e * (W / 2 - 0.3), 1.8 + 0.82, landZ + 0.9, true); plat(e * (W / 2 - 0.3), landZ + 0.9, 0.275, 1.0, 3.445, 0.45);
-          add(g, new THREE.BoxGeometry(0.7, 1.3, 0.7), pale, e * (W / 2 - 0.3), 1.8 + 1.45, landZ + 0.25, true);
-          add(g, new THREE.BoxGeometry(0.55, 0.95, 3.5), pale, e * (LW / 2 - 0.28), 0.9 + 0.42, lowZ + 1.65, true); plat(e * (LW / 2 - 0.28), lowZ + 1.65, 0.275, 1.75, 1.795, 0.45);
-          add(g, new THREE.BoxGeometry(0.95, 1.35, 0.95), pale, e * (LW / 2 - 0.28), 0.67, lowZ + 3.5, true); plat(e * (LW / 2 - 0.28), lowZ + 3.5, 0.475, 0.475, 1.345, 0.45);
-          add(g, new THREE.BoxGeometry(1.1, 0.22, 1.1), pale, e * (LW / 2 - 0.28), 1.44, lowZ + 3.5, true);
-          for (const [lx, lz, by] of [[e * (LW / 2 - 0.28), lowZ + 3.5, 1.5], [e * (W / 2 - 0.3), landZ + 0.25, 3.25]]) {
-            add(g, new THREE.CylinderGeometry(0.055, 0.085, 2.6, 8), darkIron, lx, by + 1.3, lz, true);
-            add(g, new THREE.SphereGeometry(0.2, 10, 8), globe, lx, by + 2.72, lz, false);
-            add(g, new THREE.BoxGeometry(0.34, 0.09, 0.34), darkIron, lx, by + 0.08, lz, true);
+          const rx0 = e * (wallW / 2 + retW / 2);
+          // Cheek wall flanking the upper terrace return
+          add(g, new THREE.BoxGeometry(0.55, 1.15, landD + 0.3), pale, e * (W / 2 + 0.15), landY + 0.55, landZ + landD / 2, true);
+          plat(e * (W / 2 + 0.15), landZ + landD / 2, 0.275, (landD + 0.3) / 2, landY + 1.12, 0.45);
+          for (let i = 0; i < lower; i++) {
+            const top = landY - (i + 1) * rise, zc = landZ + landD + i * tread + tread / 2;
+            add(g, new THREE.BoxGeometry(retW, Math.max(0.12, top), tread + 0.02), pale, rx0, top / 2, zc);
+            plat(rx0, zc, retW / 2, tread / 2 + 0.01, Math.max(0.08, top), 0.5);
+          }
+          const lowEndZ = landZ + landD + lower * tread;
+          // Outer cheek wall & end pier with globe lamp standard
+          add(g, new THREE.BoxGeometry(0.5, 1.05, lower * tread + 0.4), pale, e * (W / 2 - 0.1), 0.9 + 0.35, landZ + landD + lower * tread / 2, true);
+          plat(e * (W / 2 - 0.1), landZ + landD + lower * tread / 2, 0.25, lower * tread / 2 + 0.2, 1.78, 0.45);
+          add(g, new THREE.BoxGeometry(0.9, 1.45, 0.9), pale, e * (wallW / 2), 0.72, landZ + landD + 0.45, true);
+          plat(e * (wallW / 2), landZ + landD + 0.45, 0.45, 0.45, 1.45, 0.45);
+          add(g, new THREE.BoxGeometry(0.85, 1.25, 0.85), pale, e * (W / 2 - 0.15), 0.62, lowEndZ + 0.35, true);
+          plat(e * (W / 2 - 0.15), lowEndZ + 0.35, 0.425, 0.425, 1.25, 0.45);
+          for (const [lx, lz, by] of [[e * (W / 2 - 0.15), lowEndZ + 0.35, 1.25], [e * (wallW / 2), landZ + landD + 0.45, 1.45], [e * (wallW / 2 - 0.1), frontZ + 0.3, base]]) {
+            add(g, new THREE.CylinderGeometry(0.055, 0.08, 2.3, 8), darkIron, lx, by + 1.15, lz, true);
+            add(g, new THREE.SphereGeometry(0.18, 10, 8), globe, lx, by + 2.42, lz, false);
+            add(g, new THREE.BoxGeometry(0.32, 0.08, 0.32), darkIron, lx, by + 0.06, lz, true);
           }
         }
-        // big panelled double door on the podium behind the columns, with a stone surround and fanlight
+        // Big panelled double door on the podium behind the columns, with a stone surround and fanlight
         const doorY = base;
         add(g, new THREE.BoxGeometry(4.0, 4.5, 0.3), std(0xd8cfb8, { roughness: 0.85 }), 0, doorY + 2.25, 0.12, false);
         add(g, new THREE.BoxGeometry(2.7, 3.7, 0.22), wood, 0, doorY + 1.85, 0.28, false);
@@ -2017,15 +2091,30 @@ await breathe(78, 'Carving stonework');
         add(g, new THREE.BoxGeometry(3.1, 0.36, 0.42), pale, 0, doorY + 4.08, 0.28, true);
         add(g, new THREE.BoxGeometry(0.32, 4.1, 0.38), pale, -1.55, doorY + 2.05, 0.24, true);
         add(g, new THREE.BoxGeometry(0.32, 4.1, 0.38), pale, 1.55, doorY + 2.05, 0.24, true);
-        // octagonal stone drum and ribbed copper dome behind the pediment
-        add(g, new THREE.CylinderGeometry(5.7, 6.2, 6.4, 8), pale, 0, P.top + 0.6, -8);
-        add(g, new THREE.CylinderGeometry(6.25, 6.25, 0.5, 8), pale, 0, P.top + 3.9, -8);
-        const dome = add(g, new THREE.SphereGeometry(6.1, 28, 14, 0, TAU, 0, PI / 2), domeMat, 0, P.top + 4.05, -8); dome.scale.y = 1.08;
-        for (let i = 0; i < 12; i++) { const rib = add(g, new THREE.TorusGeometry(6.12, 0.085, 6, 28, Math.PI), domeRib, 0, P.top + 4.05, -8, false); rib.scale.y = 1.08; rib.rotation.y = i * PI / 12; }
-        add(g, new THREE.CylinderGeometry(1.5, 1.8, 4.4, 10), pale, 0, P.top + 11.8, -8);
-        add(g, new THREE.ConeGeometry(1.7, 2.2, 8), domeMat, 0, P.top + 15.1, -8);
-        add(g, new THREE.SphereGeometry(0.45, 10, 8), M_GOLD, 0, P.top + 16.5, -8);
-        // the octagonal drum and ribbed copper dome above are modelled directly; no circular temple ring
+        // Solid masonry podium base bridging behind the portico pediment so the octagonal drum NEVER floats in mid-air.
+        // Raise drum so the dark standing-seam dome rises visibly above the pediment apex (as in Wikimedia ref photo),
+        // while staying close to EA 1 m LiDAR height (~31.7–34 m above quadGround).
+        const dz0 = -8.6, drumBase = P.top - 1.2;
+        add(g, new THREE.BoxGeometry(17.5, drumBase + 2.0, 13.0), pale, 0, (drumBase + 2.0) / 2, dz0 + 0.8, true);
+        // Octagonal stone drum with narrow vertical arched windows & standing-seam pewter-lead dome
+        add(g, new THREE.CylinderGeometry(6.4, 6.7, 5.2, 8), pale, 0, drumBase + 2.6, dz0);
+        add(g, new THREE.CylinderGeometry(6.9, 6.9, 0.48, 8), pale, 0, drumBase + 5.25, dz0);
+        for (let i = 0; i < 8; i++) {
+          const ang = (i + 0.5) * PI / 4, wx = Math.sin(ang) * 6.12, wz = dz0 + Math.cos(ang) * 6.12;
+          const wf = new THREE.Group(); wf.position.set(wx, drumBase + 2.8, wz); wf.rotation.y = ang; g.add(wf);
+          add(wf, new THREE.BoxGeometry(1.18, 2.85, 0.14), glass, 0, 0, 0, false);
+          add(wf, new THREE.BoxGeometry(1.42, 0.16, 0.22), pale, 0, 1.48, 0.04, true);
+        }
+        const domeY = drumBase + 5.4;
+        const dome = add(g, new THREE.SphereGeometry(6.55, 28, 14, 0, TAU, 0, PI / 2), domeMat, 0, domeY, dz0); dome.scale.y = 1.04;
+        for (let i = 0; i < 16; i++) { const rib = add(g, new THREE.TorusGeometry(6.58, 0.08, 6, 28, Math.PI), domeRib, 0, domeY, dz0, false); rib.scale.y = 1.04; rib.rotation.y = i * PI / 16; }
+        const lanY = domeY + 6.55 * 1.04;
+        add(g, new THREE.CylinderGeometry(1.25, 1.45, 3.0, 8), pale, 0, lanY + 1.0, dz0);
+        add(g, new THREE.ConeGeometry(1.45, 1.6, 8), domeMat, 0, lanY + 3.2, dz0);
+        add(g, new THREE.SphereGeometry(0.32, 10, 8), M_GOLD, 0, lanY + 4.15, dz0);
+        // Iconic flagpole centered behind the pediment apex
+        add(g, new THREE.CylinderGeometry(0.06, 0.09, 10.5, 6), std(0xd8d8d5, { roughness: 0.45, metalness: 0.35 }), 0, P.top + 4.4, -1.6, true);
+        add(g, new THREE.BoxGeometry(2.2, 1.35, 0.08), std(0x502c78, { roughness: 0.85 }), 1.12, P.top + 8.8, -1.6, false);
       }
     }
     // North and South Wing semicircular rotundas: curved stone bays with giant Corinthian columns, entablature and
@@ -2055,32 +2144,34 @@ await breathe(78, 'Carving stonework');
       const o = find(nm); if (!o) continue;
       let cx = 0, cz = 0; for (const q of o.p) { cx += q[0]; cz += q[1]; } cx /= o.p.length; cz /= o.p.length;
       let rad = 0; for (const q of o.p) rad = Math.max(rad, Math.hypot(q[0] - cx, q[1] - cz));
-      const ap = rad * 0.9, wallTop = o.h;
+      // Match total Observatory peak (stone drum + shallow ribbed dome) to EA 1 m LiDAR height o.h (4.1–4.4 m).
+      const ap = rad * 0.9, domeH = Math.min(1.6, rad * 0.58), wallTop = Math.max(2.2, o.h - domeH + 0.15);
       const g = group(cx, cz, 0);
-      add(g, new THREE.CylinderGeometry(rad + 0.16, rad + 0.28, 0.85, 8), std(0xb9b09a, { roughness: 0.9 }), 0, 0.42, 0, true);
-      add(g, new THREE.CylinderGeometry(rad + 0.12, rad + 0.16, 0.16, 8), pale, 0, wallTop - 0.1, 0, true);
-      // shallow octagonal dome on a stone ring with copper ribs
-      const dg = new THREE.Group(); dg.position.y = wallTop - 0.2; g.add(dg);
-      add(dg, new THREE.CylinderGeometry(rad + 0.12, rad + 0.2, 0.42, 8), pale, 0, 0.2, 0, true);
-      const dm = add(dg, new THREE.SphereGeometry(rad - 0.18, 20, 10, 0, TAU, 0, PI / 2), copper, 0, 0.4, 0); dm.scale.y = 0.95;
-      for (let i = 0; i < 8; i++) { const rib = add(dg, new THREE.TorusGeometry(rad - 0.17, 0.045, 6, 20, Math.PI), copperRib, 0, 0.4, 0, false); rib.scale.y = 0.95; rib.rotation.y = i * PI / 8; }
-      add(dg, new THREE.CylinderGeometry(0.13, 0.19, 1.25, 8), pale, 0, rad - 0.18 + 0.95, 0, true);
-      add(dg, new THREE.SphereGeometry(0.2, 8, 6), M_GOLD, 0, rad - 0.18 + 1.65, 0, false);
+      add(g, new THREE.CylinderGeometry(rad + 0.14, rad + 0.24, 0.65, 8), std(0xb9b09a, { roughness: 0.9 }), 0, 0.32, 0, true);
+      add(g, new THREE.CylinderGeometry(rad, rad + 0.08, Math.max(1.2, wallTop - 0.65), 8), pale, 0, 0.65 + Math.max(1.2, wallTop - 0.65) / 2, 0, true);
+      add(g, new THREE.CylinderGeometry(rad + 0.12, rad + 0.14, 0.14, 8), pale, 0, wallTop - 0.06, 0, true);
+      // shallow octagonal dome on a stone ring with dark weathered copper ribs
+      const dg = new THREE.Group(); dg.position.y = wallTop - 0.08; g.add(dg);
+      add(dg, new THREE.CylinderGeometry(rad + 0.1, rad + 0.16, 0.24, 8), pale, 0, 0.12, 0, true);
+      const dm = add(dg, new THREE.SphereGeometry(rad - 0.12, 20, 10, 0, TAU, 0, PI / 2), copper, 0, 0.22, 0); dm.scale.y = domeH / Math.max(0.5, rad - 0.12);
+      for (let i = 0; i < 8; i++) { const rib = add(dg, new THREE.TorusGeometry(rad - 0.11, 0.035, 6, 20, Math.PI), copperRib, 0, 0.22, 0, false); rib.scale.y = domeH / Math.max(0.5, rad - 0.12); rib.rotation.y = i * PI / 8; }
+      add(dg, new THREE.CylinderGeometry(0.1, 0.15, 0.55, 8), pale, 0, domeH + 0.42, 0, true);
+      add(dg, new THREE.SphereGeometry(0.13, 8, 6), M_GOLD, 0, domeH + 0.78, 0, false);
       // a door and windows on the faces toward the quad
       const face = (ang) => { const f = new THREE.Group(); f.rotation.y = ang; g.add(f); return f; };
       const angBase = Math.atan2(-212 - cx, -2576 - cz);
       const door = face(angBase);
-      add(door, new THREE.BoxGeometry(1.18, 2.25, 0.14), pale, 0, 0.85 + 1.12, ap + 0.02, true);
-      add(door, new THREE.BoxGeometry(0.92, 2.0, 0.16), wood, 0, 0.85 + 1.05, ap + 0.06, false);
-      add(door, new THREE.BoxGeometry(1.3, 0.16, 0.22), pale, 0, 0.85 + 2.36, ap + 0.06, true);
+      add(door, new THREE.BoxGeometry(1.08, 1.95, 0.14), pale, 0, 0.65 + 0.98, ap + 0.02, true);
+      add(door, new THREE.BoxGeometry(0.84, 1.75, 0.16), wood, 0, 0.65 + 0.9, ap + 0.06, false);
+      add(door, new THREE.BoxGeometry(1.18, 0.14, 0.2), pale, 0, 0.65 + 2.02, ap + 0.06, true);
       for (const da of [PI / 2, -PI / 2, PI]) {
         const wf = face(angBase + da);
-        const wy = 0.85 + 2.05;
-        add(wf, new THREE.BoxGeometry(1.04, 1.46, 0.14), pale, 0, wy, ap + 0.02, true);
-        add(wf, new THREE.BoxGeometry(0.78, 1.2, 0.16), glass, 0, wy, ap + 0.05, false);
-        add(wf, new THREE.BoxGeometry(0.05, 1.2, 0.18), pale, 0, wy, ap + 0.06, false);
-        add(wf, new THREE.BoxGeometry(0.78, 0.055, 0.18), pale, 0, wy, ap + 0.06, false);
-        add(wf, new THREE.BoxGeometry(1.22, 0.12, 0.24), pale, 0, wy - 0.82, ap + 0.06, true);
+        const wy = 0.65 + Math.min(1.15, (wallTop - 0.65) * 0.52);
+        add(wf, new THREE.BoxGeometry(0.96, 1.15, 0.14), pale, 0, wy, ap + 0.02, true);
+        add(wf, new THREE.BoxGeometry(0.72, 0.92, 0.16), glass, 0, wy, ap + 0.05, false);
+        add(wf, new THREE.BoxGeometry(0.045, 0.92, 0.18), pale, 0, wy, ap + 0.06, false);
+        add(wf, new THREE.BoxGeometry(0.72, 0.045, 0.18), pale, 0, wy, ap + 0.06, false);
+        add(wf, new THREE.BoxGeometry(1.1, 0.1, 0.22), pale, 0, wy - 0.64, ap + 0.06, true);
       }
     }
     // benches around the Front Quad lawn, like the dark timber benches along the paths
@@ -2340,7 +2431,9 @@ function decorate(list) {
       for (let i = 0; i < poly.length; i++) {
         const a = poly[i], c = poly[(i + 1) % poly.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 1.6) continue;
         const nx = sg * (c[1] - a[1]) / L, nz = -sg * (c[0] - a[0]) / L, tx = nz, tz = -nx, mx = (a[0] + c[0]) / 2, mz = (a[1] + c[1]) / 2;
-        const open = y0 >= 0.1 || wallOpen(b, mx + nx * 0.9, mz + nz * 0.9, 0); if (!open && y0 < 0.1) continue;
+        // Dress St Paul's as monumental Wren Baroque Portland stone: tall arched cathedral bays, pilasters & cornices (no residential flower boxes!).
+        const checkY = y1 - y0 > 6 ? Math.min(y1 - 1.5, Math.max(y0 + 1.2, 5.5)) : y0;
+        const open = b.cathedral ? (L >= 3.2) : (y0 >= 0.1 || wallOpen(b, mx + nx * 0.9, mz + nz * 0.9, checkY)); if (!open && y0 < 0.1) continue;
         // parapet with a coping stone, or a slate mansard with dormer windows
         if (mansard && pi === prisms.length - 1 && L > 4) {
           const ix = -nx * 1.5, iz = -nz * 1.5; D.quad([a[0], top, a[1]], [c[0], top, c[1]], [c[0] + ix, top + 2.6, c[1] + iz], [a[0] + ix, top + 2.6, a[1] + iz], '#4c5663');
@@ -2454,12 +2547,12 @@ function wallMaterial([map, normalMap], su, sv, mortar, grid, hue, photo) {
 const brickWall = wallMaterial([surf.pic('brick'), surf.pic('brick_n')], surf.size('brick'), surf.size('brick'), '0.66, 0.59, 0.5', '8.0, 16.0', '0.0', surf.lum('brick'));
 const stoneWall = wallMaterial(masonry(3, 6, 1024, 1024, 7, 0.13, 255), 3.0, 3.0, '0.45, 0.42, 0.37', '3.0, 6.0', '0.45');
 // glass with rooms behind it: each pane ray-casts into a little box so interiors shift as you move
-const glassMat = new THREE.MeshStandardMaterial({ color: 0x0b1014, roughness: 0.08, metalness: 0.2, vertexColors: false });
+const glassMat = new THREE.MeshStandardMaterial({ color: 0x0b1014, roughness: 0.07, metalness: 0.22, vertexColors: false });
 glassMat.onBeforeCompile = sh => {
-  sh.uniforms.uNight = facadeUniforms.uNight;
+  Object.assign(sh.uniforms, { uNight: facadeUniforms.uNight, uSky: photoSky.uniforms.uMap, uSkyTurn: photoSky.uniforms.uOffset });
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aRoom; varying vec3 vRoom; varying vec2 vF; varying vec3 vWP; varying vec3 vWN;').replace('#include <project_vertex>', '#include <project_vertex>\nvRoom = aRoom; vF = uv; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vRoom; varying vec2 vF; varying vec3 vWP; varying vec3 vWN; uniform float uNight;
+varying vec3 vRoom; varying vec2 vF; varying vec3 vWP; varying vec3 vWN; uniform float uNight, uSkyTurn; uniform sampler2D uSky;
 float rh(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float pn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); float a = mix(mix(rh(i), rh(i+vec2(1,0)), f.x), mix(rh(i+vec2(0,1)), rh(i+vec2(1,1)), f.x), f.y); p = p * 2.3 + 5.1; i = floor(p); f = fract(p); f = f*f*(3.0-2.0*f); return a * 0.65 + 0.35 * mix(mix(rh(i), rh(i+vec2(1,0)), f.x), mix(rh(i+vec2(0,1)), rh(i+vec2(1,1)), f.x), f.y); }`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 {
@@ -2498,17 +2591,18 @@ float pn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); float a
   float curtain = step(shop, 0.5) * step(0.5, rh(id + 9.1)) * step(0.17 + 0.035 * sin(vF.y * 2.1 + k * 6.0), abs(fract(cell.x) - 0.5));
   vec3 cloth = k2 < 0.5 ? vec3(0.78, 0.72, 0.58) : vec3(0.7, 0.72, 0.74);
   c = mix(c, cloth * (0.86 + 0.07 * sin(vF.x * 31.0) + 0.05 * sin(vF.x * 13.0 + 1.7)), curtain); c = mix(c, vec3(0.84, 0.79, 0.66), blind);
-  float amb = mix(0.34 + shop * 0.22, lit * mix(1.0, 0.62, shop) + 0.03, uNight);
-  vec3 R = reflect(V, N); float fres = 0.15 + 0.65 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 3.0);
-  vec3 sky = mix(vec3(0.20, 0.19, 0.17), vec3(0.55, 0.70, 0.85), smoothstep(-0.12, 0.3, R.y));
-  sky += 0.22 * smoothstep(0.55, 0.9, sin(R.x * 7.0 + vWP.x * 0.35) * sin(R.y * 9.0 + vWP.y * 0.5 + vWP.z * 0.3));
-  // the roofline and windows of the terrace across the street
-  { float along = dot(R.xz, T.xz) * 9.0 + dot(vWP.xz, T.xz) * 0.55, roof = 0.2 + 0.11 * rh(vec2(floor(along / 3.0), 4.0)), built = 1.0 - smoothstep(roof - 0.006, roof + 0.006, R.y);
+  float amb = mix(0.14 + shop * 0.2, lit * mix(1.05, 0.72, shop) + 0.015, uNight);
+  vec3 tint = mix(vec3(1.0), rh(id + 2.7) < 0.72 ? vec3(1.18, 0.88, 0.56) : vec3(0.84, 0.94, 1.15), uNight * lit);
+  vec3 R = reflect(V, N); float fres = 0.14 + 0.76 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 3.0);
+  // Sample the real photographed sky so windows reflect authentic London clouds & light instead of flat sine waves.
+  vec2 suv = vec2(atan(R.z, R.x) / 6.2831853 + uSkyTurn, asin(clamp(R.y, 0.02, 1.0)) / 3.1415927 + 0.5);
+  vec3 se = pow(texture2D(uSky, suv).rgb, vec3(2.2));
+  vec3 sky = min(se / max(1.0 - se, vec3(0.0163)), vec3(3.0));
+  // Subtle silhouette of the terrace across the street
+  { float along = dot(R.xz, T.xz) * 9.0 + dot(vWP.xz, T.xz) * 0.55, roof = 0.18 + 0.11 * rh(vec2(floor(along / 3.0), 4.0)), built = 1.0 - smoothstep(roof - 0.008, roof + 0.008, R.y);
     vec2 wc = vec2(along * 2.2, R.y * 34.0 + vWP.y * 0.8); float pane = step(0.32, fract(wc.x)) * step(0.36, fract(wc.y));
-    sky = mix(sky, mix(vec3(0.34, 0.30, 0.24), vec3(0.09, 0.11, 0.13), pane), built * step(-0.06, R.y) * 0.85); }
-  float billow = pn2(R.xz / max(R.y + 0.2, 0.08) * 2.2 + vWP.xz * 0.012);
-  sky = mix(sky, vec3(1.15, 1.12, 1.08), smoothstep(0.52, 0.8, billow) * smoothstep(0.16, 0.34, R.y) * 0.75);
-  totalEmissiveRadiance += mix(c * amb * 1.15, sky * 1.35 * (1.0 - uNight * 0.93), fres);
+    sky = mix(sky, mix(vec3(0.24, 0.21, 0.17), vec3(0.06, 0.07, 0.08), pane) * mix(1.0, 0.25, uNight), built * step(-0.08, R.y) * 0.78); }
+  totalEmissiveRadiance += mix(c * tint * amb, sky * mix(1.15, 0.22, uNight), fres);
 }`);
 };
 const kit = createDetailKit({ glassMat, wetMats, surf }), city = kit.city;
@@ -2546,7 +2640,9 @@ function fullFacades(list) {
         const at = (u, y, d = 0) => [a[0] + tx * (u - ua) - nx * d, b.base + y, a[1] + tz * (u - ua) - nz * d];
         const panel = (u0, u1, v0, v1, d = 0, col = k, M = W) => { if (u1 - u0 > 0.004 && v1 - v0 > 0.004) wq(M, [at(u0, v0, d), at(u1, v0, d), at(u1, v1, d), at(u0, v1, d)], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], N3, col); };
         const slab = (u, y, out, w, h, dp, hex) => { const p = at(u, y, -out); D.box(p[0], p[1], p[2], tx, tz, nx, nz, w, h, dp, hex); };
-        const open = y0 >= 0.1 || wallOpen(b, mx + nx * 0.9, mz + nz * 0.9, 0);
+        // Dress St Paul's as monumental Wren Baroque Portland stone: tall arched cathedral bays, pilasters & cornices (no residential flower boxes!).
+        const checkY = y1 - y0 > 6 ? Math.min(y1 - 1.5, Math.max(y0 + 1.2, 5.5)) : y0;
+        const open = b.cathedral ? (L >= 3.2) : (y0 >= 0.1 || wallOpen(b, mx + nx * 0.9, mz + nz * 0.9, checkY));
         // one kit part, standing on this wall: u along it, v up it, d out from its face
         const put = (mod, u, v, d = 0, sx = 1, sy = 1, sz = 1, c = cols) => K.place(mod, at(u, v, -d), tx, tz, sx, sy, sz, c);
         // Windows and surrounds use a handful of canonical module sizes and scale to the exact opening through the
@@ -2558,6 +2654,27 @@ function fullFacades(list) {
         const street = y0 < 0.1 && open && onRoad(mx + nx * 5, mz + nz * 5, 4.5), g0 = hAt(mx, mz) - b.base;
         const bayC = modern ? 1.6 : strongTy ? (({ narrow: 2.7, regular: 3.3, wide: 4.0 })[tr.bay] || 3.3) : 3.3;
         const plan = y0 < 0.1 && open && !service ? shopPlan(b, pi, i, lo, hi, ua, uc) : null, shops = !!plan, gnb = bayCount(L, 3.3), gcw = L / (gnb || 1);
+        if (b.cathedral && open && L > 3.2 && y1 - y0 > 8) {
+          // Wren's two-order Portland stone cathedral elevation: coupled pilasters, tall arched dark-leaded bays, entablature & parapet.
+          const bn = Math.max(1, Math.round(L / 6.2)), bw = L / bn, midY = 16.5;
+          const colStone = { ...cols, trim: C3('#e4dbc6'), paint: C3('#dfd6c0') };
+          if (y0 < midY && y1 > midY) put(city.moulding('cornice'), (lo + hi) / 2, midY, 0.12, L + 0.3, 1.25, 1.35, colStone);
+          if (y1 > 20) put(city.moulding('cornice'), (lo + hi) / 2, y1 - 0.85, 0.16, L + 0.4, 1.45, 1.55, colStone);
+          for (let j = 0; j < bn; j++) {
+            const um = lo + (j + 0.5) * bw, pL = lo + j * bw + 0.35;
+            if (j > 0) for (const [t0, t1] of (y0 < midY && y1 > midY ? [[Math.max(y0, 0.5), midY - 0.6], [midY + 0.9, y1 - 1.0]] : [[Math.max(y0, 0.5), y1 - 1.0]])) {
+              if (t1 - t0 > 3) { put(city.pil(), pL - 0.45, t0, 0.14, 1.3, t1 - t0, 1.6, colStone); put(city.pil(), pL + 0.45, t0, 0.14, 1.3, t1 - t0, 1.6, colStone); }
+            }
+            for (const [w0, w1] of (y0 < midY && y1 > midY ? [[4.5, 12.8], [19.2, Math.min(27.5, y1 - 2.4)]] : [[Math.max(y0 + 2.5, 4.5), y1 - 2.4]])) {
+              if (w1 - w0 < 3.5) continue;
+              const ww = Math.min(2.2, bw * 0.38);
+              put(city.surround(ww, w1 - w0, 'gothic'), um, w0, 0.14, 1, 1, 1, colStone);
+              gq([at(um - ww / 2, w0, -0.06), at(um + ww / 2, w0, -0.06), at(um + ww / 2, w1, -0.06), at(um - ww / 2, w1, -0.06)], [[0, w0], [ww, w0], [ww, w1], [0, w1]], N3, [99, 0, 0]);
+            }
+          }
+          panel(lo, hi, bot, y1);
+          continue;
+        }
         // rows of openings: [bottom, top, list of [u0, u1, kind]]
         const rows = [], nb = bayCount(L, bayC), cw = L / (nb || 1), ch = modern ? 3.6 : 3.5, wx = modern ? [0.03, 0.94] : [0.3, 0.7], wy = modern ? [0.28, 0.92] : [0.3, 0.86];
         const ground = (shops || (!modern && !plain)) && y0 < 0.1;
@@ -2638,8 +2755,8 @@ function fullFacades(list) {
         // front doors with their columned hoods, and railings along the area in front
         if (!plan && street && !plain && !civic && y0 < 0.1) for (let k2 = 0; k2 < gnb; k2 += 2) { const u = lo + (k2 + 0.5) * gcw, p = at(u, 0), yy = Math.max(hAt(p[0] + nx, p[2] + nz), b.base) - b.base; if (gcw >= 2.2) put(city.houseDoor(), u, yy + 0.02, 0, Math.min(1, gcw / 2.5));
           if (!modern) for (let r = 1.35; r < gcw * 1.5; r += 1.0) { if (u + r + 0.5 > hi) break; const q = at(u + r, 0, -0.85); if (onRoad(q[0], q[2], 0.05)) break; K.place(city.areaRail(), [q[0], hAt(q[0], q[2]) + 0.02, q[2]], tx, tz, 1, 1, 1, cols); } }
-        // gutters, downpipe hoppers, wall lamps and hanging signs
-        if (shops && L > 6 && b.seed % 2) { const u = lo + 0.9; slab(u + 0.0, 3.95, 0.55, 0.07, 0.07, 1.0, '#1b1d1f'); const p = at(u, 3.45, -0.75); D.box(p[0], p[1], p[2], nx, nz, tx, tz, 0.62, 0.7, 0.07, hung, true); D.box(p[0], p[1], p[2], nx, nz, tx, tz, 0.5, 0.56, 0.09, '#d9b865', true); D.box(p[0], p[1], p[2], nx, nz, tx, tz, 0.4, 0.46, 0.11, hung, true); }
+        // gutters, downpipe hoppers, wall lamps and hanging signs (placed on the pier edge clear of shop fascia text)
+        if (shops && L > 6 && b.seed % 2) { const u = lo + 0.16; slab(u + 0.0, 4.45, 0.55, 0.07, 0.07, 1.0, '#1b1d1f'); const p = at(u, 4.02, -0.78); D.box(p[0], p[1], p[2], nx, nz, tx, tz, 0.62, 0.68, 0.07, hung, true); D.box(p[0], p[1], p[2], nx, nz, tx, tz, 0.5, 0.54, 0.09, '#d9b865', true); D.box(p[0], p[1], p[2], nx, nz, tx, tz, 0.4, 0.44, 0.11, hung, true); }
         if (street && L > 8) for (let u = lo + 3.3; u < hi - 2; u += 9.9) put(city.sconce(), lo + Math.round((u - lo) / cw) * cw, 2.85);
       }
     }
@@ -2869,7 +2986,8 @@ const nameGrid = new Map();
 
 // ---------- road wear and paint: manholes, drains, red bus lanes, stop lines ----------
 (function roadDetail() {
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  wetMats.push(mat);
   function paint(list) {
     const D = soupBuilder();
     for (const r of list) { if (r.w < 6 || r.br) continue; const p = r.p, hw = r.w / 2;
@@ -3843,16 +3961,17 @@ const named = buildings.filter(b => b.n && b.h > 8 && b.p.length).map(b => { let
 
 // ---------- life and weather: pigeons, gulls over the river, rain, and the sound of it ----------
 const rainU = { uTime: { value: 0 }, uCam: { value: new THREE.Vector3() } };
-const rainMesh = (() => { const N = 7000, P = new Float32Array(N * 6), E = new Float32Array(N * 2);
-  for (let i = 0; i < N; i++) { const x = rand() * 56, y = rand() * 30, z = rand() * 56; P.set([x, y, z, x, y, z], i * 6); E[i * 2 + 1] = 1; }
+const rainMesh = (() => { const N = 9500, P = new Float32Array(N * 6), E = new Float32Array(N * 2);
+  for (let i = 0; i < N; i++) { const x = rand() * 52, y = rand() * 28, z = rand() * 52; P.set([x, y, z, x, y, z], i * 6); E[i * 2 + 1] = 1; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('aEnd', new THREE.BufferAttribute(E, 1));
   const m = new THREE.LineSegments(g, new THREE.ShaderMaterial({ uniforms: rainU, transparent: true, depthWrite: false,
-    vertexShader: 'uniform float uTime; uniform vec3 uCam; attribute float aEnd; varying float vA; void main(){ vec3 p = position; float speed = 17.0 + fract(position.x * 7.13) * 6.0; p.y = mod(position.y - uTime * speed, 30.0) - 12.0 + uCam.y; p.x = mod(position.x - uCam.x, 56.0) - 28.0 + uCam.x; p.z = mod(position.z - uCam.z, 56.0) - 28.0 + uCam.z; p.y += aEnd * 0.55; p.x += aEnd * 0.07; vA = (1.0 - aEnd * 0.8) * smoothstep(0.8, 3.0, distance(p, uCam)); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
-    fragmentShader: 'varying float vA; void main(){ gl_FragColor = vec4(0.72, 0.79, 0.86, vA * 0.42); }' }));
+    vertexShader: 'uniform float uTime; uniform vec3 uCam; attribute float aEnd; varying float vA; void main(){ vec3 p = position; float speed = 20.0 + fract(position.x * 7.13) * 7.0; p.y = mod(position.y - uTime * speed, 28.0) - 10.0 + uCam.y; p.x = mod(position.x - uCam.x, 52.0) - 26.0 + uCam.x; p.z = mod(position.z - uCam.z, 52.0) - 26.0 + uCam.z; p.y += aEnd * 0.85; p.x += aEnd * 0.11; vA = (1.0 - aEnd * 0.72) * smoothstep(0.6, 2.5, distance(p, uCam)); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
+    fragmentShader: 'varying float vA; void main(){ gl_FragColor = vec4(0.78, 0.84, 0.90, vA * 0.62); }' }));
   m.frustumCulled = false; m.visible = false; scene.add(m); return m; })();
 function setWet(r) {
   rainMesh.visible = r; wetU.value = r ? 1 : 0;
-  for (const m of wetMats) { const u = m.userData; if (!u.dry) u.dry = [m.roughness, m.color.clone()]; m.roughness = r ? u.dry[0] * 0.68 : u.dry[0]; if (u.env === undefined) u.env = m.envMapIntensity; m.envMapIntensity = r ? u.env * 0.45 : u.env; m.color.copy(u.dry[1]).multiplyScalar(r ? 0.68 : 1); }
+  // Wet London stone & asphalt darken in albedo, drop sharply in roughness, and BOOST sky/lamp Fresnel reflections.
+  for (const m of wetMats) { const u = m.userData; if (!u.dry) u.dry = [m.roughness, m.color.clone()]; m.roughness = r ? Math.max(0.18, u.dry[0] * 0.42) : u.dry[0]; if (u.env === undefined) u.env = m.envMapIntensity; m.envMapIntensity = r ? Math.max(1.4, u.env * 1.65) : u.env; m.color.copy(u.dry[1]).multiplyScalar(r ? 0.64 : 1); }
   for (const p of peds) if (p.brolly) p.brolly.visible = r;
 }
 const birdGeo = parts => { const P = [], N = [], C = [], col = new THREE.Color(); for (const [g, hex] of parts) { const n = g.index ? g.toNonIndexed() : g; col.set(hex); P.push(...n.attributes.position.array); N.push(...n.attributes.normal.array); for (let i = 0; i < n.attributes.position.count; i++) C.push(col.r, col.g, col.b); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); return g; };
@@ -3934,11 +4053,12 @@ function applyAtmosphere() {
   const photo = styleU.value ? null : v ? 'night' : r ? 'rain' : 'day';
   photoSky.mesh.visible = !!photo; sky.visible = !photo; if (photo) photoSky.use(photo); scene.environment = photo ? photoSky.env[photo] : paintedEnv;
   tilt.uniforms.uSoft.value = styleU.value;
-  facadeUniforms.uNight.value = v ? 1 : r ? 0.22 : 0; lampHeadMat.emissiveIntensity = v ? 4 : r ? 1.4 : 0; headlight.intensity = v ? 40 : r ? 14 : 0;
-  bloom.strength = v ? 0.5 : 0.12; bloom.threshold = v ? 0.8 : 1.0; renderer.toneMappingExposure = v ? 1.38 : r ? 0.92 : 0.82;
+  facadeUniforms.uNight.value = v ? 1 : r ? 0.22 : 0; lampHeadMat.emissiveIntensity = v ? 6.5 : r ? 2.0 : 0; headlight.intensity = v ? 48 : r ? 16 : 0;
+  bloom.strength = v ? 0.55 : 0.12; bloom.threshold = v ? 0.75 : 1.0; renderer.toneMappingExposure = v ? 1.08 : r ? 0.90 : 0.82;
   if (clearDay) { sun.intensity = 6.6; sun.color.set(0xffdcb0); hemi.intensity = 0.46; hemi.color.set(0xd0d9ea); hemi.groundColor.set(0xa8906c); scene.environmentIntensity = 0.9; hemi.intensity = 0.22; renderer.toneMappingExposure = 0.62; scene.fog.color.copy(photoSky.horizon('day')); scene.fog.near = 320; scene.fog.far = VIEW(3100, 4000); }
-  if (photo && v) { scene.environmentIntensity = 1.4; hemi.intensity = 1.25; hemi.color.set(0x55648c); hemi.groundColor.set(0x6a4a30); sun.intensity = 0.5; renderer.toneMappingExposure = 1.6; scene.fog.color.setRGB(0.034, 0.028, 0.032); }
-  if (photo && r && !v) { sun.intensity = 0.7; hemi.intensity = 0.35; scene.environmentIntensity = 1.25; scene.fog.color.copy(photoSky.horizon('rain')); }
+  // Moody nocturnal London: deep cool-blue ambient balanced against strong warm streetlamps & lit windows.
+  if (photo && v) { scene.environmentIntensity = 0.42; hemi.intensity = 0.34; hemi.color.set(0x3a4d78); hemi.groundColor.set(0x3b2a1c); sun.intensity = 0.28; renderer.toneMappingExposure = 1.08; scene.fog.color.setRGB(0.022, 0.024, 0.036); }
+  if (photo && r && !v) { sun.intensity = 0.65; hemi.intensity = 0.38; scene.environmentIntensity = 1.35; scene.fog.color.copy(photoSky.horizon('rain')); }
   // Fully fogged geometry is invisible: pull camera.far to just beyond the fog and scale the sky domes to fit inside
   // it, so rain/night views skip whole far cells instead of transforming and rasterising them.
   const far = Math.min(6000, scene.fog.far + 60); camera.far = far; camera.updateProjectionMatrix();
@@ -4750,7 +4870,7 @@ function listWalls(x0, z0, x1, z1) { const out = [];
 function note(text) { $('note').textContent = text; $('note').classList.add('on'); noteT = 2.4; }
 let gameG = null;
 { const G = { THREE, scene, camera, renderer, data, roads, buildings, layers: A.layers, player, cars, peds, mapImg, MAPH, MS, WORLD, LAT0, LON0, rand, clamp, angDiff, bbox, closestOnSeg, K, joy, mergeMeshes,
-    hAt, groundAt, buildingAt, inWaterRaw, onRoad, roadGap, collide, clearLine, nudge, hurt, reach, big, burst, tone, note, animate: (m, v, dt) => animPerson(m, v, dt, false), place, teleport, place,
+    hAt, groundAt, buildingAt, inWaterRaw, onRoad, roadGap, collide, clearLine, nudge, hurt, reach, big, burst, tone, note, animate: (m, v, dt) => animPerson(m, v, dt, false), teleport, place,
     get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; lastLook = now; }, get camPitch() { return camPitch; }, set camPitch(v) { camPitch = v; }, get night() { return night; },
 
 

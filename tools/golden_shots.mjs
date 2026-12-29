@@ -1,6 +1,6 @@
 // Repeatable golden screenshots of the built game (westminster/game.html) for visual regression checks.
-// Usage: node tools/golden_shots.mjs [--out shots/latest] [--page game.html] [--only whitehall,square]
-//        [--compare shots/baseline] [--threshold 0.97]
+// Usage: node tools/golden_shots.mjs [--out shots/latest] [--page game.html] [--set classic|extra|all]
+//        [--extra] [--all] [--only whitehall,square] [--compare shots/baseline] [--threshold 0.97]
 // Output defaults to shots/latest (git-ignored).
 // With --compare, each shot is compared to <dir>/<name>.png with ffmpeg's ssim filter
 // (set FFMPEG_PATH or have ffmpeg on PATH / in /opt/homebrew/bin) and the script exits non-zero
@@ -23,8 +23,10 @@ const getOpt = (name, fallback) => {
   return v;
 };
 
+const hasFlag = name => args.includes(name);
+
 // Fixed camera spots, same as tools/probe.js: [x, dy, z, targetX, targetY, targetZ].
-const ALL_VIEWS = {
+const CLASSIC_VIEWS = {
   whitehall: [316, 5, -250, 305, 8, -420],
   square: [250, 8, 80, 380, 8, 120],
   trafalgar: [150, 14, -640, 200, 10, -760],
@@ -35,6 +37,27 @@ const ALL_VIEWS = {
   along: [312, 4, -290, 308, 8, -420],
   soho: [-100, 3, -500, 100, 6, -450],
 };
+// Extra landmark, weather, and lighting views (opt-in via --extra, --all, --set, or --only).
+const EXTRA_VIEWS = {
+  ucl_quad: { cam: [-237.38, 1.7, -2555.7, -200.772, 11, -2580.12] },
+  ucl_steps: { cam: [-217.828, 1.7, -2568.7425, -205.764, 10.5, -2576.79] },
+  ucl_cruciform: { cam: [-256, 1.8, -2544, -300, 10, -2517.5] },
+  st_pauls: { cam: [2198, 2.5, -1315, 2231, 34, -1380] },
+  parliament_river: { cam: [670, 9, 250, 440, 22, 170], player: [725, 260] },
+  soho_dean: {
+    cam: [-83.8, 1.75, -1294.8, -102.89983920245619, 6.5, -1333.5236146630016],
+    player: [-83.8, -1294.8],
+    simSec: 3.0,
+  },
+  whitehall_rain: { cam: [315, 2, -265, 307, 8, -420], player: [315, -265], rain: true, simSec: 3.0 },
+  whitehall_night: { cam: [315, 2, -265, 307, 8, -420], player: [315, -265], night: true, simSec: 3.0 },
+};
+const ALL_VIEWS = { ...CLASSIC_VIEWS, ...EXTRA_VIEWS };
+const VIEW_SETS = {
+  classic: CLASSIC_VIEWS,
+  extra: EXTRA_VIEWS,
+  all: ALL_VIEWS,
+};
 const VIEWPORT = { width: 1152, height: 720 };
 const SETTLE_FRAMES = 8;
 
@@ -44,13 +67,18 @@ const compareDir = getOpt('--compare', '') ? path.resolve(root, getOpt('--compar
 const threshold = Number(getOpt('--threshold', '0.97'));
 if (!Number.isFinite(threshold)) { console.error('--threshold must be a number'); process.exit(1); }
 
+const setName = getOpt('--set', hasFlag('--all') ? 'all' : hasFlag('--extra') ? 'extra' : 'classic');
+if (!(setName in VIEW_SETS)) {
+  console.error(`unknown --set "${setName}" (expected: ${Object.keys(VIEW_SETS).join(', ')})`);
+  process.exit(1);
+}
 const onlyRaw = getOpt('--only', '');
-let viewNames = Object.keys(ALL_VIEWS);
+let viewNames = Object.keys(VIEW_SETS[setName]);
 if (onlyRaw) {
   const wanted = onlyRaw.split(',').map(s => s.trim()).filter(Boolean);
   const unknown = wanted.filter(n => !(n in ALL_VIEWS));
   if (unknown.length) { console.error(`unknown view(s): ${unknown.join(', ')} (known: ${Object.keys(ALL_VIEWS).join(', ')})`); process.exit(1); }
-  viewNames = viewNames.filter(n => wanted.includes(n));
+  viewNames = Object.keys(ALL_VIEWS).filter(n => wanted.includes(n));
 }
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.json': 'application/json', '.js': 'text/javascript', '.mjs': 'text/javascript', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.css': 'text/css' };
@@ -113,24 +141,49 @@ try {
     views: [],
   };
 
+  let envDirty = false;
   for (let i = 0; i < viewNames.length; i++) {
     const name = viewNames[i];
     const v = ALL_VIEWS[name];
-    await page.evaluate(([c, frames]) => {
+    const spec = Array.isArray(v) ? { cam: v } : v;
+    const resetEnv = envDirty;
+    await page.evaluate(([s, frames, clearEnv]) => {
       const g = window.__game;
-      g.sim(0.5);
-      const [x, dy, z, tx, ty, tz] = c;
+      const [x, dy, z, tx, ty, tz] = s.cam;
+      if (s.player) {
+        const [px, pz] = s.player;
+        g.teleport(px, pz, Math.atan2(tx - x, tz - z));
+      }
+      g.sim(s.simSec ?? 0.5);
       g.view([x, g.hAt(x, z) + dy, z, tx, g.hAt(tx, tz) + ty, tz]);
+      if (clearEnv || s.night || s.rain) {
+        g.setNight(!!s.night);
+        g.setRain(!!s.rain);
+        if (s.night) g.auto && (g.auto.pauseNight = 120);
+        if (s.rain) g.auto && (g.auto.pauseRain = 120);
+      }
+      if (s.player) {
+        document.getElementById('big')?.classList.remove('on');
+        document.getElementById('toast')?.classList.remove('on');
+      }
       g.stream(5000, 5000, 1e9); // unload the previous spot first, like tools/probe.js
       g.stream((x + tx) / 2, (z + tz) / 2, 1e9);
-      for (let f = 0; f < frames; f++) g.bench(1); // warm shaders and finish uploads
-    }, [v, SETTLE_FRAMES]);
+      for (let f = 0; f < frames; f++) {
+        if (clearEnv || s.night || s.rain) {
+          g.setNight(!!s.night);
+          g.setRain(!!s.rain);
+          document.getElementById('big')?.classList.remove('on');
+        }
+        g.bench(1); // warm shaders and finish uploads
+      }
+    }, [spec, SETTLE_FRAMES, resetEnv]);
+    envDirty = !!(spec.night || spec.rain);
     const file = `${name}.png`;
     const filePath = path.join(outDir, file);
     await page.screenshot({ path: filePath, type: 'png' });
     const bytes = (await stat(filePath)).size;
     manifest.views.push({ name, file });
-    console.log(`[${i + 1}/${viewNames.length}] ${name.padEnd(11)} saved ${file} (${Math.round(bytes / 1024)} KB)`);
+    console.log(`[${i + 1}/${viewNames.length}] ${name.padEnd(18)} saved ${file} (${Math.round(bytes / 1024)} KB)`);
   }
 
   await writeFile(path.join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
@@ -143,7 +196,7 @@ try {
       console.log('\nffmpeg not found (checked FFMPEG_PATH, /opt/homebrew/bin and PATH) — skipping comparison.');
     } else {
       console.log(`\nSSIM vs ${path.relative(root, compareDir) || '.'} (threshold ${threshold})`);
-      console.log('view'.padEnd(14) + 'ssim'.padStart(10) + '  result  notes');
+      console.log('view'.padEnd(18) + 'ssim'.padStart(10) + '  result  notes');
       for (const { name, file } of manifest.views) {
         const cur = path.join(outDir, file);
         const ref = path.join(compareDir, file);
@@ -160,7 +213,7 @@ try {
         const pass = ssim !== null && ssim >= threshold;
         if (!pass) failed++;
         const ssimText = ssim === null ? '—' : ssim.toFixed(6);
-        console.log(name.padEnd(14) + ssimText.padStart(10) + '  ' + (pass ? 'PASS' : 'FAIL').padEnd(8) + note);
+        console.log(name.padEnd(18) + ssimText.padStart(10) + '  ' + (pass ? 'PASS' : 'FAIL').padEnd(8) + note);
       }
     }
   }
