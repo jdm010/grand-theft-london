@@ -1,0 +1,7 @@
+Poly Haven 3D Models (CC0 1.0 Universal Public Domain Dedication)
+https://polyhaven.com/models
+
+Included model IDs (optimized 1k glTF + WebP textures):
+- street_lamp_01          https://polyhaven.com/a/street_lamp_01
+- painted_wooden_bench    https://polyhaven.com/a/painted_wooden_bench
+- outdoor_table_chair_set_01  https://polyhaven.com/a/outdoor_table_chair_set_01

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { Water } from 'three/examples/jsm/objects/Water.js';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
@@ -14,6 +15,7 @@ import { N8AOPass } from 'n8ao';
 import { SmoothPass, UpscalePass } from './taa.js';
 import { createDetailLevels } from './lod.js';
 import { loadPeople, createPeopleKit } from './people.js';
+import { loadProps } from './props.js';
 import { loadVehicles, createVehicleKit } from './vehicles.js';
 import { createDetailKit } from './detail.js';
 import { loadSkies, createSkyKit } from './skies.js';
@@ -126,7 +128,7 @@ async function loadBakedFacades() {
   }
   catch (e) { try { return await gunzip('whitehall-facades.json.gz'); } catch (e2) { return null; } }
 }
-async function loadAssets() { const [people, vehicles, surfaces, skies, layers, facades] = await Promise.all([loadPeople(getJSON, PHONE ? 512 : 0), loadVehicles(getJSON), loadSurfaces(getJSON, PHONE ? 512 : 0), loadSkies(getJSON, PHONE ? 1024 : 0), loadLayers(), loadBakedFacades()]); return { people, vehicles, surfaces, skies, layers, facades }; }
+async function loadAssets() { const [people, vehicles, surfaces, skies, layers, facades, props] = await Promise.all([loadPeople(getJSON, PHONE ? 512 : 0), loadVehicles(getJSON), loadSurfaces(getJSON, PHONE ? 512 : 0), loadSkies(getJSON, PHONE ? 1024 : 0), loadLayers(), loadBakedFacades(), (PHONE || window.MAP_DATA) ? Promise.resolve({ lamp: null, bench: null, cafe: null }) : loadProps('models')]); return { people, vehicles, surfaces, skies, layers, facades, props }; }
 
 async function init(data, A) {
 const surf = createSurfaceKit(A.surfaces);
@@ -1326,10 +1328,11 @@ const PUDDLE = (xz, mask) => `#include <emissivemap_fragment>
     vec2 skyUv = vec2(atan(Vw.z, Vw.x) / 6.2831853 + uSkyTurn, clamp(asin(clamp(Vw.y, 0.05, 0.98)) / 3.1415927 + 0.5 + ring * 0.025, 0.0, 1.0));
     vec3 skyE = pow(texture2D(uSky, skyUv).rgb, vec3(2.2));
     vec3 skyRef = min(skyE / max(1.0 - skyE, vec3(0.0163)), vec3(3.0));
-    diffuseColor.rgb *= 1.0 - (0.28 * ${mask} + pud * 0.34);
-    roughnessFactor = mix(roughnessFactor, mix(0.28, 0.06, pud), ${mask});
-    totalEmissiveRadiance += skyRef * (graze * (0.14 + pud * 0.55) + pud * 0.08 + max(0.0, ring) * pud * 0.06);
+    diffuseColor.rgb *= 1.0 - (0.34 * ${mask} + pud * 0.36);
+    roughnessFactor = mix(roughnessFactor, mix(0.24, 0.05, pud), ${mask});
+    totalEmissiveRadiance += skyRef * (graze * (0.06 + pud * 0.22) + pud * 0.04 + max(0.0, ring) * pud * 0.04);
   }`;
+let terrainMask = null, terrainSpan = 0;
 (function terrain() {
   const span = (HG.n - 1) * HG.step, S = PHONE ? 2048 : 4096, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), k = S / span;
   g.fillStyle = '#000'; g.fillRect(0, 0, S, S);
@@ -1339,6 +1342,7 @@ const PUDDLE = (xz, mask) => `#include <emissivemap_fragment>
   for (const r of roads) { if (r.w < 5 || r.br) continue; g.lineWidth = r.w * 0.85 * k; g.beginPath(); r.p.forEach((q, i) => g[i ? 'lineTo' : 'moveTo']((q[0] - HG.x0) * k, (q[1] - HG.x0) * k)); g.stroke(); }
   fill(data.w, '#0f0');
   const mask = new THREE.CanvasTexture(c); mask.flipY = false; mask.anisotropy = 4;
+  terrainMask = mask; terrainSpan = span;
   // Baked ground ambient occlusion + sky visibility (tools/bake_ground_ao.py): 8 m byte grid, sampled once per fragment.
   const aoL = A.layers && A.layers.ao; let aoTex;
   if (aoL && aoL.data) { const bin = atob(aoL.data), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); aoTex = new THREE.DataTexture(bytes, aoL.n, aoL.n, (aoL.channels || 1) >= 2 ? THREE.RGFormat : THREE.RedFormat, THREE.UnsignedByteType); aoTex.unpackAlignment = 1; }
@@ -1426,18 +1430,175 @@ const water = new Water(new THREE.PlaneGeometry(14000, 14000), {
 });
 water.rotation.x = -PI / 2; water.position.y = data.th;
 water.material.uniforms.size.value = 3.0;
+let wetRefl = null;
 const origWaterBefore = water.onBeforeRender;
 water.onBeforeRender = function(r, s, cam, g, m, grp) {
-  // Only render the planar reflection pass when near the Thames plane and skip recursive/hidden passes
+  // Only render the planar reflection pass when the river is close or visible from elevation (skips hidden inland passes)
   if (Math.abs(cam.position.y - data.th) > 260) return;
-  const nearRiver = inWaterRaw(cam.position.x, cam.position.z) || byThames(cam.position.x, cam.position.z, 260);
+  const cx = cam.position.x, cz = cam.position.z;
+  const nearRiver = inWaterRaw(cx, cz) || byThames(cx, cz, 105) || (byThames(cx, cz, 240) && cam.position.y - hAt(cx, cz) > 16);
   if (!nearRiver) return;
-  // Temporarily sync renderer.toneMapping off? Water samples raw linear/sRGB reflection target directly — keep safe:
+  const wetWas = wetRefl && wetRefl.visible; if (wetRefl) wetRefl.visible = false;
+  // Hide tiny street-level props, inland facade mullions, pedestrians, hero prop pools & high-poly leaf trees during the
+  // rippled 512×512 Thames reflection pass; Parliament, towers, bridges, buses, South Bank & sky stay fully reflected.
+  const hidden = [];
+  for (let i = 0; i < culls.length; i++) { const c = culls[i]; if (c.o && c.o.visible && (c.range || 0) < 900) { c.o.visible = false; hidden.push(c.o); } }
+  for (let i = 0; i < lazy.length; i++) { const l = lazy[i]; if (l.objs && l.kind === 'fullfacade') for (let j = 0; j < l.objs.length; j++) { const o = l.objs[j]; if (o && o.visible) { o.visible = false; hidden.push(o); } } }
+  if (window.__heroLampPool) for (const p of window.__heroLampPool.parts) if (p.im.visible) { p.im.visible = false; hidden.push(p.im); }
+  for (let i = 0; i < treeChunks.length; i++) { const t = treeChunks[i]; if (t.visible) { t.visible = false; hidden.push(t); } }
+  for (let i = 0; i < peds.length; i++) { const pm = peds[i] && peds[i].m; if (pm && pm.visible) { pm.visible = false; hidden.push(pm); } }
+  // Disable toneMapping during planar reflection render so HalfFloat target stores raw linear HDR values
   const oldTM = r.toneMapping; r.toneMapping = THREE.NoToneMapping;
   origWaterBefore.call(this, r, s, cam, g, m, grp);
   r.toneMapping = oldTM;
+  for (let i = 0; i < hidden.length; i++) hidden[i].visible = true;
+  if (wetRefl) wetRefl.visible = wetWas;
 };
 scene.add(water);
+// Half-res wet-road planar reflection pass (rain only): follows the camera on a 160x160 m plane just over asphalt,
+// masked by terrain road/pavement map and local height-deviation texture so wet Whitehall/Soho streets mirror real
+// red double-decker buses, lit shopfronts, golden streetlamps, and facades with zero dry-weather cost.
+const WET_SIZE = 160, WET_HN = 33, wetHData = new Uint8Array(WET_HN * WET_HN * 4);
+const wetHTex = new THREE.DataTexture(wetHData, WET_HN, WET_HN, THREE.RGBAFormat, THREE.UnsignedByteType);
+wetHTex.minFilter = wetHTex.magFilter = THREE.LinearFilter; wetHTex.needsUpdate = true;
+const wetReflState = { x: 1e9, z: 1e9, y: 1e9 };
+const wetRoadShader = {
+  name: 'WetRoadReflectorShader',
+  uniforms: {
+    color: { value: null },
+    tDiffuse: { value: null },
+    textureMatrix: { value: null },
+    uMask: { value: terrainMask },
+    uMaskX0: { value: HG.x0 },
+    uMaskSpan: { value: terrainSpan || 1 },
+    uHDiff: { value: wetHTex },
+    uCenter: { value: new THREE.Vector2(0, 0) },
+    uSize: { value: WET_SIZE },
+    uPlaneY: { value: 0 },
+    uTime: { value: 0 },
+    uWet: wetU,
+    uNight: { value: 0 },
+  },
+  vertexShader: /* glsl */`
+    uniform mat4 textureMatrix;
+    varying vec4 vUv;
+    varying vec3 vWPos;
+    void main() {
+      vUv = textureMatrix * vec4(position, 1.0);
+      vec4 wp = modelMatrix * vec4(position, 1.0);
+      vWPos = wp.xyz;
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }`,
+  fragmentShader: /* glsl */`
+    uniform sampler2D tDiffuse, uMask, uHDiff;
+    uniform float uMaskX0, uMaskSpan, uSize, uPlaneY, uTime, uWet, uNight;
+    uniform vec2 uCenter;
+    varying vec4 vUv;
+    varying vec3 vWPos;
+    float wph(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+    float wpn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(wph(i), wph(i+vec2(1,0)), f.x), mix(wph(i+vec2(0,1)), wph(i+vec2(1,1)), f.x), f.y); }
+    void main() {
+      if (uWet < 0.05) discard;
+      vec2 rel = vWPos.xz - uCenter;
+      float dist = length(rel);
+      float radFade = 1.0 - smoothstep(uSize * 0.24, uSize * 0.47, dist);
+      if (radFade <= 0.005) discard;
+      vec4 mk = texture2D(uMask, (vWPos.xz - uMaskX0) / uMaskSpan);
+      float notParkWater = 1.0 - max(smoothstep(0.18, 0.42, mk.r), smoothstep(0.15, 0.35, mk.g));
+      if (notParkWater <= 0.02) discard;
+      float dh = (texture2D(uHDiff, rel / uSize + 0.5).r - 0.5);
+      float slopeFade = smoothstep(0.32, 0.04, abs(dh));
+      if (slopeFade <= 0.01) discard;
+      float road = smoothstep(0.20, 0.58, mk.b);
+      float pud = smoothstep(0.38, 0.64, wpn(vWPos.xz * 0.21) * 0.68 + wpn(vWPos.xz * 0.85) * 0.32);
+      // Raindrop ripple rings
+      vec2 rp = vWPos.xz * 1.15, rc = floor(rp), rf = fract(rp) - 0.5;
+      float rt = fract(uTime * 0.95 + wph(rc) * 3.7);
+      float rd = length(rf - (vec2(wph(rc + 1.3), wph(rc + 7.1)) - 0.5) * 0.5);
+      float ring = sin((rd - rt * 0.44) * 50.0) * exp(-abs(rd - rt * 0.44) * 20.0) * (1.0 - rt) * step(rd, 0.48);
+      // Subtle anisotropic vertical streak blur so wet asphalt smears buses & golden lamps realistically
+      float invW = 1.0 / max(0.001, vUv.w);
+      vec2 uv = vUv.xy * invW;
+      vec2 jit = vec2(ring * 0.008 + (wpn(vWPos.xz * 2.2) - 0.5) * 0.003, ring * 0.014 + (wpn(vWPos.xz * 1.3 + 5.0) - 0.5) * 0.006);
+      float spread = mix(0.012, 0.0035, pud);
+      vec3 refl = texture2D(tDiffuse, clamp(uv + jit, 0.001, 0.999)).rgb * 0.34
+                + texture2D(tDiffuse, clamp(uv + jit + vec2(0.0, spread), 0.001, 0.999)).rgb * 0.20
+                + texture2D(tDiffuse, clamp(uv + jit - vec2(0.0, spread), 0.001, 0.999)).rgb * 0.20
+                + texture2D(tDiffuse, clamp(uv + jit + vec2(spread * 0.28, 0.0), 0.001, 0.999)).rgb * 0.13
+                + texture2D(tDiffuse, clamp(uv + jit - vec2(spread * 0.28, 0.0), 0.001, 0.999)).rgb * 0.13;
+      refl = min(refl, vec3(4.5));
+      vec3 V = normalize(cameraPosition - vWPos);
+      float fres = mix(0.24, 0.94, pow(1.0 - clamp(V.y, 0.0, 1.0), 2.8));
+      float strength = mix(pud * 0.42, 0.38 + pud * 0.56, road);
+      float alpha = clamp(strength * fres * mix(0.92, 1.25, uNight) * notParkWater * radFade * slopeFade * uWet, 0.0, 0.80);
+      if (alpha < 0.01) discard;
+      gl_FragColor = vec4(refl * mix(0.86, 1.06, pud), alpha);
+    }`
+};
+wetRefl = new Reflector(new THREE.PlaneGeometry(WET_SIZE, WET_SIZE), {
+  textureWidth: PHONE ? 256 : 512,
+  textureHeight: PHONE ? 144 : 288,
+  clipBias: 0.004,
+  multisample: 0,
+  shader: wetRoadShader,
+});
+wetRefl.rotation.x = -PI / 2;
+wetRefl.geometry.userData.noSplit = true;
+wetRefl.renderOrder = 1;
+wetRefl.frustumCulled = false;
+wetRefl.visible = false;
+wetRefl.matrixAutoUpdate = true;
+wetRefl.matrixWorldAutoUpdate = true;
+wetRefl.material.transparent = true;
+wetRefl.material.depthWrite = false;
+wetRefl.material.polygonOffset = true;
+wetRefl.material.polygonOffsetFactor = -3;
+wetRefl.material.polygonOffsetUnits = -3;
+// Reflector clones shader uniforms via UniformsUtils.clone(), breaking shared texture/value refs — re-bind them directly.
+wetRefl.material.uniforms.uWet = wetU;
+wetRefl.material.uniforms.uMask.value = terrainMask;
+wetRefl.material.uniforms.uHDiff.value = wetHTex;
+const origWetBefore = wetRefl.onBeforeRender;
+wetRefl.onBeforeRender = function(r, s, cam, g, m, grp) {
+  if (wetU.value < 0.05 || cam.position.y < wetRefl.position.y + 0.12 || cam.position.y > wetRefl.position.y + 85) return;
+  const oldTM = r.toneMapping; r.toneMapping = THREE.NoToneMapping;
+  const wWas = water.visible; water.visible = false;
+  const rnWas = rainMesh && rainMesh.visible; if (rainMesh) rainMesh.visible = false;
+  origWetBefore.call(this, r, s, cam, g, m, grp);
+  if (rainMesh) rainMesh.visible = rnWas;
+  water.visible = wWas;
+  r.toneMapping = oldTM;
+};
+scene.add(wetRefl);
+function updateWetRefl(eye, fx, fz, now) {
+  if (!wetRefl) return;
+  const active = raining && !town.inside && !inWaterRaw(eye.x, eye.z) && wetU.value > 0.05;
+  wetRefl.visible = active;
+  if (!active) return;
+  const rx = eye.x + fx * 22, rz = eye.z + fz * 22;
+  const ry = Math.max(hAt(eye.x + fx * 8, eye.z + fz * 8), hAt(rx, rz));
+  wetRefl.position.set(rx, ry + 0.115, rz);
+  wetRefl.matrixAutoUpdate = true;
+  wetRefl.matrixWorldAutoUpdate = true;
+  wetRefl.updateMatrixWorld(true);
+  const u = wetRefl.material.uniforms;
+  u.uCenter.value.set(rx, rz);
+  u.uPlaneY.value = ry + 0.115;
+  u.uTime.value = now;
+  u.uNight.value = night ? 1 : 0;
+  u.uWet.value = wetU.value;
+  if (Math.hypot(rx - wetReflState.x, rz - wetReflState.z) > 6 || Math.abs(ry - wetReflState.y) > 0.08) {
+    wetReflState.x = rx; wetReflState.z = rz; wetReflState.y = ry;
+    const step = WET_SIZE / (WET_HN - 1);
+    for (let j = 0; j < WET_HN; j++) for (let i = 0; i < WET_HN; i++) {
+      const wx = rx - WET_SIZE / 2 + i * step, wz = rz - WET_SIZE / 2 + j * step;
+      const v = Math.round(clamp((hAt(wx, wz) - ry) + 0.5, 0, 1) * 255);
+      const o = (j * WET_HN + i) * 4;
+      wetHData[o] = wetHData[o + 1] = wetHData[o + 2] = v; wetHData[o + 3] = 255;
+    }
+    wetHTex.needsUpdate = true;
+  }
+}
 // Sync water shader sun & deep Thames tone whenever atmosphere changes
 function syncWater() {
   if (!water || !water.material || !water.material.uniforms) return;
@@ -1867,7 +2028,71 @@ await (async function buildStreet() {
     for (const q of c.list) register(part, q, near);
     for (const [geo, mat, fn, shadow = true] of simples) { const im = new THREE.InstancedMesh(geo, mat, c.list.length); c.list.forEach((q, i) => { dm.position.set(0, 0, 0); dm.rotation.set(0, 0, 0); fn(q); dm.updateMatrix(); im.setMatrixAt(i, dm.matrix); q.prop.sims.push([im, i]); }); im.castShadow = shadow; im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); culls.push({ o: im, x: c.x, z: c.z, range: range + 50, near }); } } };
   const stand = (key, h = () => 0, ground = hAt) => Object.assign(() => ({ m: kit.street[key](lampHeadMat), at: q => [q[0], ground(q[0], q[1]), q[1], h(q)] }), { kind: key });
-  swapped(lamps, stand('lamp'), [[new THREE.CylinderGeometry(0.07, 0.12, 5, 6), iron, ([x, z]) => dm.position.set(x, hAt(x, z) + 2.5, z)], [new THREE.CylinderGeometry(0.33, 0.17, 0.62, 6), lampHeadMat, ([x, z]) => dm.position.set(x, hAt(x, z) + 5.2, z), false], [new THREE.ConeGeometry(0.4, 0.4, 6), iron, ([x, z]) => dm.position.set(x, hAt(x, z) + 5.7, z)]]);
+  const CC0 = (A && A.props) || {};
+  const extractModelParts = root => {
+    const parts = []; root.updateMatrixWorld(true);
+    const inv = root.matrixWorld.clone().invert();
+    root.traverse(o => { if (!o.isMesh || !o.geometry) return; parts.push({ geo: o.geometry, mat: o.material, local: inv.clone().multiply(o.matrixWorld), name: (o.material && o.material.name) || o.name || '' }); });
+    return parts;
+  };
+  let heroLampPool = null;
+  if (CC0.lamp) {
+    const parts = extractModelParts(CC0.lamp).map(p => {
+      const m = /bulb/i.test(p.name) ? lampHeadMat : p.mat;
+      if (/glass/i.test(p.name) && m && m.isMeshStandardMaterial) { m.transparent = true; m.opacity = 0.32; m.roughness = 0.08; m.metalness = 0.1; m.depthWrite = false; }
+      const im = new THREE.InstancedMesh(p.geo, m, 10);
+      im.count = 0; im.castShadow = !/bulb|glass/i.test(p.name); im.receiveShadow = !/bulb/i.test(p.name); im.frustumCulled = false;
+      scene.add(im);
+      return { im, local: p.local };
+    });
+    const ZERO_M = new THREE.Matrix4().makeScale(0, 0, 0), tmpM = new THREE.Matrix4(), instM = new THREE.Matrix4();
+    const lampEntries = lamps.map(q => ({ q, x: q[0], y: hAt(q[0], q[1]), z: q[1], saved: null }));
+    let prevActive = new Set(), lastCamX = 1e9, lastCamZ = 1e9;
+    heroLampPool = {
+      parts, entries: lampEntries,
+      update(cx, cz) {
+        if (Math.hypot(cx - lastCamX, cz - lastCamZ) < 1.5 && prevActive.size > 0) return;
+        lastCamX = cx; lastCamZ = cz;
+        const near = [];
+        for (let i = 0; i < lampEntries.length; i++) {
+          const e = lampEntries[i]; if (!e.q.prop || e.q.prop.down) continue;
+          const d2 = (e.x - cx) ** 2 + (e.z - cz) ** 2; if (d2 < 5625) near.push([d2, e]);
+        }
+        near.sort((a, b) => a[0] - b[0]);
+        const active = near.slice(0, 10).map(a => a[1]);
+        const nextSet = new Set(active);
+        const dirty = new Set();
+        // Restore procedural simple instances for lamps leaving the hero pool
+        for (const e of prevActive) {
+          if (nextSet.has(e) || !e.q.prop || e.q.prop.down || !e.saved) continue;
+          for (let k = 0; k < e.q.prop.sims.length; k++) { const [sim, idx] = e.q.prop.sims[k]; sim.setMatrixAt(idx, e.saved[k]); dirty.add(sim); }
+        }
+        // Hide procedural simple instances for lamps entering the hero pool
+        active.forEach((e, i) => {
+          if (!e.saved) e.saved = e.q.prop.sims.map(([sim, idx]) => { const mm = new THREE.Matrix4(); sim.getMatrixAt(idx, mm); return mm; });
+          if (!prevActive.has(e)) {
+            for (const [sim, idx] of e.q.prop.sims) { sim.setMatrixAt(idx, ZERO_M); dirty.add(sim); }
+          }
+          // Scale 1.35x: 3.871 m native -> 5.23 m classic Westminster streetlamp height
+          dm.position.set(e.x, e.y, e.z); dm.rotation.set(0, 0, 0); dm.scale.setScalar(1.35); dm.updateMatrix();
+          for (const p of parts) { tmpM.multiplyMatrices(dm.matrix, p.local); p.im.setMatrixAt(i, tmpM); }
+        });
+        for (const sim of dirty) sim.instanceMatrix.needsUpdate = true;
+        for (const p of parts) { p.im.count = active.length; p.im.instanceMatrix.needsUpdate = true; }
+        prevActive = nextSet;
+      },
+    };
+    window.__heroLampPool = heroLampPool;
+    // Register lamp collision & far simple geometry (skip building heavy procedural near-lamp when CC0 hero pool is active)
+    for (const c of cellMap(lamps, q => q, 250)) {
+      const part = stand('lamp');
+      for (const q of c.list) register(part, q, null);
+      const simples = [[new THREE.CylinderGeometry(0.07, 0.12, 5, 6), iron, ([x, z]) => dm.position.set(x, hAt(x, z) + 2.5, z)], [new THREE.CylinderGeometry(0.33, 0.17, 0.62, 6), lampHeadMat, ([x, z]) => dm.position.set(x, hAt(x, z) + 5.2, z), false], [new THREE.ConeGeometry(0.4, 0.4, 6), iron, ([x, z]) => dm.position.set(x, hAt(x, z) + 5.7, z)]];
+      for (const [geo, mat, fn, shadow = true] of simples) { const im = new THREE.InstancedMesh(geo, mat, c.list.length); c.list.forEach((q, i) => { dm.position.set(0, 0, 0); dm.rotation.set(0, 0, 0); dm.scale.set(1, 1, 1); fn(q); dm.updateMatrix(); im.setMatrixAt(i, dm.matrix); q.prop.sims.push([im, i]); }); im.castShadow = shadow; im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); culls.push({ o: im, x: c.x, z: c.z, range: 230 }); }
+    }
+  } else {
+    swapped(lamps, stand('lamp'), [[new THREE.CylinderGeometry(0.07, 0.12, 5, 6), iron, ([x, z]) => dm.position.set(x, hAt(x, z) + 2.5, z)], [new THREE.CylinderGeometry(0.33, 0.17, 0.62, 6), lampHeadMat, ([x, z]) => dm.position.set(x, hAt(x, z) + 5.2, z), false], [new THREE.ConeGeometry(0.4, 0.4, 6), iron, ([x, z]) => dm.position.set(x, hAt(x, z) + 5.7, z)]]);
+  }
   mkInst(new THREE.PlaneGeometry(13, 13).rotateX(-PI / 2), poolMat, lamps, ([x, z]) => dm.position.set(x, groundAt(x, z) + 0.2, z), false);
   const red = new THREE.MeshStandardMaterial({ color: 0xc8202b, roughness: 0.45 });
   const boxGlass = new THREE.MeshStandardMaterial({ color: 0x2c3a40, roughness: 0.2 });
@@ -1881,7 +2106,24 @@ await (async function buildStreet() {
   const wood = new THREE.MeshStandardMaterial({ color: 0x8a5f3c, roughness: 0.8 });
   const benches = (X.bench || []).filter(clear);
   const facing = q => { const r = nearRoad(q[0], q[1]); let h = r ? Math.atan2(r.c[0] - q[0], r.c[1] - q[1]) : 0; if (buildingAt(q[0] + Math.sin(h) * 1.8, q[1] + Math.cos(h) * 1.8)) h += PI; return h; };
-  swapped(benches, stand('bench', facing, groundAt), [[new THREE.BoxGeometry(1.8, 0.1, 0.5).translate(0, 0.48, 0), wood, at(0, true)], [new THREE.BoxGeometry(1.8, 0.45, 0.08).translate(0, 0.85, -0.26), wood, at(0, true)], [new THREE.BoxGeometry(1.6, 0.45, 0.4).translate(0, 0.22, 0), iron, at(0, true)]]);
+  if (CC0.bench) {
+    const bParts = extractModelParts(CC0.bench), part = stand('bench', facing, groundAt), tmpM = new THREE.Matrix4();
+    for (const c of cellMap(benches, q => q, 250)) {
+      for (const q of c.list) register(part, q, null);
+      for (const p of bParts) {
+        const im = new THREE.InstancedMesh(p.geo, p.mat, c.list.length);
+        c.list.forEach((q, i) => {
+          const [x, z] = q, h = facing(q);
+          dm.position.set(x, groundAt(x, z), z); dm.rotation.set(0, h, 0); dm.scale.set(1.45, 1.0, 1.05); dm.updateMatrix();
+          tmpM.multiplyMatrices(dm.matrix, p.local); im.setMatrixAt(i, tmpM); q.prop.sims.push([im, i]);
+        });
+        im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); culls.push({ o: im, x: c.x, z: c.z, range: 230 });
+      }
+    }
+  } else {
+    swapped(benches, stand('bench', facing, groundAt), [[new THREE.BoxGeometry(1.8, 0.1, 0.5).translate(0, 0.48, 0), wood, at(0, true)], [new THREE.BoxGeometry(1.8, 0.45, 0.08).translate(0, 0.85, -0.26), wood, at(0, true)], [new THREE.BoxGeometry(1.6, 0.45, 0.4).translate(0, 0.22, 0), iron, at(0, true)]]);
+  }
+  window.__heroProps = { lamp: !!heroLampPool, bench: !!CC0.bench, cafe: !!CC0.cafe, updateLamps: (x, z) => { if (heroLampPool) heroLampPool.update(x, z); }, updateCafes: null };
   const bins = (X.bin || []).filter(clear); swapped(bins, stand('bin', () => 0, groundAt), [[new THREE.CylinderGeometry(0.28, 0.24, 0.95, 8), iron, at(0.48)]]);
   const bollards = (X.bollard || []).filter(clear);
   for (const [ri, r] of roads.entries()) { if (r.br || r.w < 7 || !/^(Whitehall|Parliament Street|Parliament Square|Great George Street|Bridge Street|Millbank|The Mall|Horse Guards|Victoria Street|Broad Sanctuary)/.test((data.rn || {})[ri] || '')) continue; let run = 1.2;
@@ -3270,6 +3512,30 @@ await breathe(86, 'Scattering details');
     return [inst(leaf, leafMat, L, ([x, z, h, h2]) => { dm.position.set(x, groundAt(x, z) + (inGreen(x, z) ? 0.07 : onRoad(x, z, 0) ? 0.06 : 0.005), z); dm.rotation.set((h2 - 0.5) * 0.3, h * 31, (h - 0.5) * 0.3); dm.scale.setScalar(0.7 + h2 * 0.8); col.setHSL(0.07 + h * 0.07, 0.62, 0.3 + h2 * 0.2); })].filter(Boolean); });
   // tables, chairs and umbrellas outside the real cafes, restaurants and pubs
   const cafes = (data.sh || []).filter(s => /^(cafe|restaurant|pub|bar|fast_food|ice_cream)$/.test(s[3]));
+  const heroCafeSpots = [];
+  let heroCafePool = null;
+  if (A && A.props && A.props.cafe) {
+    const cRoot = A.props.cafe; cRoot.updateMatrixWorld(true);
+    const cInv = cRoot.matrixWorld.clone().invert(), cParts = [];
+    cRoot.traverse(o => { if (!o.isMesh || !o.geometry) return; const im = new THREE.InstancedMesh(o.geometry, o.material, 16); im.count = 0; im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; scene.add(im); cParts.push({ im, local: cInv.clone().multiply(o.matrixWorld) }); });
+    const tmpM = new THREE.Matrix4(); let lastCX = 1e9, lastCZ = 1e9, lastCount = -1;
+    heroCafePool = {
+      update(cx, cz) {
+        if (!heroCafeSpots.length || (heroCafeSpots.length === lastCount && Math.hypot(cx - lastCX, cz - lastCZ) < 1.5)) return;
+        lastCX = cx; lastCZ = cz; lastCount = heroCafeSpots.length;
+        const near = [];
+        for (let i = 0; i < heroCafeSpots.length; i++) { const s = heroCafeSpots[i], d2 = (s[0] - cx) ** 2 + (s[2] - cz) ** 2; if (d2 < 4225) near.push([d2, s]); }
+        near.sort((a, b) => a[0] - b[0]);
+        const active = near.slice(0, 16);
+        active.forEach(([, s], i) => {
+          dm.position.set(s[0], s[1], s[2]); dm.rotation.set(0, s[3], 0); dm.scale.setScalar(1.0); dm.updateMatrix();
+          for (const p of cParts) { tmpM.multiplyMatrices(dm.matrix, p.local); p.im.setMatrixAt(i, tmpM); }
+        });
+        for (const p of cParts) { p.im.count = active.length; p.im.instanceMatrix.needsUpdate = true; }
+      },
+    };
+    if (window.__heroProps) window.__heroProps.updateCafes = (x, z) => heroCafePool.update(x, z);
+  }
   function frontSpot([x, z, n]) { let best = null, bd = 13;
     for (const dx of [-9, 0, 9]) for (const dz of [-9, 0, 9]) for (const b of gGet(bGrid, x + dx, z + dz)) { if (b.hand || b.style === 2) continue; const p = b.p; let area = 0; for (let i = 0; i < p.length; i++) { const a = p[i], c = p[(i + 1) % p.length]; area += a[0] * c[1] - c[0] * a[1]; } const sg = area > 0 ? 1 : -1;
       for (let i = 0; i < p.length; i++) { const a = p[i], c = p[(i + 1) % p.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 4) continue; const q = closestOnSeg(a[0], a[1], c[0], c[1], x, z); let d = Math.hypot(q[0] - x, q[1] - z); if (d >= bd) continue; const nx = sg * (c[1] - a[1]) / L, nz = -sg * (c[0] - a[0]) / L;
@@ -3279,8 +3545,9 @@ await breathe(86, 'Scattering details');
     for (const shop of c.list) { const s = frontSpot(shop); if (!s || used.some(u => Math.hypot(u.x - s.x, u.z - s.z) < 4.2)) continue; used.push(s); const hv = hashAt(s.x, s.z), cloth = signCol(s.n, shop[3]), pave = [];
       const put = (u, out, y, w, h, d, hex) => { const x = s.x + s.tx * u + s.nx * out, z = s.z + s.tz * u + s.nz * out; D.box(x, groundAt(x, z) + y, z, s.tx, s.tz, s.nx, s.nz, w, h, d, hex, true); };
       for (const u of [-1.15, 1.15]) { const out = 1.45, x = s.x + s.tx * u + s.nx * out, z = s.z + s.tz * u + s.nz * out; if (!free(x, z, 0.7)) continue; pave.push(u);
-        put(u, out, 0.74, 0.72, 0.05, 0.72, '#c9c4b8'); put(u, out, 0.37, 0.07, 0.72, 0.07, '#25282b'); put(u, out, 0.03, 0.42, 0.05, 0.42, '#25282b');
-        for (const k of [-1, 1]) { put(u + k * 0.62, out, 0.46, 0.4, 0.05, 0.4, '#3b3029'); put(u + k * 0.82, out, 0.72, 0.05, 0.5, 0.4, '#3b3029'); for (const a of [-0.17, 0.17]) for (const e of [-0.17, 0.17]) put(u + k * 0.62 + a, out + e, 0.23, 0.04, 0.46, 0.04, '#25282b');
+        if (heroCafePool) { heroCafeSpots.push([x, groundAt(x, z), z, Math.atan2(s.tx, s.tz)]); }
+        else { put(u, out, 0.74, 0.72, 0.05, 0.72, '#c9c4b8'); put(u, out, 0.37, 0.07, 0.72, 0.07, '#25282b'); put(u, out, 0.03, 0.42, 0.05, 0.42, '#25282b'); }
+        for (const k of [-1, 1]) { if (!heroCafePool) { put(u + k * 0.62, out, 0.46, 0.4, 0.05, 0.4, '#3b3029'); put(u + k * 0.82, out, 0.72, 0.05, 0.5, 0.4, '#3b3029'); for (const a of [-0.17, 0.17]) for (const e of [-0.17, 0.17]) put(u + k * 0.62 + a, out + e, 0.23, 0.04, 0.46, 0.04, '#25282b'); }
           const r = hashAt(x + k * 5.3, z - k); if (r < 0.42) { const cx = x + s.tx * k * 0.66, cz = z + s.tz * k * 0.66; guests.push([cx, groundAt(cx, cz), cz, Math.atan2(-k * s.tx, -k * s.tz), r * 2.3 % 1]); } }
         put(u + 0.12, out + 0.1, 0.83, 0.09, 0.13, 0.09, '#f4f2ec'); put(u - 0.16, out - 0.08, 0.8, 0.11, 0.07, 0.11, '#7a4a2a');
         if (hv > 0.45) { put(u, out, 1.55, 0.05, 1.6, 0.05, '#d9d6cd'); const x2 = x, z2 = z, gy = groundAt(x2, z2), tip = [x2, gy + 2.62, z2]; for (let i = 0; i < 8; i++) { const a0 = i / 8 * TAU, a1 = (i + 1) / 8 * TAU, A = [x2 + Math.cos(a0) * 0.95, gy + 2.22, z2 + Math.sin(a0) * 0.95], B = [x2 + Math.cos(a1) * 0.95, gy + 2.22, z2 + Math.sin(a1) * 0.95]; D.quad(A, B, tip, tip, i & 1 ? '#ece6d6' : cloth); } } }
@@ -4926,6 +5193,8 @@ function render(dt) {
   moveBoats(dt, now);
   // Stream detail from a point slightly ahead of the player/camera heading so cells are built before they enter view.
   if (debugCam) stream((debugCam[0] + debugCam[3]) / 2, (debugCam[2] + debugCam[5]) / 2, 40); else { const lead = pc ? 26 : 12, hd = pc ? pc.h : camYaw; stream(player.x + Math.sin(hd) * lead, player.z + Math.cos(hd) * lead, started ? 7 : 40); }
+  updateWetRefl(eye, fx / fl, fz / fl, now);
+  if (window.__heroProps) { window.__heroProps.updateLamps(eye.x, eye.z); if (window.__heroProps.updateCafes) window.__heroProps.updateCafes(eye.x, eye.z); }
   // Near shadows refresh on every second frame whether walking, driving or idle; a 1-2 frame lag is imperceptible and
   // halves the shadow-pass cost compared with redrawing every frame while moving. Far shadow cadence stays ~40 frames.
   if (++frameNo % 2 === 0) { aimShadow(sun, sx, sy, sz, half, SH); sun.shadow.needsUpdate = true; renderer.shadowMap.needsUpdate = true;
