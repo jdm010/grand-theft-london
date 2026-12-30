@@ -935,7 +935,7 @@ for (const b of statueSites) b.hand = true;
 { const line = []; for (const [k, v] of Object.entries(data.rn || {})) if (v === 'Whitehall' || v === 'Parliament Street') { const p = data.r[k][0]; for (let i = 1; i < p.length; i++) line.push([p[i - 1], p[i]]); }
   const nearest = (x, z) => { let best = null, bd = 1e9; for (const [a, c] of line) { const q = closestOnSeg(a[0], a[1], c[0], c[1], x, z), d = Math.hypot(q[0] - x, q[1] - z); if (d < bd) { bd = d; best = q; } } return [bd, best]; };
   for (const b of buildings) { if (b.hand || b.bb[2] < 150 || b.bb[0] > 460 || b.bb[3] < -700 || b.bb[1] > 30) continue;
-    if (/Red Lion|Clarence|Sherlock|Old Shades|Downing Street|Portcullis|Café|Britannia|Momento|Women of|Foreign, Commonwealth|Secretary of State for Scotland/.test(b.n)) continue;
+    if (/Red Lion|Clarence|Sherlock|Old Shades|Downing Street|Portcullis|Café|Britannia|Momento|Women of/.test(b.n)) continue;
     const found = [];
     for (const [poly, y0, y1] of (b.prisms || [[b.p, 0, b.h]])) { if (y1 - y0 < 2 || y1 < 6) continue;
       let area = 0; for (let i = 0; i < poly.length; i++) { const a = poly[i], c = poly[(i + 1) % poly.length]; area += a[0] * c[1] - c[0] * a[1]; } const sg = area > 0 ? 1 : -1;
@@ -1427,13 +1427,18 @@ let terrainMask = null, terrainSpan = 0;
         vec2 gc = floor(vXZ * 3.2), gp = fract(vXZ * 3.2) - 0.5 - (vec2(ph(gc), ph(gc + 7.0)) - 0.5) * 0.6; york *= 1.0 - 0.45 * step(0.9, ph(gc + 3.0)) * (1.0 - smoothstep(0.07, 0.1, length(gp)));
         york *= mix(vec3(1.0), vec3(0.8, 0.74, 0.65), smoothstep(0.5, 0.8, pn(vXZ * 0.11 + 7.0) * 0.7 + pn(vXZ * 0.75) * 0.3) * (1.0 - uSoft));
         york *= 1.0 - 0.22 * smoothstep(0.66, 0.9, pn(vXZ * 4.6 + 3.0)) * (1.0 - uSoft);
+        { vec2 fl = s / vec2(1.2, 0.9); float row = floor(fl.y); vec2 fg = vec2(fl.x + mod(row, 2.0) * 0.5, fl.y); vec2 fc = floor(fg), ff = fract(fg);
+          float seam = 1.0 - smoothstep(0.0, 0.032, min(min(ff.x, 1.0 - ff.x), min(ff.y, 1.0 - ff.y)));
+          float tone = (ph(fc + 13.7) - 0.5) * 0.14;
+          float damp = smoothstep(0.58, 0.82, pn(vXZ * 0.38 + 11.0)) * 0.14;
+          york *= (1.0 + tone - damp) * (1.0 - seam * 0.18 * (1.0 - uSoft)); }
         diffuseColor.rgb = mix(diffuseColor.rgb, york, zone); } }
     vec3 grass = texture2D(uLawn, vXZ / 14.0).rgb; grass = mix(grass, mix(grass, texture2D(uLawn, vXZ / 14.0, 12.0).rgb, 0.55) * vec3(1.12, 1.05, 0.9), uSoft);
     { vec3 blades = texture2D(uGrass, vXZ / ${surf.size('grass').toFixed(1)}).rgb / ${surf.mean('grass')}, broad = texture2D(uGrass, vec2(-vXZ.y, vXZ.x) / 13.0).rgb / ${surf.mean('grass')};
       grass *= mix(vec3(1.0), blades, 0.62) * mix(1.0, dot(broad, vec3(0.333)), 0.35); }
     diffuseColor.rgb = mix(diffuseColor.rgb, grass, smoothstep(0.35, 0.65, mk.r));
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.075, 0.082, 0.095), vec3(0.15, 0.145, 0.142), uSoft), smoothstep(0.35, 0.65, mk.b));
-    { vec2 ao = texture2D(uAO, (vXZ - uAOX0) / uAOSpan).rg; diffuseColor.rgb *= mix(0.66, 1.0, ao.r) * mix(0.78, 1.0, ao.g); } }`)
+    { vec2 ao = texture2D(uAO, (vXZ - uAOX0) / uAOSpan).rg; diffuseColor.rgb *= mix(0.50, 1.0, ao.r) * mix(0.74, 1.0, ao.g); } }`)
       .replace('#include <normal_fragment_maps>', `{ vec4 mk = texture2D(uMask, (vXZ - (${HG.x0.toFixed(1)})) / ${span.toFixed(1)});
     vec2 s = mat2(0.981, 0.193, -0.193, 0.981) * vXZ; s = s.yx;
     vec2 n = texture2D(normalMap, s / ${surf.size('pave').toFixed(1)}).xy * 2.0 - 1.0, slope = vec2(0.193 * n.x + 0.981 * n.y, 0.981 * n.x - 0.193 * n.y);
@@ -2917,7 +2922,7 @@ function signAtlas(signs) {
 function decorate(list) {
   const D = soupBuilder(), S = soupBuilder(), shade = new THREE.Color(), signs = [];
   for (const b of list) {
-    if (b.hand || b.style === 2 || /Foreign, Commonwealth|Secretary of State for Scotland/.test(b.n || '')) continue;
+    if (b.hand || b.style === 2) continue;
     const prisms = b.prisms || [[b.p, 0, b.h]], wallHex = b.col, modern = b.style === 1, plain = b.seed >= 998, brickish = b.brick;
     const light = '#' + shade.set(wallHex).lerp(new THREE.Color(0xf4efe2), brickish ? 0.75 : 0.35).getHexString(), trim = brickish || !modern ? '#ece6d6' : '#d5dade';
     const mansard = !b.roofs && !modern && !plain && !b.civic && b.h >= 6 && polyArea(b.p) >= 30 && (b.roof ? /mansard|gambrel/.test(b.roof) : b.seed % 3 === 0), door = ['#14251c', '#1a1f33', '#4a1218', '#101010', '#23434a'][b.seed % 5], awn = ['#9c2b2b', '#1f5b46', '#1d3a66', '#c9772a', '#3a3a3a'][(b.seed * 7) % 5];
@@ -3136,7 +3141,7 @@ function fullFacades(list) {
   const wq = (W, p, uv, f, k) => { for (const i of face(p, uv, f)) { W.P.push(...p[i]); W.N.push(...f); W.C.push(k[0], k[1], k[2]); W.U.push(...uv[i]); } };
   const gq = (p, uv, f, room) => { for (const i of face(p, uv, f)) { GL.P.push(...p[i]); GL.N.push(...f); GL.U.push(...uv[i]); GL.R.push(...room); } };
   for (const b of list) {
-    if (b.skipDraw || /Foreign, Commonwealth|Secretary of State for Scotland/.test(b.n || '')) continue;
+    if (b.skipDraw) continue;
     const prisms = b.prisms || [[b.p, 0, b.h]], civic = !!b.civic, modern = b.style === 1, plain = b.seed >= 998 && !civic, brickish = !modern && b.brick;
     const tr = b.treat || {}, tyId = tr.id || '', strongTy = tr.confidence >= 0.55, ornaments = tr.ornament || '', service = tr.groundFloor === 'service', mews = strongTy && tyId === 'mews';
     const tall = Math.max(...prisms.map(q => q[2])), grand = !modern && !brickish && !plain && (civic || tall > 13);
@@ -3358,7 +3363,7 @@ function maybeLoadFacadeDistricts(x, z) {
 // the big government fronts are worth showing in full from further away. Ranges are measured from the 120 m cell's
 // edge (half 60), so 55/90 keep roughly the old 60 m-cell reach of 115/155 m from the player's cell edge.
 for (const [civic, range] of [[false, 55], [true, 90]]) for (const c of cellMap(buildings.filter(b => !b.hand && !b.hq && b.style !== 2 && !!b.civic === civic), b => [(b.bb[0] + b.bb[2]) / 2, (b.bb[1] + b.bb[3]) / 2], 120)) {
-  const kind = civic ? 'c' : 'n', key = kind + '|' + c.x + ',' + c.z, baked = c.list.some(b => /Foreign, Commonwealth|Secretary of State for Scotland/.test(b.n || '')) ? null : bakedFacades.get(key), raw = () => fullFacades(c.list);
+  const kind = civic ? 'c' : 'n', key = kind + '|' + c.x + ',' + c.z, baked = bakedFacades.get(key), raw = () => fullFacades(c.list);
   addLazy(c.x, c.z, 60, range, baked ? () => buildBakedFacades(c.list, baked) : raw);
   const L = lazy[lazy.length - 1]; L.kind = 'fullfacade'; L.bakeKind = kind; L.baked = !!baked; L.cellList = c.list; L.bakeCell = baked || null; if (baked) bakedFacadeMatched++; else if (facadeDistrictDefs.length) facadeLazies.set(key, L); L.rawBuild = raw; L.slack = 80; L.drop = () => setHidden(c.list, 0);
 }
@@ -3516,7 +3521,7 @@ const nameGrid = new Map();
     Object.assign(sh.uniforms, lampPool, { uWet: wetU });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vRDXZ; varying float vRDY;').replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 wpRD = modelMatrix * vec4(transformed, 1.0); vRDXZ = wpRD.xz; vRDY = wpRD.y; }');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + LAMP_DECL + 'uniform float uWet; varying vec2 vRDXZ; varying float vRDY; float rdh(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); } float rdn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(rdh(i), rdh(i+vec2(1,0)), f.x), mix(rdh(i+vec2(0,1)), rdh(i+vec2(1,1)), f.x), f.y); }')
-      .replace('#include <color_fragment>', '#include <color_fragment>\n{ float grit = 0.82 + 0.34 * (rdn(vRDXZ * 0.45) * 0.6 + rdn(vRDXZ * 2.8) * 0.4); float wear = 1.0 - 0.22 * smoothstep(0.55, 0.88, rdn(vRDXZ * 0.18 + 3.0)); diffuseColor.rgb *= grit * wear * mix(1.0, 0.56, uWet); }')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n{ float n1 = rdn(vRDXZ * 0.45), n2 = rdn(vRDXZ * 2.8), n3 = rdn(vRDXZ * 11.5); float grit = 0.80 + 0.36 * (n1 * 0.45 + n2 * 0.35 + n3 * 0.20); float wear = smoothstep(0.46, 0.88, rdn(vRDXZ * 0.16 + 3.0) * 0.65 + n2 * 0.35); float isBus = smoothstep(0.015, 0.036, diffuseColor.r - diffuseColor.b); float isWhite = smoothstep(0.55, 0.72, diffuseColor.b); vec3 tarmac = vec3(0.068, 0.072, 0.078) * (0.86 + 0.28 * n3); diffuseColor.rgb *= grit; diffuseColor.rgb = mix(diffuseColor.rgb, tarmac, isBus * (0.18 + 0.42 * wear) + isWhite * 0.16 * smoothstep(0.52, 0.86, n2 * 0.55 + n3 * 0.45)); diffuseColor.rgb *= (1.0 - 0.18 * wear * (1.0 - isBus)) * mix(1.0, 0.54, uWet); }')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + LAMP_EVAL('vec3(vRDXZ.x, vRDY, vRDXZ.y)', 'vec3(0.0, 1.0, 0.0)'));
   };
   wetMats.push(mat);
@@ -4492,8 +4497,9 @@ function personGeo(v) {
 const folk = A.people ? createPeopleKit(A.people) : null;
 const PEOPLE = Array.from({ length: CIVILIANS + 2 }, (_, v) => ({ geo: personGeo(v), tall: v === 0 ? 1.02 : v >= CIVILIANS ? 1.05 : v % 11 === 7 ? 0.72 + hashAt(v, 3) * 0.08 : 0.91 + hashAt(v, 41) * 0.15, phone: v > 0 && v < CIVILIANS && v % 5 === 3 }));
 const PLAYER_KIND = 0;
-// everyone but the police is one of the lifelike models; the first of them is you
-if (folk) PEOPLE.forEach((p, v) => { if (v >= CIVILIANS) return; p.real = v === 0 ? 0 : 1 + (v - 1) % (folk.count - 1); p.tall = v === 0 ? 1 : 0.95 + hashAt(v, 41) * 0.09; });
+// everyone but the police is one of the lifelike models; you wear the tailored dark suit (avatar 6) for London weather
+if (folk) { const hero = Math.min(6, folk.count - 1), others = Array.from({ length: folk.count }, (_, i) => i).filter(i => i !== hero);
+  PEOPLE.forEach((p, v) => { if (v >= CIVILIANS) return; p.real = v === 0 ? hero : others[(v - 1) % others.length]; p.tall = v === 0 ? 1 : 0.95 + hashAt(v, 41) * 0.09; }); }
 function makePerson(kind) {
   if (PEOPLE[kind].real !== undefined) { const g = folk.make(PEOPLE[kind].real, PEOPLE[kind].tall); scene.add(g); folk.animate(g, 0, 0.001); return g; }
   const P = PEOPLE[kind], bones = JOINTS.map(() => new THREE.Bone()), by = {};
@@ -4599,19 +4605,64 @@ const boats = [];
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
   const wakeMat = new THREE.MeshBasicMaterial({ map: foam, transparent: true, opacity: 0.8, depthWrite: false });
   const wake = (g, L, W) => { const w = new THREE.Mesh(new THREE.PlaneGeometry(L * 2.4, W * 3), wakeMat); w.rotation.x = -PI / 2; w.position.set(-L * 1.6, 0.07, 0); w.renderOrder = 2; g.add(w); g.userData.wake = w; };
-  const mats = { red: std(0x9b2f2f), navy: std(0x1f3a5f), white: std(0xe9e6dc, { roughness: 0.55 }), green: std(0x254a3a), black: std(0x17191c), glass: std(0x2b4656, { roughness: 0.1, metalness: 0.5 }), deck: std(0x8a6a48), orange: std(0xe8641c), yellow: std(0xe6b422), rust: std(0x7a4a36, { roughness: 0.9 }), grey: std(0x9aa1a6) };
-  const hull = (L, W, H, mat, g, y = -0.35, bow = 0.28) => add(g, new THREE.ExtrudeGeometry(new THREE.Shape([[-L / 2, -W / 2], [L * (0.5 - bow), -W / 2], [L / 2, 0], [L * (0.5 - bow), W / 2], [-L / 2, W / 2]].map(q => new THREE.Vector2(...q))), { depth: H, bevelEnabled: false }).rotateX(-PI / 2), mat, 0, y, 0);
+  const mats = { red: std(0x6e2426, { roughness: 0.52 }), navy: std(0x1b2d42, { roughness: 0.48 }), white: std(0xdcdad2, { roughness: 0.42 }), green: std(0x274034, { roughness: 0.56 }), black: std(0x16191d, { roughness: 0.5 }), glass: std(0x1a2c38, { roughness: 0.08, metalness: 0.72 }), deck: std(0x6f5a44, { roughness: 0.82 }), orange: std(0xc44f1c, { roughness: 0.48 }), yellow: std(0xb9922c, { roughness: 0.55 }), rust: std(0x644032, { roughness: 0.9 }), grey: std(0x6e757b, { roughness: 0.58 }), teal: std(0x1f5360, { roughness: 0.5 }), navR: new THREE.MeshBasicMaterial({ color: 0xff2b20 }), navG: new THREE.MeshBasicMaterial({ color: 0x20d658 }), navW: new THREE.MeshBasicMaterial({ color: 0xfff3d0 }) };
+  const hull = (L, W, H, mat, g, y = -0.35, bow = 0.28) => add(g, new THREE.ExtrudeGeometry(new THREE.Shape([[-L / 2, -W / 2], [L * (0.5 - bow), -W / 2], [L / 2, 0], [L * (0.5 - bow), W / 2], [-L / 2, W / 2]].map(q => new THREE.Vector2(...q))), { depth: H, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 2 }).rotateX(-PI / 2), mat, 0, y, 0);
+  const profile = (pts, D, mat, g, x = 0, y = 0, z = 0, bv = 0.07) => add(g, new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(q => new THREE.Vector2(...q))), { depth: D, bevelEnabled: bv > 0, bevelThickness: bv, bevelSize: bv, bevelSegments: 2 }), mat, x, y, z - D / 2);
   const box = (g, w, h, d, mat, x, y, z) => add(g, new THREE.BoxGeometry(w, h, d), mat, x, y, z);
   const kinds = {
-    cruiser(g, i) { const L = 30, W = 7, c = [mats.navy, mats.red, mats.black][i % 3]; hull(L, W, 1.5, c, g); hull(L * 1.003, W + 0.06, 0.2, mats.white, g, 0.85); box(g, L * 0.66, 1.65, W - 1.2, mats.glass, -2, 1.98, 0); for (let x = -11; x <= 7.5; x += 1.85) for (const e of [-1, 1]) box(g, 0.14, 1.65, 0.1, mats.white, x, 1.98, e * (W - 1.18) / 2);
-      box(g, L * 0.69, 0.2, W - 0.8, mats.white, -2, 2.9, 0); box(g, 3.4, 1.5, 3.4, mats.white, 8, 3.7, 0); box(g, 3.45, 0.7, 3.45, mats.glass, 8, 3.85, 0);
-      for (const e of [-1, 1]) { box(g, L * 0.6, 0.07, 0.07, mats.white, -3.5, 3.95, e * (W / 2 - 0.55)); for (let x = -12; x <= 5; x += 1.4) box(g, 0.05, 0.95, 0.05, mats.white, x, 3.47, e * (W / 2 - 0.55)); }
-      for (let x = -11; x < 5; x += 1.25) for (let z = -2; z <= 2; z += 1) if (hashAt(x + i, z) < 0.42) { box(g, 0.34, 0.6, 0.44, [mats.orange, mats.yellow, mats.navy, mats.red, mats.green][(hashAt(z, x) * 5) | 0], x, 3.35, z); add(g, new THREE.SphereGeometry(0.15, 8, 6), mats.deck, x, 3.82, z, false); }
-      box(g, 0.1, 2.2, 0.1, mats.white, -L / 2 + 0.6, 2.2, 0); box(g, 1.2, 0.75, 0.05, mats.red, -L / 2 + 1.2, 2.9, 0); wake(g, L, W); },
-    barge(g, i) { const L = 34, W = 8; hull(L, W, 1.7, i & 1 ? mats.rust : mats.black, g, -0.8, 0.12); box(g, L * 0.66, 0.25, W - 1.4, mats.grey, 0, 1, 0); for (let k = 0; k < 4; k++) box(g, 4.6, 2, W - 2, [mats.orange, mats.green, mats.navy, mats.yellow][(k + i) % 4], -8 + k * 5.2, 2.1, 0); box(g, 3.2, 2.6, 4, mats.white, -L / 2 + 3, 2.2, 0); box(g, 3.25, 0.8, 4.05, mats.glass, -L / 2 + 3, 2.8, 0); wake(g, L * 0.6, W); },
-    clipper(g) { const L = 25, W = 8; for (const e of [-1, 1]) { const side = new THREE.Group(); side.position.z = e * 2.7; g.add(side); hull(L, 2.4, 1.4, mats.navy, side); } box(g, L * 0.82, 0.5, W - 0.4, mats.white, -1.2, 1.2, 0); box(g, L * 0.6, 1.5, W - 1, mats.glass, -1.5, 2.2, 0); box(g, L * 0.64, 0.35, W - 0.7, mats.white, -1.8, 3.1, 0); box(g, L * 0.62, 0.22, W - 0.95, mats.orange, -1.5, 1.52, 0); box(g, 3, 1, 3, mats.glass, 4, 3.75, 0); box(g, 3.1, 0.18, 3.1, mats.white, 4, 4.35, 0); wake(g, L, W); },
+    cruiser(g, i) { const L = 30, W = 7.2, c = [mats.navy, mats.red, mats.black][i % 3];
+      hull(L, W, 1.55, c, g); hull(L * 1.003, W + 0.06, 0.16, mats.white, g, 0.92);
+      hull(L * 0.94, W - 0.55, 0.08, mats.deck, g, 1.24);
+      profile([[-12.2, 0], [7.6, 0], [6.4, 1.72], [-11.5, 1.72]], W - 1.25, mats.glass, g, 0, 1.32, 0, 0.05);
+      profile([[-12.5, 0], [7.9, 0], [7.4, 0.36], [-12.2, 0.36]], W - 1.1, mats.white, g, 0, 1.25, 0, 0.04);
+      for (let x = -10.8; x <= 6.2; x += 2.1) for (const e of [-1, 1]) box(g, 0.12, 1.45, 0.1, mats.white, x, 2.22, e * (W - 1.18) / 2);
+      profile([[-12.3, 0], [7.6, 0], [6.9, 0.24], [-12.0, 0.24]], W - 0.65, mats.white, g, 0, 2.98, 0, 0.06);
+      profile([[3.2, 0], [7.2, 0], [6.3, 1.42], [3.2, 1.42]], 3.6, mats.white, g, 0, 3.16, 0, 0.06);
+      profile([[3.9, 0], [7.28, 0], [6.75, 0.72], [3.9, 0.72]], 3.74, mats.glass, g, 0, 3.72, 0, 0.03);
+      for (const e of [-1, 1]) { box(g, 15.0, 0.06, 0.06, mats.grey, -4.5, 4.02, e * (W / 2 - 0.55)); for (let x = -11.8; x <= 3.0; x += 1.85) box(g, 0.05, 0.9, 0.05, mats.grey, x, 3.56, e * (W / 2 - 0.55)); }
+      const coats = [mats.navy, mats.black, mats.green, mats.red, mats.grey];
+      for (let x = -11; x < 2.6; x += 1.45) for (let z = -1.9; z <= 1.9; z += 1.25) if (hashAt(x + i, z) < 0.34) { box(g, 0.32, 0.58, 0.4, coats[(hashAt(z, x) * coats.length) | 0], x, 3.44, z); add(g, new THREE.SphereGeometry(0.14, 8, 6), mats.deck, x, 3.88, z, false); }
+      box(g, 0.08, 2.4, 0.08, mats.white, -L / 2 + 0.8, 2.35, 0); box(g, 0.95, 0.55, 0.04, mats.red, -L / 2 + 1.3, 3.1, 0);
+      add(g, new THREE.SphereGeometry(0.11, 6, 4), mats.navW, 5.0, 5.35, 0, false);
+      box(g, 0.09, 0.75, 0.09, mats.white, 5.0, 4.95, 0); wake(g, L, W); },
+    barge(g, i) { const L = 34, W = 8; hull(L, W, 1.7, i & 1 ? mats.rust : mats.black, g, -0.8, 0.12); box(g, L * 0.66, 0.25, W - 1.4, mats.grey, 0, 1, 0); const cc = [mats.rust, mats.green, mats.navy, mats.grey]; for (let k = 0; k < 4; k++) box(g, 4.6, 2, W - 2, cc[(k + i) % 4], -8 + k * 5.2, 2.1, 0); box(g, 3.2, 2.6, 4, mats.white, -L / 2 + 3, 2.2, 0); box(g, 3.25, 0.8, 4.05, mats.glass, -L / 2 + 3, 2.8, 0); wake(g, L * 0.6, W); },
+    clipper(g) { const L = 27, W = 8.2;
+      // Sleek Uber Boat by Thames Clippers wave-piercing twin-hull catamaran
+      for (const e of [-1, 1]) {
+        profile([[-L / 2, -0.25], [L * 0.42, -0.25], [L * 0.52, 0.55], [L * 0.43, 1.35], [-L / 2 + 0.6, 1.2]], 1.85, mats.navy, g, 0, -0.25, e * 2.85, 0.12);
+        profile([[-L / 2 + 0.2, 0.15], [L * 0.45, 0.15], [L * 0.49, 0.42], [-L / 2 + 0.2, 0.38]], 1.98, mats.white, g, 0, -0.1, e * 2.85, 0.03);
+        box(g, L * 0.86, 0.14, 0.14, mats.black, -0.4, 1.08, e * 3.85);
+      }
+      // Bridging main deck & aft open boarding terrace
+      profile([[-L / 2 + 0.4, 0], [L * 0.42, 0], [L * 0.38, 0.48], [-L / 2 + 0.6, 0.48]], W - 0.55, mats.white, g, 0, 1.0, 0, 0.08);
+      box(g, 3.2, 0.08, W - 1.3, mats.grey, -L / 2 + 2.1, 1.5, 0);
+      // Tapered raked saloon cabin with wraparound tinted glazing & angled mullions
+      profile([[-9.6, 0], [9.2, 0], [7.2, 1.68], [-8.8, 1.68]], W - 0.9, mats.glass, g, 0, 1.48, 0, 0.06);
+      profile([[-9.9, 0], [9.8, 0], [9.1, 0.42], [-9.7, 0.42]], W - 0.7, mats.white, g, 0, 1.38, 0, 0.04);
+      // Thames Clippers orange & teal hull accent stripes
+      profile([[-9.7, 0], [9.35, 0], [9.0, 0.22], [-9.6, 0.22]], W - 0.62, mats.orange, g, 0, 1.52, 0, 0.02);
+      profile([[-9.2, 0], [8.1, 0], [7.8, 0.14], [-9.1, 0.14]], W - 0.66, mats.teal, g, 0, 1.32, 0, 0.02);
+      for (let x = -7.8; x <= 6.2; x += 2.3) for (const e of [-1, 1]) { const m = box(g, 0.14, 1.65, 0.1, mats.black, x, 2.32, e * (W - 0.84) / 2); m.rotation.z = x > 3 ? 0.26 : 0.06; }
+      // Overhanging chamfered roof
+      profile([[-9.2, 0], [7.9, 0], [6.8, 0.3], [-8.9, 0.3]], W - 0.5, mats.white, g, 0, 3.12, 0, 0.08);
+      // Raked forward wheelhouse pod + radar mast + port/starboard/masthead nav lights
+      profile([[1.6, 0], [6.3, 0], [4.9, 1.08], [1.9, 1.08]], 3.35, mats.white, g, 0, 3.4, 0, 0.07);
+      profile([[2.4, 0], [6.2, 0], [5.15, 0.62], [2.4, 0.62]], 3.54, mats.glass, g, 0, 3.72, 0, 0.03);
+      box(g, 0.12, 1.35, 0.12, mats.white, 3.2, 5.1, 0);
+      add(g, new THREE.CylinderGeometry(0.42, 0.42, 0.18, 12), mats.white, 3.2, 5.78, 0, false);
+      add(g, new THREE.SphereGeometry(0.11, 6, 4), mats.navW, 3.2, 6.02, 0, false);
+      add(g, new THREE.SphereGeometry(0.1, 6, 4), mats.navR, 4.9, 4.18, -1.85, false);
+      add(g, new THREE.SphereGeometry(0.1, 6, 4), mats.navG, 4.9, 4.18, 1.85, false);
+      for (const e of [-1, 1]) { box(g, 3.0, 0.06, 0.06, mats.grey, -L / 2 + 2.0, 2.38, e * (W / 2 - 0.55)); for (const rx of [-L / 2 + 0.6, -L / 2 + 2.0, -L / 2 + 3.4]) box(g, 0.05, 0.9, 0.05, mats.grey, rx, 1.94, e * (W / 2 - 0.55)); }
+      wake(g, L, W); },
     rib(g) { const L = 8, W = 2.8; hull(L, W, 0.55, mats.black, g, -0.15, 0.36); for (const e of [-1, 1]) add(g, new THREE.CapsuleGeometry(0.33, L * 0.66, 4, 10).rotateZ(PI / 2), mats.yellow, -0.9, 0.5, e * 1.12); box(g, 1, 0.75, 0.8, mats.grey, 0.4, 0.78, 0); for (let k = 0; k < 6; k++) { const x = -2.6 + (k >> 1) * 1.05, z = k & 1 ? 0.4 : -0.4; box(g, 0.34, 0.62, 0.42, mats.orange, x, 0.9, z); add(g, new THREE.SphereGeometry(0.16, 8, 6), mats.black, x, 1.38, z, false); } wake(g, L * 2.2, W * 1.4); },
-    launch(g, i) { const L = 14, W = 4.0, c = [mats.navy, mats.red, mats.green][i % 3]; hull(L, W, 1.15, c, g); hull(L * 1.004, W + 0.08, 0.16, mats.orange, g, 0.72); box(g, L * 0.44, 1.25, W - 0.95, mats.navy, -1.2, 1.4, 0); box(g, L * 0.45, 0.58, W - 0.88, mats.glass, -1.2, 1.62, 0); box(g, L * 0.47, 0.14, W - 0.82, mats.grey, -1.2, 2.08, 0); wake(g, L, W); }
+    launch(g, i) { const L = 14.5, W = 4.1, c = [mats.navy, mats.red, mats.green][i % 3];
+      hull(L, W, 1.1, c, g); hull(L * 1.004, W + 0.08, 0.14, mats.orange, g, 0.7);
+      profile([[-4.2, 0], [3.6, 0], [2.4, 1.32], [-4.0, 1.32]], W - 1.0, mats.white, g, 0, 0.82, 0, 0.06);
+      profile([[-3.8, 0], [3.25, 0], [2.35, 0.62], [-3.6, 0.62]], W - 0.80, mats.glass, g, 0, 1.4, 0, 0.03);
+      profile([[-4.2, 0], [2.7, 0], [2.3, 0.16], [-4.0, 0.16]], W - 0.8, mats.grey, g, 0, 2.12, 0, 0.04);
+      box(g, 0.07, 0.95, 0.07, mats.white, 1.6, 2.68, 0);
+      add(g, new THREE.SphereGeometry(0.08, 6, 4), mats.navW, 1.6, 3.22, 0, false); wake(g, L, W); }
   };
   const SPEED = { cruiser: 3.6, barge: 2.2, clipper: 8.5, rib: 14, launch: 4.5 }, ORDER = ['cruiser', 'clipper', 'launch', 'barge', 'rib', 'cruiser', 'launch', 'clipper'];
   const make = (kind, i) => { const g = new THREE.Group(); kinds[kind](g, i); scene.add(g); return g; };
@@ -4953,7 +5004,7 @@ function showRate(ms) {
 function cycleGraphics() { if (!HIGH) { GFX = PHONE ? 'full' : 'smart'; setQuality(true); } else if (GFX === 'smart') { GFX = 'full'; setQuality(true); } else setQuality(false); }
 function setQuality(h) {
   HIGH = h; const smart = h && GFX === 'smart' && !PHONE; $('q').textContent = h ? GFX : 'low';
-  ao.enabled = h; plainPass.enabled = !h; smooth.enabled = false; tilt.enabled = !smart; smaa.enabled = h; upscale.enabled = smart; levels.on = !PHONE && (smart || !h);
+  ao.enabled = h; plainPass.enabled = !h; smooth.enabled = false; tilt.enabled = !smart; smaa.enabled = h; upscale.enabled = smart; levels.on = !PHONE;
   applyDetailScale(PHONE ? (h ? 1 : 0.78) : (!h ? 0.68 : GFX === 'full' ? 1.08 : 1));
   resolutionScale = SHARE; perfEma = 16.7; perfAge = 0; perfHold = 1200;   // reset the smart-mode resolution governor
   const screen = h || PHONE ? PR : 1; renderer.setPixelRatio(screen); composer.setPixelRatio(smart ? screen * resolutionScale : screen); resize();
@@ -5763,11 +5814,11 @@ optimiseScene();
 data.hg.b = null;
 canvas.addEventListener('webglcontextrestored', () => location.reload());   // the freed copies can't be re-sent, so start afresh
 await breathe(98, 'Final touches');
-// Real building fronts flattened from 6-DoF Mapillary street photos (CC BY-SA 4.0) by tools/photo_walls.py.
-// Auto-loads curated Whitehall/Soho packs when present (or ?walls=<folder> for trials); offline/phone builds skip cleanly.
+// ---------- optional trial: real building fronts, flattened from street photos by tools/photo_walls.py ----------
+// Opt-in via ?walls=<folder>; keeps default cohesive PBR/modular London look across 100% of buildings.
 const photoWalls = new THREE.Group(); scene.add(photoWalls);
 { const qFolder = new URLSearchParams(location.search).get('walls');
-  const folders = qFolder && /^[\w-]+$/.test(qFolder) ? [qFolder] : (!PHONE && !window.MAP_DATA ? ['walls/whitehall'] : []);
+  const folders = qFolder && /^[\w-]+$/.test(qFolder) ? [qFolder] : [];
   const tl = new THREE.TextureLoader();
   const loadWallPack = folder => fetch(folder + '/index.json').then(r => r.ok ? r.json() : []).then(list => {
     for (const w of list) { if (!/^wall\d+\.webp$/.test(w.file)) continue;

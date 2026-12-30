@@ -1,2 +1,0 @@
-Curated Whitehall building facades derived from Mapillary street imagery (CC BY-SA 4.0).
-Contributors: marikocco
