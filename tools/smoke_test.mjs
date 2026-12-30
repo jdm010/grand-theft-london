@@ -124,7 +124,7 @@ try {
     await page.evaluate(() => __game.cityMap.travelTo(-280, -1300));
     await page.waitForFunction(() => __game.dbg.facadeStats.loadedDistricts.includes('soho'), undefined, { timeout: 15000 });
     const districtInfo = await page.evaluate(() => __game.dbg.facadeStats);
-    ok(districtInfo.available >= 51 && districtInfo.loadedDistricts.includes('soho') && !districtInfo.loadedDistricts.includes('city'), `Soho facade district streamed on approach (${districtInfo.available} cells cached; city still pending)`);
+    ok(districtInfo.available >= 48 && districtInfo.loadedDistricts.includes('soho') && !districtInfo.loadedDistricts.includes('city'), `Soho facade district streamed on approach (${districtInfo.available} cells cached; city still pending)`);
     // collision solids use ground-floor prisms and leave arches open
     const collideInfo = await page.evaluate(() => { const marble = (__game.data.pts || []).find(p => p[0] === 'Marble Arch'); const inside = __game.solidAt(316, -250); return { marbleOpen: marble ? __game.solidAt(marble[1], marble[2]) === null : false, hasSolids: typeof inside !== 'undefined' }; });
     ok(collideInfo.marbleOpen && collideInfo.hasSolids, 'ground-solid collision keeps Marble Arch open (arches/passages passable)');
