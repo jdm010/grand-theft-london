@@ -34,19 +34,26 @@ export function createVehicleKit(D, { glass, busPaint, signs }) {
   // shared soft radial-gradient ground contact-shadow quad for cars and buses
   const contactShadowTex = (() => {
     const c = document.createElement('canvas'); c.width = c.height = 128;
-    const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 4, 64, 64, 62);
-    gr.addColorStop(0, 'rgba(0,0,0,0.88)'); gr.addColorStop(0.5, 'rgba(0,0,0,0.62)');
-    gr.addColorStop(0.78, 'rgba(0,0,0,0.24)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 14, 64, 64, 62);
+    gr.addColorStop(0, 'rgba(0,0,0,0.96)'); gr.addColorStop(0.42, 'rgba(0,0,0,0.78)');
+    gr.addColorStop(0.70, 'rgba(0,0,0,0.38)'); gr.addColorStop(0.88, 'rgba(0,0,0,0.10)');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    // reinforce soft tyre-contact patches near the four corners so tyres look firmly planted
+    for (const [tx, ty] of [[30, 31], [98, 31], [30, 97], [98, 97]]) {
+      const tg = g.createRadialGradient(tx, ty, 3, tx, ty, 26);
+      tg.addColorStop(0, 'rgba(0,0,0,0.58)'); tg.addColorStop(0.5, 'rgba(0,0,0,0.24)'); tg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = tg; g.fillRect(tx - 26, ty - 26, 52, 52);
+    }
     const t = new THREE.CanvasTexture(c); t.needsUpdate = true; return t;
   })();
-  const contactShadowMat = new THREE.MeshBasicMaterial({ map: contactShadowTex, transparent: true, opacity: 0.82, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  const contactShadowMat = new THREE.MeshBasicMaterial({ map: contactShadowTex, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   const contactShadowGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); contactShadowGeo.userData.keep = true;
   const addContactShadow = (parent, box) => {
     const size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
     const s = new THREE.Mesh(contactShadowGeo, contactShadowMat);
-    s.scale.set(size.x * 1.16, 1, size.z * 1.10);
-    s.position.set(ctr.x, 0.025, ctr.z);
+    s.scale.set(size.x * 1.24, 1, size.z * 1.16);
+    s.position.set(ctr.x, 0.015, ctr.z);
     s.renderOrder = 1; s.castShadow = false; s.receiveShadow = false;
     s.userData.isContactShadow = true; s.raycast = () => {};
     parent.add(s); return s;
@@ -79,12 +86,12 @@ export function createVehicleKit(D, { glass, busPaint, signs }) {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
   })();
   const headBeamGeo = contactShadowGeo;
-  const headBeamMat = new THREE.MeshBasicMaterial({ map: headBeamTex, color: 0xfff0cc, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  const headBeamMat = new THREE.MeshBasicMaterial({ map: headBeamTex, color: 0xffebc0, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   // prototype beam material stays invisible so parked-car instancing skips unlit beam quads
-  const parkedBeamMat = new THREE.MeshBasicMaterial({ map: headBeamTex, color: 0xfff0cc, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, visible: false });
+  const parkedBeamMat = new THREE.MeshBasicMaterial({ map: headBeamTex, color: 0xffebc0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, visible: false });
   const lightLensGeo = new THREE.BoxGeometry(1, 1, 1); lightLensGeo.userData.keep = true;
-  const carHeadMat = new THREE.MeshStandardMaterial({ color: 0xf4efe2, emissive: 0xfff3d8, emissiveIntensity: 0.08, roughness: 0.08, metalness: 0.24, envMapIntensity: 1.5 });
-  const carTailMat = new THREE.MeshStandardMaterial({ color: 0x3a0608, emissive: 0xff1e24, emissiveIntensity: 0.06, roughness: 0.12, metalness: 0.18, envMapIntensity: 1.35 });
+  const carHeadMat = new THREE.MeshStandardMaterial({ color: 0xf6f0e0, emissive: new THREE.Color().setRGB(1.32, 1.15, 0.84), emissiveIntensity: 0.08, roughness: 0.08, metalness: 0.24, envMapIntensity: 1.5 });
+  const carTailMat = new THREE.MeshStandardMaterial({ color: 0x45070a, emissive: new THREE.Color().setRGB(1.85, 0.06, 0.07), emissiveIntensity: 0.06, roughness: 0.12, metalness: 0.18, envMapIntensity: 1.35 });
   function addVehicleLights(wrap, body, box, headMat, brakeMat, beamMat, spec) {
     const size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
     const addLens = (x, y, z, w, h, d, mat, flag) => {
@@ -139,13 +146,13 @@ export function createVehicleKit(D, { glass, busPaint, signs }) {
       hx: hasF ? (fMinX + fMaxX) * 0.5 : size.x * 0.34,
       hy: hasF ? (fMinY + fMaxY) * 0.5 : box.min.y + size.y * 0.40,
       hz: hasF ? fMaxZ + 0.006 : box.max.z - Math.min(0.11, size.z * 0.022),
-      hw: hasF ? Math.max(0.16, Math.min(0.28, (fMaxX - fMinX) * 0.85)) : Math.min(0.26, size.x * 0.14),
-      hh: hasF ? Math.max(0.065, Math.min(0.11, (fMaxY - fMinY) * 0.48)) : Math.min(0.11, size.y * 0.08),
+      hw: hasF ? Math.max(0.20, Math.min(0.32, (fMaxX - fMinX) * 0.92)) : Math.min(0.30, size.x * 0.16),
+      hh: hasF ? Math.max(0.075, Math.min(0.12, (fMaxY - fMinY) * 0.54)) : Math.min(0.12, size.y * 0.09),
       tx: hasR ? (rMinX + rMaxX) * 0.5 : size.x * 0.34,
       ty: hasR ? (rMinY + rMaxY) * 0.5 : box.min.y + size.y * 0.45,
       tz: hasR ? rMinZ - 0.006 : box.min.z + Math.min(0.08, size.z * 0.015),
-      tw: hasR ? Math.max(0.16, Math.min(0.28, (rMaxX - rMinX) * 0.90)) : Math.min(0.28, size.x * 0.15),
-      th: hasR ? Math.max(0.055, Math.min(0.09, (rMaxY - rMinY) * 0.42)) : Math.min(0.085, size.y * 0.065)
+      tw: hasR ? Math.max(0.22, Math.min(0.36, (rMaxX - rMinX) * 1.0)) : Math.min(0.34, size.x * 0.18),
+      th: hasR ? Math.max(0.065, Math.min(0.105, (rMaxY - rMinY) * 0.50)) : Math.min(0.10, size.y * 0.075)
     };
   }
   const carGlassMat = new THREE.MeshPhysicalMaterial({ color: 0x0b1116, metalness: 0.25, roughness: 0.07, clearcoat: 1, clearcoatRoughness: 0.03, reflectivity: 0.95, envMapIntensity: 1.85 });
@@ -153,28 +160,32 @@ export function createVehicleKit(D, { glass, busPaint, signs }) {
   function bodyMat(p, colour, livery) {
     return cached(`body|${p.map}|${colour}|${livery || ''}`, () => {
       const map = tex(p.map, true), mr = tex(p.mr), bare = !map;
-      const m = new THREE.MeshPhysicalMaterial({ map, roughnessMap: mr, metalnessMap: mr, roughness: mr ? 0.88 : 0.20, metalness: mr ? 1 : 0.48, color: 0xffffff, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.3 });
-      const paint = { value: new THREE.Color(colour) };
+      const m = new THREE.MeshPhysicalMaterial({ map, roughnessMap: mr, metalnessMap: mr, roughness: mr ? 0.88 : 0.20, metalness: mr ? 1 : 0.48, color: 0xffffff, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.75 });
+      const paintCol = new THREE.Color(colour), lum = paintCol.r * 0.2126 + paintCol.g * 0.7152 + paintCol.b * 0.0722;
+      // gently lift dark body paints so night sky/lamp env reflections read instead of crushing to #000
+      if (lum < 0.036) { const lift = 0.036 - lum; paintCol.setRGB(paintCol.r + lift * 0.82, paintCol.g + lift * 0.94, paintCol.b + lift * 1.18); }
+      const paint = { value: paintCol };
       m.onBeforeCompile = sh => {
         sh.uniforms.uPaint = paint;
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCarP; varying vec3 vCarN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCarP = position; vCarN = normal;');
         let body = bare
-          ? 'bool isCarTrim = vCarP.y < 0.47;\ndiffuseColor.rgb *= isCarTrim ? vec3(0.018) : uPaint;'
-          : 'bool isCarPaint = false;\n{ vec4 t = texture2D(map, vMapUv); if (t.a < 0.75) { t.rgb *= uPaint; isCarPaint = true; } diffuseColor.rgb *= t.rgb; }';
+          ? 'bool isCarTrim = vCarP.y < 0.47;\ndiffuseColor.rgb *= isCarTrim ? vec3(0.022) : uPaint;'
+          : 'bool isCarPaint = false;\n{ vec4 t = texture2D(map, vMapUv); if (t.a < 0.75) { t.rgb *= uPaint; isCarPaint = true; } diffuseColor.rgb *= t.rgb; if (isCarPaint) { float pLum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); if (pLum < 0.018) diffuseColor.rgb += (0.018 - pLum) * vec3(0.82, 0.94, 1.18); } }';
         // the police estate wears blue and yellow squares along its sides
         if (livery === 'police') body += `\nif (abs(vCarN.x) > 0.55 && vCarP.y > 0.55 && vCarP.y < 0.93 && abs(vCarP.z) < 1.95) { float k = mod(floor((vCarP.z + 4.0) / 0.44) + floor((vCarP.y - 0.55) / 0.19), 2.0); diffuseColor.rgb = k < 0.5 ? vec3(0.006, 0.075, 0.45) : vec3(0.75, 0.86, 0.004); ${bare ? 'isCarTrim = false;' : 'isCarPaint = true;'} }`;
         sh.fragmentShader = sh.fragmentShader
           .replace('#include <common>', '#include <common>\nuniform vec3 uPaint; varying vec3 vCarP; varying vec3 vCarN;')
           .replace('#include <map_fragment>', body)
-          .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${bare ? 'if (isCarTrim) roughnessFactor = 0.85;' : 'if (isCarPaint) roughnessFactor = clamp(roughnessFactor * 0.72, 0.14, 0.34);'}`)
-          .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${bare ? 'if (isCarTrim) metalnessFactor = 0.04;' : 'if (isCarPaint) metalnessFactor = max(metalnessFactor, 0.36);'}`);
+          .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${bare ? 'if (isCarTrim) roughnessFactor = 0.85;' : 'if (isCarPaint) roughnessFactor = clamp(roughnessFactor * 0.68, 0.12, 0.28);'}`)
+          .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${bare ? 'if (isCarTrim) metalnessFactor = 0.04;' : 'if (isCarPaint) metalnessFactor = max(metalnessFactor, 0.40);'}`)
+          .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n${bare ? 'if (isCarTrim) material.clearcoat = 0.0;' : 'if (!isCarPaint && roughnessFactor > 0.45) material.clearcoat = 0.0;'}\n#endif`);
       };
       m.customProgramCacheKey = () => `car|${bare}|${livery || ''}`;
       return m;
     });
   }
-  const wheelMat = p => cached(`wheel|${p.map}`, () => { const mr = tex(p.mr); return new THREE.MeshStandardMaterial({ map: tex(p.map, true), roughnessMap: mr, metalnessMap: mr, roughness: mr ? 1 : 0.86, metalness: mr ? 1 : 0.1, envMapIntensity: 1.05 }); });
-  const lampMat = p => cached(`lamp|${p.map}`, () => new THREE.MeshStandardMaterial({ map: tex(p.map, true), emissiveMap: tex(p.map, true), emissive: 0xffffff, emissiveIntensity: 0.2, roughness: 0.08, metalness: 0.38, envMapIntensity: 1.4 }));
+  const wheelMat = p => cached(`wheel|${p.map}`, () => { const mr = tex(p.mr); return new THREE.MeshStandardMaterial({ map: tex(p.map, true), roughnessMap: mr, metalnessMap: mr, roughness: mr ? 1 : 0.86, metalness: mr ? 1 : 0.1, envMapIntensity: 0.90 }); });
+  const lampMat = p => cached(`lamp|${p.map}`, () => new THREE.MeshStandardMaterial({ map: tex(p.map, true), emissiveMap: tex(p.map, true), emissive: 0xffffff, emissiveIntensity: 0.22, roughness: 0.08, metalness: 0.38, envMapIntensity: 1.6 }));
 
   const geos = new Map();
   const geo = p => { let g = geos.get(p); if (!g) geos.set(p, g = geometry(p)); return g; };
@@ -214,7 +225,7 @@ export function createVehicleKit(D, { glass, busPaint, signs }) {
   }
 
   const busMats = {
-    paint: new THREE.MeshPhysicalMaterial({ color: busPaint ? busPaint.color.clone() : 0xc4161f, roughness: 0.22, metalness: 0.28, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.28 }),
+    paint: new THREE.MeshPhysicalMaterial({ color: busPaint ? busPaint.color.clone() : 0xc4161f, roughness: 0.22, metalness: 0.28, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.55 }),
     matte: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.04 }),
     metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.24, metalness: 0.82, envMapIntensity: 1.25 }),
     lit: new THREE.MeshBasicMaterial({ vertexColors: true }),
@@ -236,8 +247,8 @@ export function createVehicleKit(D, { glass, busPaint, signs }) {
     const headMat = carHeadMat.clone(); headMat.emissiveIntensity = 0.45;
     const brakeMat = carTailMat.clone(); brakeMat.emissiveIntensity = 0.30;
     addVehicleLights(g, body, box, headMat, brakeMat, headBeamMat.clone(), {
-      hx: bSize.x * 0.33, hy: box.min.y + bSize.y * 0.145, hz: box.max.z + 0.01, hw: 0.26, hh: 0.11,
-      tx: bSize.x * 0.31, ty: box.min.y + bSize.y * 0.165, tz: box.min.z - 0.02, tw: 0.24, th: 0.12
+      hx: bSize.x * 0.33, hy: box.min.y + bSize.y * 0.145, hz: box.max.z + 0.01, hw: 0.30, hh: 0.12,
+      tx: bSize.x * 0.31, ty: box.min.y + bSize.y * 0.165, tz: box.min.z - 0.02, tw: 0.30, th: 0.13
     });
     g.userData.wheels = wheels; g.userData.lod = { near, far, wheels };
     return g;

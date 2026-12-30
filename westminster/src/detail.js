@@ -7,8 +7,38 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 const PI = Math.PI, TAU = PI * 2;
 const V2 = (x, y) => new THREE.Vector2(x, y), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
-export function createDetailKit({ glassMat, wetMats, surf }) {
+export function createDetailKit({ glassMat, wetMats, surf, lampPool = null, LAMP_DECL = '', LAMP_EVAL = null }) {
   let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const hasLamps = Boolean(lampPool && LAMP_DECL && LAMP_EVAL);
+  const LAMP_VERT = `
+    #ifdef USE_INSTANCING
+    vec4 wpL = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+    vec3 wnL = normalize(mat3(modelMatrix) * (mat3(instanceMatrix) * (objectNormal / max(vec3(1e-6), vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz))))));
+    #else
+    vec4 wpL = modelMatrix * vec4(transformed, 1.0);
+    vec3 wnL = normalize(mat3(modelMatrix) * objectNormal);
+    #endif
+    vWPosL = wpL.xyz; vWNrmL = wnL;`;
+  function injectLamps(sh) {
+    if (!hasLamps) return;
+    Object.assign(sh.uniforms, lampPool);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + LAMP_DECL)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + LAMP_EVAL('vWPosL', 'vWNrmL'));
+  }
+  function applyLampHook(m) {
+    if (!hasLamps) return m;
+    m.onBeforeCompile = sh => {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWPosL; varying vec3 vWNrmL;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\n{' + LAMP_VERT + '\n}');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWPosL; varying vec3 vWNrmL;');
+      injectLamps(sh);
+    };
+    m.customProgramCacheKey = () => 'lamp-lit';
+    return m;
+  }
 
   // ------------------------------------------------------------ stone textures, generated once
   function noise2(S, cell) { const g = Math.max(1, Math.round(S / cell)), v = Float32Array.from({ length: g * g }, rnd), out = new Float32Array(S * S);
@@ -37,24 +67,26 @@ export function createDetailKit({ glassMat, wetMats, surf }) {
       #ifdef USE_ROUGHNESSMAP
       vRoughnessMapUv = q;
       #endif
-      vStone = wq.xyz; }`).replace('#include <common>', '#include <common>\nvarying vec3 vStone;');
+      vStone = wq.xyz; }`).replace('#include <common>', '#include <common>\nvarying vec3 vStone;\nvarying vec3 vWPosL; varying vec3 vWNrmL;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n{' + LAMP_VERT + '\n}');
     // weathering that follows the building, not the tile: rain streaks, sooty patches and warmer, newer stone
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vStone;
+varying vec3 vStone; varying vec3 vWPosL; varying vec3 vWNrmL;
 float sh_(vec2 p){ return fract(sin(dot(p, vec2(27.1, 61.7))) * 43758.5453); }
 float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(sh_(i), sh_(i + vec2(1, 0)), f.x), mix(sh_(i + vec2(0, 1)), sh_(i + vec2(1, 1)), f.x), f.y); }`).replace('#include <map_fragment>', `#include <map_fragment>
   { float along = vStone.x * 0.83 + vStone.z * 0.57;
     float patchy = sn_(vec2(along, vStone.y) * 0.23) * 0.65 + sn_(vec2(along, vStone.y) * 0.9) * 0.35;
     float streak = sn_(vec2(along * 3.1, vStone.y * 0.24)) * 0.7 + sn_(vec2(along * 9.0, vStone.y * 0.6)) * 0.3;
     diffuseColor.rgb *= mix(vec3(0.86, 0.845, 0.82), vec3(1.07, 1.045, 1.0), smoothstep(0.22, 0.74, patchy));
-    diffuseColor.rgb *= 1.0 - 0.22 * smoothstep(0.55, 0.88, streak); }`); };
-    m.customProgramCacheKey = () => 'worldstone'; return m; }
+    diffuseColor.rgb *= 1.0 - 0.22 * smoothstep(0.55, 0.88, streak); }`);
+    injectLamps(sh); };
+    m.customProgramCacheKey = () => hasLamps ? 'worldstone-l' : 'worldstone'; return m; }
   const photoStone = want => ({ map: surf.pic('river'), normalMap: surf.pic('river_n'), roughnessMap: surf.rough('river'), color: surf.tint('river', want) });
   const portland = photoStone(new THREE.Color('rgb(220,209,185)')), dressing = surface([231, 222, 200], 0.6, 1.4), granite = surface([134, 130, 125], 2.2, 2.2);
   const std = o => new THREE.MeshStandardMaterial(o);
   const M = {
-    stone: worldUV(std({ ...portland, roughness: 1, normalScale: V2(0.7, 0.7) })), trim: worldUV(std({ ...dressing, roughness: 1, normalScale: V2(0.5, 0.5) })), granite: worldUV(std({ ...granite, roughness: 0.85 })),
-    carve: std({ ...dressing, roughness: 1, normalScale: V2(0.4, 0.4) }),
+    stone: worldUV(std({ ...portland, roughness: 1, normalScale: V2(0.48, 0.48) })), trim: worldUV(std({ ...dressing, roughness: 1, normalScale: V2(0.38, 0.38) })), granite: worldUV(std({ ...granite, roughness: 0.85 })),
+    carve: applyLampHook(std({ ...dressing, roughness: 1, normalScale: V2(0.4, 0.4) })),
     white: std({ color: 0xe9e6dc, roughness: 0.45 }), iron: std({ color: 0x131518, roughness: 0.38, metalness: 0.55 }), brass: std({ color: 0xc89b4a, roughness: 0.28, metalness: 1 }),
     door: new THREE.MeshPhysicalMaterial({ color: 0x0d1a22, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.12 }), lamp: std({ color: 0xfff2d0, emissive: 0xffd48a, emissiveIntensity: 0.7 })
   };
@@ -250,9 +282,9 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   // ------------------------------------------------------------ the rest of the city: the same craft, tinted to each building
   const grey = surface([226, 224, 220], 0.7, 1.5), ashl = photoStone(new THREE.Color(0.9, 0.9, 0.9)), lift = 1.24;
   const tinted = (set, o = {}) => std({ color: new THREE.Color(lift, lift, lift), ...set, roughness: 1, normalScale: V2(0.55, 0.55), ...o });
-  const wallStucco = worldUV(tinted(grey, { vertexColors: true })), wallAshlar = worldUV(tinted(ashl, { vertexColors: true, normalScale: V2(0.8, 0.8) }));
-  const cTrim = worldUV(tinted(grey)), cCarve = tinted(grey), cPaint = std({ color: 0xffffff, roughness: 0.42 }), cDoor = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.12 });
-  const cRub = std({ color: 0xffffff, roughness: 0.88, normalMap: grey.normalMap }), pot = std({ color: 0xb0603f, roughness: 0.8 }), slateD = std({ color: 0x3d4550, roughness: 0.7 }), soil = std({ color: 0x1b1713, roughness: 0.95 });
+  const wallStucco = worldUV(tinted(grey, { vertexColors: true })), wallAshlar = worldUV(tinted(ashl, { vertexColors: true, normalScale: V2(0.52, 0.52) }));
+  const cTrim = worldUV(tinted(grey)), cCarve = applyLampHook(tinted(grey)), cPaint = std({ color: 0xffffff, roughness: 0.42 }), cDoor = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.12 });
+  const cRub = applyLampHook(std({ color: 0xffffff, roughness: 0.88, normalMap: grey.normalMap })), pot = std({ color: 0xb0603f, roughness: 0.8 }), slateD = std({ color: 0x3d4550, roughness: 0.7 }), soil = std({ color: 0x1b1713, roughness: 0.95 });
   wetMats.push(wallStucco, wallAshlar, cTrim, cCarve, cRub);
   const REMAP = new Map([[M.trim, [cTrim, 'trim']], [M.stone, [cTrim, 'trim']], [M.carve, [cCarve, 'trim']], [M.white, [cPaint, 'paint']], [M.door, [cDoor, 'door']], [cRub, [cRub, 'rub']]]);
 

@@ -29,7 +29,7 @@ const hasFlag = name => args.includes(name);
 const CLASSIC_VIEWS = {
   whitehall: [316, 5, -250, 305, 8, -420],
   square: [250, 8, 80, 380, 8, 120],
-  trafalgar: [150, 14, -640, 200, 10, -760],
+  trafalgar: { cam: [254, 9, -672, 182, 23, -756], player: [256, -668] },
   river: [620, 8, 240, 450, 4, 130],
   banqueting: [303, 5, -345, 335, 9, -364],
   pavement: [317, 2.2, -345, 329, 3, -352],
@@ -51,6 +51,14 @@ const EXTRA_VIEWS = {
   },
   whitehall_rain: { cam: [315, 2, -265, 307, 8, -420], player: [315, -265], rain: true, simSec: 3.0 },
   whitehall_night: { cam: [315, 2, -265, 307, 8, -420], player: [315, -265], night: true, simSec: 3.0 },
+  whitehall_night_rain: { cam: [315, 2, -265, 307, 8, -420], player: [315, -265], night: true, rain: true, simSec: 3.0 },
+  soho_dean_night_rain: {
+    cam: [-83.8, 1.75, -1294.8, -102.89983920245619, 6.5, -1333.5236146630016],
+    player: [-83.8, -1294.8],
+    night: true,
+    rain: true,
+    simSec: 3.0,
+  },
 };
 const ALL_VIEWS = { ...CLASSIC_VIEWS, ...EXTRA_VIEWS };
 const VIEW_SETS = {
@@ -150,32 +158,43 @@ try {
     await page.evaluate(([s, frames, clearEnv]) => {
       const g = window.__game;
       const [x, dy, z, tx, ty, tz] = s.cam;
+      const pressKey = code => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+        window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+      };
+      const syncEnv = (wantNight, wantRain) => {
+        // Use KeyN / KeyR so manualNight / manualRain pauses AUTO.pauseNight / AUTO.pauseRain for 120 s.
+        if (g.state.night !== wantNight) pressKey('KeyN');
+        else if (wantNight && g.worldCycle.pauseNight < 60) { pressKey('KeyN'); pressKey('KeyN'); }
+        if (g.state.raining !== wantRain) pressKey('KeyR');
+        else if (wantRain && g.worldCycle.pauseRain < 60) { pressKey('KeyR'); pressKey('KeyR'); }
+      };
+      const clearOverlays = () => {
+        for (const id of ['big', 'toast', 'note']) {
+          const el = document.getElementById(id);
+          if (!el) continue;
+          el.classList.remove('on');
+          el.textContent = '';
+        }
+      };
       if (s.player) {
         const [px, pz] = s.player;
         g.teleport(px, pz, Math.atan2(tx - x, tz - z));
       }
+      if (clearEnv || s.night || s.rain) syncEnv(!!s.night, !!s.rain);
       g.sim(s.simSec ?? 0.5);
+      if (clearEnv || s.night || s.rain) syncEnv(!!s.night, !!s.rain);
       g.view([x, g.hAt(x, z) + dy, z, tx, g.hAt(tx, tz) + ty, tz]);
-      if (clearEnv || s.night || s.rain) {
-        g.setNight(!!s.night);
-        g.setRain(!!s.rain);
-        if (s.night) g.auto && (g.auto.pauseNight = 120);
-        if (s.rain) g.auto && (g.auto.pauseRain = 120);
-      }
-      if (s.player) {
-        document.getElementById('big')?.classList.remove('on');
-        document.getElementById('toast')?.classList.remove('on');
-      }
+      if (s.player) g.step(0); // refresh HUD location card (#loc / #hint) for the teleported player
+      clearOverlays();
       g.stream(5000, 5000, 1e9); // unload the previous spot first, like tools/probe.js
       g.stream((x + tx) / 2, (z + tz) / 2, 1e9);
       for (let f = 0; f < frames; f++) {
-        if (clearEnv || s.night || s.rain) {
-          g.setNight(!!s.night);
-          g.setRain(!!s.rain);
-          document.getElementById('big')?.classList.remove('on');
-        }
+        if (clearEnv || s.night || s.rain) syncEnv(!!s.night, !!s.rain);
+        clearOverlays();
         g.bench(1); // warm shaders and finish uploads
       }
+      clearOverlays();
     }, [spec, SETTLE_FRAMES, resetEnv]);
     envDirty = !!(spec.night || spec.rain);
     const file = `${name}.png`;
