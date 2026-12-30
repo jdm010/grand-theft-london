@@ -609,7 +609,7 @@ const MAX_LAMPS = 14, lampPosU = Array.from({ length: MAX_LAMPS }, () => new THR
 const lampPool = { uLamps: { value: lampPosU }, uLampNight: facadeUniforms.uNight };
 const allLampPts = [];
 const LAMP_DECL = `#define MAX_LAMPS ${MAX_LAMPS}\nuniform vec4 uLamps[MAX_LAMPS]; uniform float uLampNight;\n`;
-const LAMP_EVAL = (posExpr, nrmExpr) => `{ if (uLampNight > 0.05) { vec3 lSum = vec3(0.0); for (int li = 0; li < MAX_LAMPS; li++) { vec3 dL = uLamps[li].xyz - (${posExpr}); float dist2 = dot(dL, dL); float rad = uLamps[li].w; if (rad > 0.1 && dist2 < rad * rad) { float att = pow(max(0.0, 1.0 - sqrt(dist2) / rad), 2.15); float ndl = max(0.22, dot(normalize(${nrmExpr}), normalize(dL))); lSum += vec3(1.0, 0.72, 0.34) * att * ndl * 1.48; } } totalEmissiveRadiance += diffuseColor.rgb * lSum * uLampNight; } }`;
+const LAMP_EVAL = (posExpr, nrmExpr) => `{ if (uLampNight > 0.05) { vec3 lSum = vec3(0.0); for (int li = 0; li < MAX_LAMPS; li++) { vec3 dL = uLamps[li].xyz - (${posExpr}); float dist2 = dot(dL, dL); float rad = uLamps[li].w; if (rad > 0.1 && dist2 < rad * rad) { float att = pow(max(0.0, 1.0 - sqrt(dist2) / rad), 2.15); float ndl = max(0.22, dot(normalize(${nrmExpr}), normalize(dL))); lSum += vec3(1.0, 0.72, 0.34) * att * ndl * 0.94; } } totalEmissiveRadiance += diffuseColor.rgb * lSum * uLampNight; } }`;
 const wetMats = [], wetU = { value: 0 };   // surfaces that darken and shine in the rain
 const bayCount = (L, cw) => L < 1.9 ? 0 : Math.max(1, Math.round(L / cw));
 let facadeDepthMat = null;
@@ -1149,7 +1149,7 @@ float farLit = 0.0;
 await breathe(54, 'Building landmarks');
 // ---------- hand-built landmarks ----------
 const std = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.8 }, o));
-const applyWorldUV = (mat, scale = 3.2) => {
+const applyWorldUV = (mat, scale = 3.2, softenStone = false) => {
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, lampPool);
     sh.vertexShader = sh.vertexShader
@@ -1174,13 +1174,14 @@ const applyWorldUV = (mat, scale = 3.2) => {
       .replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 wpM = modelMatrix * vec4(transformed, 1.0); vWPosM = wpM.xyz; vWNrmM = normalize(mat3(modelMatrix) * objectNormal); }');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + LAMP_DECL + 'varying vec3 vWPosM; varying vec3 vWNrmM;')
+      .replace('#include <map_fragment>', '#include <map_fragment>' + (softenStone ? '\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.72, 0.64), 0.56);' : ''))
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + LAMP_EVAL('vWPosM', 'vWNrmM'));
   };
   wetMats.push(mat);
   return mat;
 };
-const M_STONE = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('ashlar'), normalMap: surf.pic('ashlar_n'), roughnessMap: surf.rough('ashlar'), color: surf.tint('ashlar', new THREE.Color(0xe8dcc4)), roughness: 1.0, normalScale: new THREE.Vector2(0.32, 0.32) }), 3.6);
-const M_STONE2 = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('ashlar'), normalMap: surf.pic('ashlar_n'), roughnessMap: surf.rough('ashlar'), color: surf.tint('ashlar', new THREE.Color(0xd8cab0)), roughness: 1.0, normalScale: new THREE.Vector2(0.35, 0.35) }), 3.6);
+const M_STONE = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('ashlar'), normalMap: surf.pic('ashlar_n'), roughnessMap: surf.rough('ashlar'), color: surf.tint('ashlar', new THREE.Color(0xeae0cc)), roughness: 1.0, normalScale: new THREE.Vector2(0.24, 0.24) }), 3.6, true);
+const M_STONE2 = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('ashlar'), normalMap: surf.pic('ashlar_n'), roughnessMap: surf.rough('ashlar'), color: surf.tint('ashlar', new THREE.Color(0xddd0b8)), roughness: 1.0, normalScale: new THREE.Vector2(0.26, 0.26) }), 3.6, true);
 const M_SLATE = new THREE.MeshStandardMaterial({ map: surf.pic('slate', 0.3, 0.3), normalMap: surf.pic('slate_n', 0.3, 0.3), roughnessMap: surf.rough('slate', 0.3, 0.3), color: 0x5c6872, roughness: 1.0, normalScale: new THREE.Vector2(0.55, 0.55) });
 const M_GOLD = std(0xd8b04a, { metalness: 0.9, roughness: 0.3 }), M_WHITE = std(0xf4f2ec), M_BRONZE = std(0x3a3b33, { metalness: 0.5, roughness: 0.5 });
 const M_GRANITE = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('pave'), normalMap: surf.pic('pave_n'), roughnessMap: surf.rough('pave'), color: surf.tint('pave', new THREE.Color(0xa7a49c)), roughness: 1.0, normalScale: new THREE.Vector2(0.45, 0.45) }), 2.8);
@@ -1463,7 +1464,18 @@ const water = new Water(new THREE.PlaneGeometry(14000, 14000), {
   clipBias: 0.004,
 });
 water.rotation.x = -PI / 2; water.position.y = data.th;
-water.material.uniforms.size.value = 4.4;
+water.material.uniforms.size.value = 3.8;
+// Retune THREE.Water from liquid-chrome (rf0=0.3, +0.1 gray offset) to realistic murky tidal Thames olive-slate with 5-tap edge smoothing
+water.material.fragmentShader = water.material.fragmentShader
+  .replace('vec3 reflectionSample = vec3( texture2D( mirrorSampler, mirrorCoord.xy / mirrorCoord.w + distortion ) );',
+    `vec2 rUv = mirrorCoord.xy / mirrorCoord.w + distortion;
+     vec2 rOff = vec2(0.0022, 0.0028);
+     vec3 reflectionSample = (texture2D(mirrorSampler, rUv).rgb * 0.40 + texture2D(mirrorSampler, rUv + vec2(rOff.x, 0.0)).rgb * 0.15 + texture2D(mirrorSampler, rUv - vec2(rOff.x, 0.0)).rgb * 0.15 + texture2D(mirrorSampler, rUv + vec2(0.0, rOff.y)).rgb * 0.15 + texture2D(mirrorSampler, rUv - vec2(0.0, rOff.y)).rgb * 0.15);`)
+  .replace('float rf0 = 0.3;', 'float rf0 = 0.04;')
+  .replace('float reflectance = rf0 + ( 1.0 - rf0 ) * pow( ( 1.0 - theta ), 5.0 );', 'float reflectance = min(0.56, rf0 + (1.0 - rf0) * pow((1.0 - theta), 4.0));')
+  .replace('vec3 scatter = max( 0.0, dot( surfaceNormal, eyeDirection ) ) * waterColor;', 'vec3 scatter = (0.55 + 0.45 * max(0.0, dot(surfaceNormal, eyeDirection))) * waterColor;')
+  .replace('( vec3( 0.1 ) + reflectionSample * 0.9 + reflectionSample * specularLight )', '(reflectionSample * 0.88 + specularLight * 0.42)');
+water.material.needsUpdate = true;
 let wetRefl = null;
 const origWaterBefore = water.onBeforeRender;
 water.onBeforeRender = function(r, s, cam, g, m, grp) {
@@ -1646,9 +1658,9 @@ function syncWater() {
   if (!water || !water.material || !water.material.uniforms) return;
   const u = water.material.uniforms;
   u.sunDirection.value.copy(sunDir);
-  u.sunColor.value.copy(sun.color).multiplyScalar(night ? 0.14 : raining ? 0.26 : 0.58);
-  u.waterColor.value.setHex(night ? 0x060a0a : raining ? 0x1a201b : 0x1f251d);
-  u.distortionScale.value = raining ? 0.44 : 0.24;
+  u.sunColor.value.copy(sun.color).multiplyScalar(night ? 0.14 : raining ? 0.24 : 0.48);
+  u.waterColor.value.setHex(night ? 0x050808 : raining ? 0x181e19 : 0x1d231a);
+  u.distortionScale.value = raining ? 0.38 : 0.20;
 }
 { const uv = water.geometry.attributes.uv, pos = water.geometry.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i), pos.getY(i)); }
 waters.forEach(w => { if (w.y === data.th) return; const m = new THREE.Mesh(shapeGeo([w.p]), waterMat); m.rotation.x = -PI / 2; m.position.y = w.y; m.receiveShadow = true; scene.add(m); });
@@ -3014,7 +3026,7 @@ float pn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); float a
   vec3 c;
   if (t == tm.z) { c = paint; float pic = step(abs(p.x - 1.0 - k2), 0.4) * step(abs(p.y - 1.9), 0.3); c = mix(c, vec3(0.12, 0.2, 0.3) + k * 0.3, pic); float unit = step(p.y, 1.1) * step(abs(p.x - 2.2 + k), 0.65); c = mix(c, vec3(0.16, 0.09, 0.05), unit);
     if (shop > 0.5) { float shelf = step(fract(p.y / 0.55), 0.12), item = step(0.3, rh(floor(vec2(p.x / 0.22, p.y / 0.55)) + id)); vec3 ic = 0.5 + 0.45 * cos(6.28 * (rh(floor(vec2(p.x / 0.22, p.y / 0.55)) - id) + vec3(0.0, 0.33, 0.67))); ic = mix(ic, paint * (0.7 + 0.9 * rh(floor(vec2(p.x / 0.22, p.y / 0.55)))), step(rh(id * 0.61 + 2.2), 0.6) * 0.85); c = mix(paint * 1.15, ic, item * step(fract(p.y / 0.55), 0.7) * step(p.y, 2.3)); c = mix(c, vec3(0.2, 0.12, 0.07), shelf * step(p.y, 2.35)); } }
-  else if (t == tm.y) { if (d.y > 0.0) { c = vec3(0.58, 0.56, 0.52); float lamp = smoothstep(0.62 + shop * 0.18, 0.06, length(vec2(p.x - 1.65, p.z - 1.7))); c = mix(c, vec3(1.5, 1.25, 0.85), lamp); } else c = vec3(0.24, 0.15, 0.09) * (0.85 + 0.3 * step(0.5, fract(p.x * 4.0))); }
+  else if (t == tm.y) { if (d.y > 0.0) { c = vec3(0.50, 0.48, 0.44); float lamp = smoothstep(0.68 + shop * 0.18, 0.08, length(vec2(p.x - 1.65, p.z - 1.7))); c = mix(c, vec3(0.82, 0.65, 0.40), lamp); } else c = vec3(0.24, 0.15, 0.09) * (0.85 + 0.3 * step(0.5, fract(p.x * 4.0))); }
   else c = paint * 0.72;
   c *= 1.0 - 0.4 * clamp(p.z / size.z, 0.0, 1.0);
   for (int lay = 0; lay < 2; lay++) {
@@ -3646,8 +3658,8 @@ await breathe(86, 'Scattering details');
   const G = 24, gCells = new Map();
   for (const g of greens) for (let i = Math.floor(g.bb[0] / G); i <= Math.floor(g.bb[2] / G); i++) for (let j = Math.floor(g.bb[1] / G); j <= Math.floor(g.bb[3] / G); j++) gCells.set(i + ',' + j, [i * G, j * G]);
   for (const [x0, z0] of gCells.values()) addLazy(x0 + G / 2, z0 + G / 2, G / 2, 34, () => { const blades = [], daisies = [];
-    for (let x = x0; x < x0 + G; x += 0.44) for (let z = z0; z < z0 + G; z += 0.44) { const h = hashAt(x * 3.7, z * 5.3), h2 = hashAt(z * 2.9, x * 4.1), qx = x + h * 0.42, qz = z + h2 * 0.42; if (!inGreen(qx, qz) || !free(qx, qz, 0.5)) continue; blades.push([qx, qz, h, h2]); if (h2 > 0.975 && hashAt(Math.floor(qx / 5), Math.floor(qz / 5)) > 0.55) daisies.push([qx + 0.1, qz, h]); }
-    return [inst(tuft, grassMat, blades, ([x, z, h, h2]) => { dm.position.set(x, hAt(x, z) - 0.01, z); dm.rotation.set(0, h * TAU, 0); dm.scale.set(1, 0.45 + h2 * 0.5, 1); const patch = hashAt(Math.floor(x / 3.5), Math.floor(z / 3.5)); col.setHSL(0.24 + patch * 0.04 + h * 0.012, 0.32, 0.22 + h2 * 0.06 + (Math.floor((x + z * 0.35) / 2.6) & 1) * 0.025); }),
+    for (let x = x0; x < x0 + G; x += 0.32) for (let z = z0; z < z0 + G; z += 0.32) { const h = hashAt(x * 3.7, z * 5.3), h2 = hashAt(z * 2.9, x * 4.1), qx = x + h * 0.30, qz = z + h2 * 0.30; if (!inGreen(qx, qz) || !free(qx, qz, 0.5)) continue; blades.push([qx, qz, h, h2]); if (h2 > 0.98 && hashAt(Math.floor(qx / 5), Math.floor(qz / 5)) > 0.55) daisies.push([qx + 0.1, qz, h]); }
+    return [inst(tuft, grassMat, blades, ([x, z, h, h2]) => { dm.position.set(x, hAt(x, z) - 0.015, z); dm.rotation.set(0, h * TAU, 0); dm.scale.set(1.25, 0.34 + h2 * 0.36, 1.25); const patch = hashAt(Math.floor(x / 3.5), Math.floor(z / 3.5)); col.setHSL(0.24 + patch * 0.04 + h * 0.012, 0.30, 0.18 + h2 * 0.05 + (Math.floor((x + z * 0.35) / 2.6) & 1) * 0.02); }),
       inst(leaf, leafMat, daisies, ([x, z, h]) => { dm.position.set(x, hAt(x, z) + 0.09, z); dm.rotation.set(0, h * TAU, 0); dm.scale.setScalar(0.45); col.set(h > 0.5 ? 0xffffff : 0xffd93a); })].filter(Boolean); });
   // fallen plane leaves drifted under every tree
   const treeList = (data.t || []).filter(([x, z]) => !buildingAt(x, z) && !inWaterRaw(x, z));
@@ -4130,7 +4142,7 @@ function lorry(g, type) {
   if (type === 'ambulance') { const grn = flat(0x0f7a46); for (const s of [-1, 1]) for (let row = 0; row < 2; row++) for (let i = 0; i < 9; i++) { if (!((i + row) & 1)) continue; add(g, new THREE.BoxGeometry(0.014, 0.25, 0.44), grn, s * (W / 2 + 0.004), 1.0 + row * 0.25, -2.4 + i * 0.44, false); } add(g, new THREE.BoxGeometry(1.4, 0.13, 0.3), flat(0x2a6bff, { emissive: 0x1a4bff, emissiveIntensity: 0.9 }), 0, 2.6, H - 1.9, false); }
   return { r, w: L > 6 ? 0.36 : 0.27, x: W / 2 - 0.17, zf, zr, roof: boxy ? 2.55 : 3.1 };
 }
-const motors = A.vehicles ? createVehicleKit(A.vehicles, { glass: carGlass, busPaint: paint('#c4161f'), signs: () => ({ busAds, busRoutes }) }) : null;
+const motors = A.vehicles ? createVehicleKit(A.vehicles, { glass: carGlass, busPaint: paint('#c4161f'), signs: () => ({ busAds, busRoutes }), uNight: facadeUniforms.uNight }) : null;
 const MODEL = { sedan: 'sedan', 'sedan-sports': 'coupe', 'hatchback-sports': 'hatchback', suv: 'offroad', 'suv-luxury': 'suv', compact: 'compact', minivan: 'minivan', wagon: 'wagon', pickup: 'pickup', sports: 'sport', police: 'wagon' };
 const carProtos = {};
 function carProto(type, colour) {
@@ -4571,7 +4583,7 @@ const rainMesh = (() => { const N = 9500, P = new Float32Array(N * 6), E = new F
   for (let i = 0; i < N; i++) { const x = rand() * 52, y = rand() * 28, z = rand() * 52; P.set([x, y, z, x, y, z], i * 6); E[i * 2 + 1] = 1; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('aEnd', new THREE.BufferAttribute(E, 1));
   const m = new THREE.LineSegments(g, new THREE.ShaderMaterial({ uniforms: Object.assign({}, rainU, lampPool), transparent: true, depthWrite: false,
-    vertexShader: LAMP_DECL + 'uniform float uTime; uniform vec3 uCam; attribute float aEnd; varying float vA; varying vec3 vCol; void main(){ vec3 p = position; float speed = 20.0 + fract(position.x * 7.13) * 7.0; p.y = mod(position.y - uTime * speed, 28.0) - 10.0 + uCam.y; p.x = mod(position.x - uCam.x, 52.0) - 26.0 + uCam.x; p.z = mod(position.z - uCam.z, 52.0) - 26.0 + uCam.z; p.y += aEnd * 0.56; p.x += aEnd * 0.08; float lit = 0.0; for (int li = 0; li < MAX_LAMPS; li++) { float d = distance(p, uLamps[li].xyz); lit = max(lit, clamp(1.0 - d / 24.0, 0.0, 1.0)); } float baseA = mix(0.40, 0.045 + lit * 0.30, uLampNight); vA = (1.0 - aEnd * 0.72) * smoothstep(1.2, 4.0, distance(p, uCam)) * baseA; vCol = mix(vec3(0.76, 0.82, 0.88), mix(vec3(0.22, 0.28, 0.40), vec3(1.0, 0.78, 0.45), lit), uLampNight); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
+    vertexShader: LAMP_DECL + 'uniform float uTime; uniform vec3 uCam; attribute float aEnd; varying float vA; varying vec3 vCol; void main(){ vec3 p = position; float speed = 20.0 + fract(position.x * 7.13) * 7.0; p.y = mod(position.y - uTime * speed, 28.0) - 10.0 + uCam.y; p.x = mod(position.x - uCam.x, 52.0) - 26.0 + uCam.x; p.z = mod(position.z - uCam.z, 52.0) - 26.0 + uCam.z; p.y += aEnd * 0.56; p.x += aEnd * 0.08; float lit = 0.0; for (int li = 0; li < MAX_LAMPS; li++) { float d = distance(p, uLamps[li].xyz); lit = max(lit, clamp(1.0 - d / 24.0, 0.0, 1.0)); } float baseA = mix(0.26, 0.045 + lit * 0.28, uLampNight); vA = (1.0 - aEnd * 0.72) * smoothstep(1.2, 4.0, distance(p, uCam)) * baseA; vCol = mix(vec3(0.76, 0.82, 0.88), mix(vec3(0.22, 0.28, 0.40), vec3(1.0, 0.78, 0.45), lit), uLampNight); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
     fragmentShader: 'varying float vA; varying vec3 vCol; void main(){ gl_FragColor = vec4(vCol, vA); }' }));
   m.frustumCulled = false; m.visible = false; scene.add(m); return m; })();
 // Trafalgar Square fountain animated water jets & mist plumes
@@ -5544,7 +5556,7 @@ function hud(dt) {
   $('speed').innerHTML = pc ? Math.round(Math.abs(pc.spd) * 2.237) + '<small>mph</small>' + ((pc.dmg || 0) >= 5 ? '<small class="dmg">' + Math.round(pc.dmg) + '% damaged</small>' : '') : '';
   let nm = 'Westminster', bd = 75; for (const b of named) { const d = Math.hypot(b.x - hx, b.z - hz); if (d < bd) { bd = d; nm = b.n; } }
   let street = '', sd = 16; for (const q of gGet(nameGrid, hx, hz)) { const k = closestOnSeg(q[0], q[1], q[2], q[3], hx, hz), d = Math.hypot(k[0] - hx, k[1] - hz) - q[5] / 2; if (d < sd) { sd = d; street = q[4]; } }
-  $('loc').textContent = indoors ? town.where : player.swim && !debugCam ? 'In the water' : street ? street + (bd < 30 ? ' · ' + nm : '') : nm;
+  $('loc').textContent = indoors ? town.where : player.swim && !debugCam ? 'In the water' : street ? (bd < 30 && street.length + nm.length + 3 <= 28 ? street + ' · ' + nm : street) : nm;
   const lat = LAT0 - hz / 110540, lon = LON0 + hx / (111320 * Math.cos(LAT0 * PI / 180));
   $('coords').textContent = indoors ? '' : lat.toFixed(4) + '° N  ' + Math.abs(lon).toFixed(4) + '° W';
   // TfL stop name, letter and route list for the nearest stop (within 13 m); only fills the hint when nothing more urgent is shown
@@ -5561,7 +5573,7 @@ function hud(dt) {
     if (!hint && player.swim) hint = isTouch ? 'Swim to the bank to climb out' : 'Swim with ' + kb('forward') + ' · ' + kb('sprint') + ' faster · ' + kb('handbrake') + ' kick · reach the bank to climb out';
     if (!hint && nearStop) { const routes = nearStop.lines.length ? ' · ' + escHtml(nearStop.lines.slice(0, 5).join(', ')) + (nearStop.lines.length > 5 ? '…' : '') : ''; hint = 'Bus stop: ' + escHtml(nearStop.name) + (nearStop.letter ? ' (' + escHtml(nearStop.letter) + ')' : '') + routes; }
     if (!hint && nearCycle) hint = 'Santander Cycles: ' + escHtml(nearCycle.name) + ' · ' + nearCycle.bikes + ' bikes · ' + nearCycle.empty + ' free docks';
-    if (!hint && nearListed) { const gn = nearListed.grade || 'II', ln = nearListed.name ? ': ' + escHtml(nearListed.name.length > 64 ? nearListed.name.slice(0, 61) + '…' : nearListed.name) : ''; hint = 'Grade ' + escHtml(gn) + ' listed' + ln; }
+    if (!hint && nearListed) { const gn = nearListed.grade || 'II', raw = (nearListed.name || '').trim(), clean = raw.length > 40 ? raw.slice(0, 38).replace(/\s+\S*$/, '') + '…' : raw; hint = 'Listed ' + escHtml(gn) + (clean ? ': ' + escHtml(clean) : ''); }
     if (photoOpen && Math.hypot(photoOpen[0] - player.x, photoOpen[1] - player.z) > 70) closePhoto();
     }
   if ($('hint').innerHTML !== hint) $('hint').innerHTML = hint;

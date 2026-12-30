@@ -26,7 +26,8 @@ function geometry(p) {
   return g;
 }
 
-export function createVehicleKit(D, { glass, busPaint, signs }) {
+export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
+  const nightU = uNight || { value: 0 };
   const textures = {};
   const tex = (i, srgb) => { if (i === null || i === undefined) return null; let t = textures[i]; if (!t) { t = textures[i] = new THREE.Texture(D.images[i]); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; } return t; };
   const mats = {};
@@ -233,6 +234,16 @@ export function createVehicleKit(D, { glass, busPaint, signs }) {
     // far off there is no inside to see, so the windows are solid
     farGlass: new THREE.MeshPhysicalMaterial({ color: 0x080d12, metalness: 0.25, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.05, reflectivity: 0.95, envMapIntensity: 1.75 })
   };
+  // Warm double-decker interior cabin glow & slight red paint lift at night so buses never crush to black silhouettes
+  busMats.paint.onBeforeCompile = sh => { sh.uniforms.uNight = nightU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.12 * uNight;'); };
+  for (const gm of [busMats.glass, busMats.farGlass]) {
+    gm.onBeforeCompile = sh => {
+      sh.uniforms.uNight = nightU;
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uNight;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.68, 0.28) * 0.28 * uNight;');
+    };
+  }
   const sign = (parent, m, w, h, x, y, z, ry) => { const o = mesh(new THREE.PlaneGeometry(w, h), m, parent, false); o.position.set(x, y, z); o.rotation.y = ry; };
   function bus(route) {
     const { busAds, busRoutes } = signs();
