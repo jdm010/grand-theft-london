@@ -77,7 +77,7 @@ if (existsSync(path.join(root, 'vehicles.json'))) { const v = JSON.parse(readFil
   vehicleData = '<script>window.VEHICLE_DATA=' + JSON.stringify(v) + '</script>\n'; }
 // photo surfaces, made by tools/surface_textures.py
 let surfaceData = '';
-if (existsSync(path.join(root, 'surfaces.json'))) { const m = JSON.parse(readFileSync(path.join(root, 'surfaces.json'), 'utf8')); const names = [...Object.keys(m).flatMap(k => [k, k + '_n']), 'leaf_plane', 'leaf_lime', 'leaf_small'];
+if (existsSync(path.join(root, 'surfaces.json'))) { const m = JSON.parse(readFileSync(path.join(root, 'surfaces.json'), 'utf8')); const names = [...Object.keys(m).flatMap(k => [k, k + '_n', ...((m[k]?.rough || m[k]?.hasRough) && existsSync(path.join(root, 'surfaces', k + '_r.webp')) ? [k + '_r'] : [])]), 'leaf_plane', 'leaf_lime', 'leaf_small'];
   m.tex = Object.fromEntries(names.map(n => [n, 'data:image/webp;base64,' + readFileSync(path.join(root, 'surfaces', n + '.webp')).toString('base64')])); surfaceData = '<script>window.SURFACE_DATA=' + JSON.stringify(m) + '</script>\n'; }
 // sky photos, made by tools/sky_photos.py
 let skyData = '';

@@ -3,6 +3,7 @@
 // Vehicles, people and landmarks are all modelled in code.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { Water } from 'three/examples/jsm/objects/Water.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
@@ -615,7 +616,7 @@ function facadeMaterial(style) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.85, metalness: 0 });
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, facadeUniforms, lampPool, { uStyle: { value: style }, uSoft: styleU, uSky: photoSky.uniforms.uMap, uSkyTurn: photoSky.uniforms.uOffset,
-      uAsh: { value: surf.pic('ashlar') }, uAshN: { value: surf.pic('ashlar_n') }, uBrk: { value: surf.pic('brick') }, uBrkN: { value: surf.pic('brick_n') } });
+      uAsh: { value: surf.pic('river') }, uAshN: { value: surf.pic('river_n') }, uBrk: { value: surf.pic('brick') }, uBrkN: { value: surf.pic('brick_n') } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aTop; attribute float aSeed; attribute float aBase; attribute float aId; varying float vId; attribute vec2 aSpan; varying vec2 vSpan; varying float vBase; varying vec3 vWPos; varying vec3 vWNrm; varying float vTop; varying float vSeed;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWNrm = normalize(mat3(modelMatrix) * objectNormal); vTop = aTop; vSeed = aSeed; vBase = aBase; vId = aId; vSpan = aSpan;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
@@ -687,14 +688,14 @@ if (texture2D(uHide, (vec2(mod(floor(vId + 0.5), 256.0), floor(floor(vId + 0.5) 
   // masonry: brick courses on warm red walls, ashlar blocks on stone and stucco, panel joints on modern fronts
   float solid = wall * (1.0 - win) * (1.0 - frame) * (1.0 - fascia) * (1.0 - cornice);
   float brickish = step(wallC.g * 2.0, wallC.r) * step(uStyle, 0.5);
-  vec2 asUv = vec2(u, y) / ${surf.size('ashlar').toFixed(2)} + vSeed * 0.137, brUv = vec2(u, y) / ${surf.size('brick').toFixed(2)} + vSeed * 0.071;
-  vec3 asT = texture2D(uAsh, asUv).rgb / ${surf.mean('ashlar')}, brT = texture2D(uBrk, brUv).rgb / ${surf.mean('brick')};
+  vec2 asUv = vec2(u, y) / ${surf.size('river').toFixed(2)} + vSeed * 0.137, brUv = vec2(u, y) / ${surf.size('brick').toFixed(2)} + vSeed * 0.071;
+  vec3 asT = texture2D(uAsh, asUv).rgb / ${surf.mean('river')}, brT = texture2D(uBrk, brUv).rgb / ${surf.mean('brick')};
   vec2 asN = texture2D(uAshN, asUv).xy * 2.0 - 1.0, brN = texture2D(uBrkN, brUv).xy * 2.0 - 1.0;
   float photo = solid * (1.0 - uSoft);
   if (uStyle < 0.5 || uStyle > 1.5) {
-    vec3 grain = mix(asT, brT, brickish);
+    vec3 grain = mix(mix(vec3(1.0), clamp(asT, 0.68, 1.32), 0.45), brT, brickish);
     grain = mix(vec3(dot(grain, vec3(0.2126, 0.7152, 0.0722))), grain, 0.55 + 0.35 * brickish);
-    c *= mix(vec3(1.0), clamp(grain, 0.35, 1.9), photo * (uStyle > 1.5 ? 0.8 : 0.95));
+    c *= mix(vec3(1.0), clamp(grain, 0.42, 1.65), photo * (uStyle > 1.5 ? 0.72 : 0.88));
     gNm = mix(asN, brN, brickish) * photo * 0.9;
     float hood = step(0.9, f.y) * step(f.y, 0.965) * step(0.27, f.x) * step(f.x, 0.73) * (1.0 - ground) * brickish;
     c = mix(c, vec3(0.78, 0.72, 0.6), hood * wall * (1.0 - aa));
@@ -1031,7 +1032,7 @@ await (async function buildCity() {
             if (glazed) for (let g = u0 + inset; g < u1 - inset; g += 1.5) for (const k of [-1, 1]) { const t = 0.96, A = P(g, hw * k, e + 0.05), B = P(g + 0.12, hw * k, e + 0.05), C = P(g + 0.12, hw * k * (1 - t), e + (top - e) * t + 0.05), D = P(g, hw * k * (1 - t), e + (top - e) * t + 0.05); quad(A, B, C, D, lead, up(k)); } }
           from = ok ? to + 3 : null; } } }
   }
-  const slateMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, side: THREE.DoubleSide });
+  const slateMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughnessMap: surf.rough('slate'), roughness: 1.0, side: THREE.DoubleSide });
   slateMat.onBeforeCompile = sh => { sh.uniforms.uSlate = { value: surf.pic('slate') }; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSl;').replace('#include <project_vertex>', '#include <project_vertex>\nvSl = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSl; uniform sampler2D uSlate;').replace('#include <color_fragment>', `#include <color_fragment>
 { vec3 fn = normalize(cross(dFdx(vSl), dFdy(vSl))); vec2 al = normalize(vec2(fn.z, -fn.x) + vec2(1e-5));
@@ -1345,7 +1346,7 @@ const PUDDLE = (xz, mask) => `#include <emissivemap_fragment>
   aoTex.minFilter = aoTex.magFilter = THREE.LinearFilter; aoTex.needsUpdate = true;
   const aoX0 = aoL ? aoL.x0 : -3000, aoSpan = aoL ? (aoL.n - 1) * aoL.step : 6000;
   paveTex.repeat.set(1, 1);
-  const mat = new THREE.MeshStandardMaterial({ map: paveTex, normalMap: surf.pic('pave_n'), roughness: 0.95 }); wetMats.push(mat);
+  const mat = new THREE.MeshStandardMaterial({ map: paveTex, normalMap: surf.pic('pave_n'), roughnessMap: surf.rough('pave'), roughness: 1.0 }); wetMats.push(mat);
   // the river bed really is lower than the banks: inside water polygons the terrain floor drops below the water surface
   const floorH = (x, z) => inWaterRaw(x, z) ? Math.min(hAt(x, z), waterY(x, z) - 3.5) : hAt(x, z);
   mat.onBeforeCompile = sh => {
@@ -1408,29 +1409,44 @@ const waterNormals = (() => { const S = 256, c = document.createElement('canvas'
   g.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / 14, 1 / 14); return t; })();
 // the murky silt bed under the Thames
 { const bed = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000), new THREE.MeshBasicMaterial({ color: 0x1b2321 })); bed.rotation.x = -PI / 2; bed.position.y = data.th - 230; scene.add(bed); }
-// Authentic River Thames: deep olive-grey-slate water with world-space multi-octave ripples & subtle photoSky Fresnel
-const waterMat = new THREE.MeshStandardMaterial({ color: 0x222c2a, roughness: 0.16, metalness: 0.08, normalMap: waterNormals, normalScale: new THREE.Vector2(0.28, 0.28), side: THREE.DoubleSide, transparent: true, opacity: 0.96 });
-waterMat.onBeforeCompile = sh => {
-  Object.assign(sh.uniforms, { uT: waterU, uSky: photoSky.uniforms.uMap, uSkyTurn: photoSky.uniforms.uOffset, uNight: facadeUniforms.uNight });
-  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWWater;').replace('#include <project_vertex>', '#include <project_vertex>\nvWWater = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uT, uSkyTurn, uNight; uniform sampler2D uSky; varying vec3 vWWater;').replace('#include <normal_fragment_maps>', `{ vec2 wp = vWWater.xz;
-    vec3 a = texture2D(normalMap, wp / 23.0 + vec2(uT * 0.011, uT * 0.004)).xyz * 2.0 - 1.0;
-    vec3 b = texture2D(normalMap, wp.yx / 59.0 + vec2(-uT * 0.007, uT * 0.005)).xyz * 2.0 - 1.0;
-    vec3 c = texture2D(normalMap, wp / 137.0 + vec2(uT * 0.002, -uT * 0.003)).xyz * 2.0 - 1.0;
-    vec3 mapN = normalize(vec3((a.xy * 0.55 + b.xy * 0.65 + c.xy * 0.85) * normalScale, 1.0)); normal = normalize(tbn * mapN); }`)
-    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-    { vec2 wp = vWWater.xz;
-      vec2 w1 = texture2D(normalMap, wp / 27.0 + vec2(uT * 0.012, uT * 0.004)).xy * 2.0 - 1.0;
-      vec2 w2 = texture2D(normalMap, wp.yx / 71.0 + vec2(-uT * 0.008, uT * 0.006)).xy * 2.0 - 1.0;
-      vec3 Nw = normalize(vec3((w1.x + w2.x) * 0.055, 1.0, (w1.y + w2.y) * 0.055));
-      vec3 Vw = normalize(vWWater - cameraPosition);
-      vec3 R = reflect(Vw, Nw); float fres = 0.06 + 0.84 * pow(1.0 - clamp(dot(-Vw, Nw), 0.0, 1.0), 4.2);
-      vec2 suv = vec2(atan(R.z, R.x) / 6.2831853 + uSkyTurn, asin(clamp(abs(R.y), 0.05, 1.0)) / 3.1415927 + 0.5);
-      vec3 se = pow(texture2D(uSky, suv).rgb, vec3(2.2)); vec3 sr = min(se / max(1.0 - se, vec3(0.0163)), vec3(1.15));
-      vec3 deepCol = mix(vec3(0.04, 0.06, 0.055), vec3(0.015, 0.02, 0.024), uNight);
-      totalEmissiveRadiance += mix(deepCol, sr * mix(0.46, 0.24, uNight), fres); }`)
-    .replace('#include <opaque_fragment>', '{ float face = clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0); diffuseColor.a = mix(0.86, 0.99, smoothstep(0.02, 0.4, face)); }\n#include <opaque_fragment>'); };
-const water = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000), waterMat); water.rotation.x = -PI / 2; water.position.y = data.th; water.receiveShadow = true; scene.add(water);
+// Lakes, ponds & fountains use a lightweight sky-Fresnel olive-slate water material; the River Thames uses THREE.Water below.
+const waterMat = new THREE.MeshStandardMaterial({ color: 0x22302d, roughness: 0.08, metalness: 0.16, normalMap: waterNormals, normalScale: new THREE.Vector2(0.28, 0.28), side: THREE.DoubleSide, transparent: true, opacity: 0.88 });
+// Real oblique-clipped half-res planar Thames reflection (THREE.Water) so the Thames literally reflects the real
+// Houses of Parliament, Elizabeth Tower, Victoria Tower, Westminster Bridge, red buses, clouds, and night lamps.
+const water = new Water(new THREE.PlaneGeometry(14000, 14000), {
+  textureWidth: PHONE ? 256 : 512,
+  textureHeight: PHONE ? 256 : 512,
+  waterNormals,
+  sunDirection: sunDir.clone(),
+  sunColor: 0xffecd2,
+  waterColor: 0x162220,
+  distortionScale: 2.0,
+  fog: true,
+  clipBias: 0.004,
+});
+water.rotation.x = -PI / 2; water.position.y = data.th;
+water.material.uniforms.size.value = 3.0;
+const origWaterBefore = water.onBeforeRender;
+water.onBeforeRender = function(r, s, cam, g, m, grp) {
+  // Only render the planar reflection pass when near the Thames plane and skip recursive/hidden passes
+  if (Math.abs(cam.position.y - data.th) > 260) return;
+  const nearRiver = inWaterRaw(cam.position.x, cam.position.z) || byThames(cam.position.x, cam.position.z, 260);
+  if (!nearRiver) return;
+  // Temporarily sync renderer.toneMapping off? Water samples raw linear/sRGB reflection target directly — keep safe:
+  const oldTM = r.toneMapping; r.toneMapping = THREE.NoToneMapping;
+  origWaterBefore.call(this, r, s, cam, g, m, grp);
+  r.toneMapping = oldTM;
+};
+scene.add(water);
+// Sync water shader sun & deep Thames tone whenever atmosphere changes
+function syncWater() {
+  if (!water || !water.material || !water.material.uniforms) return;
+  const u = water.material.uniforms;
+  u.sunDirection.value.copy(sunDir);
+  u.sunColor.value.copy(sun.color).multiplyScalar(night ? 0.14 : raining ? 0.30 : 0.72);
+  u.waterColor.value.setHex(night ? 0x05090b : raining ? 0x161d1e : 0x14201e);
+  u.distortionScale.value = raining ? 3.4 : 1.9;
+}
 { const uv = water.geometry.attributes.uv, pos = water.geometry.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i), pos.getY(i)); }
 waters.forEach(w => { if (w.y === data.th) return; const m = new THREE.Mesh(shapeGeo([w.p]), waterMat); m.rotation.x = -PI / 2; m.position.y = w.y; m.receiveShadow = true; scene.add(m); });
 // Non-river water bodies share one geometry/material draw instead of one mesh per pond/dock (all carry their own height).
@@ -1525,7 +1541,7 @@ const soup = (O, mat, noSplit = true) => { const g = new THREE.BufferGeometry();
   const off = n => ({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n });
   const setts = surfTex(256, 64, (g, h) => { g.fillStyle = '#34322f'; g.fillRect(0, 0, 256, 64); h.fillStyle = '#202020'; h.fillRect(0, 0, 256, 64); for (let i = 0; i < 8; i++) for (let j = 0; j < 2; j++) { const t = 88 + rand() * 46 | 0; g.fillStyle = `rgb(${t + 5},${t + 3},${t})`; g.fillRect(i * 32 + j * 16 + 2, j * 32 + 2, 28, 28); h.fillStyle = '#c8c8c8'; h.fillRect(i * 32 + j * 16 + 3, j * 32 + 3, 26, 26); } });
   setts[0].colorSpace = THREE.SRGBColorSpace;
-  const roadMat = new THREE.MeshStandardMaterial(Object.assign({ map: surf.pic('road', 8 / surf.size('road')), normalMap: surf.pic('road_n', 8 / surf.size('road')), roughness: 0.88 }, off(2)));
+  const roadMat = new THREE.MeshStandardMaterial(Object.assign({ map: surf.pic('road', 8 / surf.size('road')), normalMap: surf.pic('road_n', 8 / surf.size('road')), roughnessMap: surf.rough('road', 8 / surf.size('road')), roughness: 1.0 }, off(2)));
   // wheel tracks polished dark, grit and damp collecting along the gutters
   roadMat.onBeforeCompile = sh => { Object.assign(sh.uniforms, lampPool, { uWet: wetU, uSoft: styleU, uTime: waterU, uSky: photoSky.uniforms.uMap, uSkyTurn: photoSky.uniforms.uOffset }); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aAcross; varying vec2 vAc; varying vec2 vRXZ; varying float vRWY;').replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 wpR = modelMatrix * vec4(transformed, 1.0); vAc = aAcross; vRXZ = wpR.xz; vRWY = wpR.y; }');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + LAMP_DECL + 'varying vec2 vAc; varying vec2 vRXZ; varying float vRWY; uniform float uSoft, uTime, uSkyTurn; uniform sampler2D uSky;' + PUDDLE_FN).replace('#include <emissivemap_fragment>', PUDDLE('vRXZ', '1.0') + '\n' + LAMP_EVAL('vec3(vRXZ.x, vRWY, vRXZ.y)', 'vec3(0.0, 1.0, 0.0)')).replace('#include <map_fragment>', `#include <map_fragment>
@@ -1755,7 +1771,7 @@ await (async function buildStreet() {
     const leafTex = surf.leaf(leaf);
     const leafMat = new THREE.MeshStandardMaterial({ map: leafTex, alphaTest: 0.46, side: THREE.DoubleSide, roughness: 0.85, emissive: 0x000000 });
     leafMat.onBeforeCompile = LEAF_SHADER;
-    const barkMat = new THREE.MeshStandardMaterial({ map: surf.pic('bark'), normalMap: surf.pic('bark_n'), color: surf.tint('bark', new THREE.Color().setRGB(...bark)), roughness: 0.95 });
+    const barkMat = new THREE.MeshStandardMaterial({ map: surf.pic('bark'), normalMap: surf.pic('bark_n'), roughnessMap: surf.rough('bark'), color: surf.tint('bark', new THREE.Color().setRGB(...bark)), roughness: 1.0 });
   // each spray of leaves is bent down the middle and cupped, so it catches the light unevenly and never reads as a flat card
   const leafCrown = (() => { const P = [], N = [], U = [], v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3();
     for (const [lx, ly, lz, R] of LOBES) for (let i = 0; i < Math.round(R * R * 40); i++) {
@@ -2580,6 +2596,7 @@ function wallMaterial([map, normalMap], su, sv, mortar, grid, hue, photo) {
   return m;
 }
 const brickWall = wallMaterial([surf.pic('brick'), surf.pic('brick_n')], surf.size('brick'), surf.size('brick'), '0.66, 0.59, 0.5', '8.0, 16.0', '0.0', surf.lum('brick'));
+brickWall.roughnessMap = surf.rough('brick'); brickWall.roughness = 1.0;
 const stoneWall = wallMaterial(masonry(3, 6, 1024, 1024, 7, 0.13, 255), 3.0, 3.0, '0.45, 0.42, 0.37', '3.0, 6.0', '0.45');
 // glass with rooms behind it: each pane ray-casts into a little box so interiors shift as you move
 const glassMat = new THREE.MeshStandardMaterial({ color: 0x0b1014, roughness: 0.07, metalness: 0.22, vertexColors: false });
@@ -4151,6 +4168,7 @@ function updateSunArc(ph) {
       scene.fog.color.copy(photoSky.horizon('day')).lerp(new THREE.Color(0xdc9a68), golden * 0.42);
     }
   }
+  if (typeof syncWater === 'function') syncWater();
 }
 function autoAtmosphere(dt) {
   AUTO.pauseNight = Math.max(0, AUTO.pauseNight - dt);
@@ -4191,6 +4209,7 @@ function applyAtmosphere() {
   const far = Math.min(6000, scene.fog.far + 60); camera.far = far; camera.updateProjectionMatrix();
   const skyScale = far * 0.96 / 4500; sky.scale.setScalar(skyScale); photoSky.mesh.scale.setScalar(skyScale);
   scene.traverse(o => { const m = o.material; if (m && m.userData && m.userData.nightGlow !== undefined) m.emissiveIntensity = v ? m.userData.nightGlow : 0; });
+  if (typeof syncWater === 'function') syncWater();
   setWet(r);
 }
 function setStyle(v) { styleU.value = v ? 1 : 0; for (const m of softNormals) if (m.normalMap) m.normalScale.setScalar(v ? 0.22 : 1); applyAtmosphere(); }
@@ -4858,7 +4877,7 @@ function render(dt) {
   updateFarCars(farCars);
   showLights();
   if (eyeWheel) { eyeWheel.rotation.z = now * 0.012; for (const h of eyePods) h.rotation.z = -eyeWheel.rotation.z; }
-  waterNormals.offset.set(now * 0.006, now * 0.004); waterU.value = now;
+  waterNormals.offset.set(now * 0.006, now * 0.004); waterU.value = now; if (water && water.material && water.material.uniforms && water.material.uniforms.time) water.material.uniforms.time.value = now * 0.35;
   if (pc && now - lastLook > 1.3 && pc.spd > -1) camYaw += angDiff(camYaw, pc.h) * (1 - Math.exp(-3 * dt));
   const tx = player.x, tz = player.z, under = player.gy === undefined ? hAt(tx, tz) : player.gy;
   camFloor = !camInit || Math.abs(under - camFloor) > 3 ? under : camFloor + (under - camFloor) * (1 - Math.exp(-9 * dt));

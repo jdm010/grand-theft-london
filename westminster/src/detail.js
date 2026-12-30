@@ -49,7 +49,7 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     diffuseColor.rgb *= mix(vec3(0.86, 0.845, 0.82), vec3(1.07, 1.045, 1.0), smoothstep(0.22, 0.74, patchy));
     diffuseColor.rgb *= 1.0 - 0.22 * smoothstep(0.55, 0.88, streak); }`); };
     m.customProgramCacheKey = () => 'worldstone'; return m; }
-  const photoStone = want => ({ map: surf.pic('ashlar'), normalMap: surf.pic('ashlar_n'), color: surf.tint('ashlar', want) });
+  const photoStone = want => ({ map: surf.pic('river'), normalMap: surf.pic('river_n'), roughnessMap: surf.rough('river'), color: surf.tint('river', want) });
   const portland = photoStone(new THREE.Color('rgb(220,209,185)')), dressing = surface([231, 222, 200], 0.6, 1.4), granite = surface([134, 130, 125], 2.2, 2.2);
   const std = o => new THREE.MeshStandardMaterial(o);
   const M = {
