@@ -27,13 +27,13 @@ const hasFlag = name => args.includes(name);
 
 // Fixed camera spots, same as tools/probe.js: [x, dy, z, targetX, targetY, targetZ].
 const CLASSIC_VIEWS = {
-  whitehall: [316, 5, -250, 305, 8, -420],
+  whitehall: { cam: [316, 5, -250, 305, 8, -420], player: [315, -265], simSec: 4.5 },
   square: [250, 8, 80, 380, 8, 120],
-  trafalgar: { cam: [254, 9, -672, 182, 23, -756], player: [256, -668] },
+  trafalgar: { cam: [254, 9, -672, 182, 23, -756], player: [256, -668], simSec: 4.5 },
   river: [620, 8, 240, 450, 4, 130],
   banqueting: [303, 5, -345, 335, 9, -364],
   pavement: [317, 2.2, -345, 329, 3, -352],
-  guards: [322, 8, -384, 268, 9, -385],
+  guards: { cam: [322, 8, -384, 268, 9, -385], player: [322, -384], simSec: 4.5 },
   along: [312, 4, -290, 308, 8, -420],
   soho: [-100, 3, -500, 100, 6, -450],
 };
@@ -47,17 +47,17 @@ const EXTRA_VIEWS = {
   soho_dean: {
     cam: [-83.8, 1.75, -1294.8, -102.89983920245619, 6.5, -1333.5236146630016],
     player: [-83.8, -1294.8],
-    simSec: 3.0,
+    simSec: 4.5,
   },
-  whitehall_rain: { cam: [315, 2, -265, 307, 8, -420], player: [315, -265], rain: true, simSec: 3.0 },
-  whitehall_night: { cam: [315, 2, -265, 307, 8, -420], player: [315, -265], night: true, simSec: 3.0 },
-  whitehall_night_rain: { cam: [315, 2, -265, 307, 8, -420], player: [315, -265], night: true, rain: true, simSec: 3.0 },
+  whitehall_rain: { cam: [315, 2, -265, 307, 8, -420], player: [315, -265], rain: true, simSec: 4.5 },
+  whitehall_night: { cam: [315, 2, -265, 307, 8, -420], player: [315, -265], night: true, simSec: 4.5 },
+  whitehall_night_rain: { cam: [315, 2, -265, 307, 8, -420], player: [315, -265], night: true, rain: true, simSec: 4.5 },
   soho_dean_night_rain: {
     cam: [-83.8, 1.75, -1294.8, -102.89983920245619, 6.5, -1333.5236146630016],
     player: [-83.8, -1294.8],
     night: true,
     rain: true,
-    simSec: 3.0,
+    simSec: 4.5,
   },
 };
 const ALL_VIEWS = { ...CLASSIC_VIEWS, ...EXTRA_VIEWS };

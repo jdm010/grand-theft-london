@@ -605,11 +605,11 @@ function collide(o, r) {
 // Per-vertex attributes: color = wall colour, aTop = this tier's top height (for cornices), aSeed = per building.
 const facadeUniforms = { uNight: { value: 0 }, uHide: { value: null } };
 // Real-time nearest-8 dynamic streetlamp shader uniform pool (zero extra draw calls / zero Three.js PointLights).
-const MAX_LAMPS = 8, lampPosU = Array.from({ length: MAX_LAMPS }, () => new THREE.Vector4(0, -999, 0, 0));
+const MAX_LAMPS = 14, lampPosU = Array.from({ length: MAX_LAMPS }, () => new THREE.Vector4(0, -999, 0, 0));
 const lampPool = { uLamps: { value: lampPosU }, uLampNight: facadeUniforms.uNight };
 const allLampPts = [];
 const LAMP_DECL = `#define MAX_LAMPS ${MAX_LAMPS}\nuniform vec4 uLamps[MAX_LAMPS]; uniform float uLampNight;\n`;
-const LAMP_EVAL = (posExpr, nrmExpr) => `{ if (uLampNight > 0.05) { vec3 lSum = vec3(0.0); for (int li = 0; li < MAX_LAMPS; li++) { vec3 dL = uLamps[li].xyz - (${posExpr}); float dist2 = dot(dL, dL); float rad = uLamps[li].w; if (rad > 0.1 && dist2 < rad * rad) { float att = pow(max(0.0, 1.0 - sqrt(dist2) / rad), 2.35); float ndl = max(0.18, dot(normalize(${nrmExpr}), normalize(dL))); lSum += vec3(1.0, 0.72, 0.34) * att * ndl * 1.32; } } totalEmissiveRadiance += diffuseColor.rgb * lSum * uLampNight; } }`;
+const LAMP_EVAL = (posExpr, nrmExpr) => `{ if (uLampNight > 0.05) { vec3 lSum = vec3(0.0); for (int li = 0; li < MAX_LAMPS; li++) { vec3 dL = uLamps[li].xyz - (${posExpr}); float dist2 = dot(dL, dL); float rad = uLamps[li].w; if (rad > 0.1 && dist2 < rad * rad) { float att = pow(max(0.0, 1.0 - sqrt(dist2) / rad), 2.15); float ndl = max(0.22, dot(normalize(${nrmExpr}), normalize(dL))); lSum += vec3(1.0, 0.72, 0.34) * att * ndl * 1.48; } } totalEmissiveRadiance += diffuseColor.rgb * lSum * uLampNight; } }`;
 const wetMats = [], wetU = { value: 0 };   // surfaces that darken and shine in the rain
 const bayCount = (L, cw) => L < 1.9 ? 0 : Math.max(1, Math.round(L / cw));
 let facadeDepthMat = null;
@@ -1179,8 +1179,8 @@ const applyWorldUV = (mat, scale = 3.2) => {
   wetMats.push(mat);
   return mat;
 };
-const M_STONE = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('ashlar'), normalMap: surf.pic('ashlar_n'), roughnessMap: surf.rough('ashlar'), color: surf.tint('ashlar', new THREE.Color(0xdccdb0)), roughness: 1.0, normalScale: new THREE.Vector2(0.45, 0.45) }), 3.6);
-const M_STONE2 = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('ashlar'), normalMap: surf.pic('ashlar_n'), roughnessMap: surf.rough('ashlar'), color: surf.tint('ashlar', new THREE.Color(0xc9b894)), roughness: 1.0, normalScale: new THREE.Vector2(0.48, 0.48) }), 3.6);
+const M_STONE = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('ashlar'), normalMap: surf.pic('ashlar_n'), roughnessMap: surf.rough('ashlar'), color: surf.tint('ashlar', new THREE.Color(0xe8dcc4)), roughness: 1.0, normalScale: new THREE.Vector2(0.32, 0.32) }), 3.6);
+const M_STONE2 = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('ashlar'), normalMap: surf.pic('ashlar_n'), roughnessMap: surf.rough('ashlar'), color: surf.tint('ashlar', new THREE.Color(0xd8cab0)), roughness: 1.0, normalScale: new THREE.Vector2(0.35, 0.35) }), 3.6);
 const M_SLATE = new THREE.MeshStandardMaterial({ map: surf.pic('slate', 0.3, 0.3), normalMap: surf.pic('slate_n', 0.3, 0.3), roughnessMap: surf.rough('slate', 0.3, 0.3), color: 0x5c6872, roughness: 1.0, normalScale: new THREE.Vector2(0.55, 0.55) });
 const M_GOLD = std(0xd8b04a, { metalness: 0.9, roughness: 0.3 }), M_WHITE = std(0xf4f2ec), M_BRONZE = std(0x3a3b33, { metalness: 0.5, roughness: 0.5 });
 const M_GRANITE = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('pave'), normalMap: surf.pic('pave_n'), roughnessMap: surf.rough('pave'), color: surf.tint('pave', new THREE.Color(0xa7a49c)), roughness: 1.0, normalScale: new THREE.Vector2(0.45, 0.45) }), 2.8);
@@ -1463,7 +1463,7 @@ const water = new Water(new THREE.PlaneGeometry(14000, 14000), {
   clipBias: 0.004,
 });
 water.rotation.x = -PI / 2; water.position.y = data.th;
-water.material.uniforms.size.value = 6.5;
+water.material.uniforms.size.value = 4.4;
 let wetRefl = null;
 const origWaterBefore = water.onBeforeRender;
 water.onBeforeRender = function(r, s, cam, g, m, grp) {
@@ -1646,9 +1646,9 @@ function syncWater() {
   if (!water || !water.material || !water.material.uniforms) return;
   const u = water.material.uniforms;
   u.sunDirection.value.copy(sunDir);
-  u.sunColor.value.copy(sun.color).multiplyScalar(night ? 0.14 : raining ? 0.30 : 0.72);
-  u.waterColor.value.setHex(night ? 0x05090b : raining ? 0x161d1e : 0x14201e);
-  u.distortionScale.value = raining ? 0.62 : 0.36;
+  u.sunColor.value.copy(sun.color).multiplyScalar(night ? 0.14 : raining ? 0.26 : 0.58);
+  u.waterColor.value.setHex(night ? 0x060a0a : raining ? 0x1a201b : 0x1f251d);
+  u.distortionScale.value = raining ? 0.44 : 0.24;
 }
 { const uv = water.geometry.attributes.uv, pos = water.geometry.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i), pos.getY(i)); }
 waters.forEach(w => { if (w.y === data.th) return; const m = new THREE.Mesh(shapeGeo([w.p]), waterMat); m.rotation.x = -PI / 2; m.position.y = w.y; m.receiveShadow = true; scene.add(m); });
@@ -2066,8 +2066,8 @@ await (async function buildStreet() {
   const lampHaloMat = new THREE.ShaderMaterial({
     uniforms: { uMap: { value: new THREE.CanvasTexture(hCan) }, uAmt: { value: 0 } },
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: 'void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = clamp(2400.0 / max(1.0, -mv.z), 0.0, 140.0); gl_Position = projectionMatrix * mv; }',
-    fragmentShader: 'uniform sampler2D uMap; uniform float uAmt; void main(){ vec4 t = texture2D(uMap, gl_PointCoord); gl_FragColor = vec4(t.rgb * uAmt, t.a * uAmt); }'
+    vertexShader: 'varying float vFade; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); float d = -mv.z; vFade = smoothstep(5.0, 16.0, d); gl_PointSize = clamp(1550.0 / max(1.0, d), 0.0, 68.0); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform sampler2D uMap; uniform float uAmt; varying float vFade; void main(){ vec4 t = texture2D(uMap, gl_PointCoord); float a = uAmt * vFade; gl_FragColor = vec4(t.rgb * a, t.a * a); }'
   });
   const lampHalos = new THREE.Points(hGeo, lampHaloMat); lampHalos.frustumCulled = false; lampHalos.visible = false; scene.add(lampHalos);
   window.__lampHalos = { mesh: lampHalos, mat: lampHaloMat };
@@ -3014,7 +3014,7 @@ float pn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); float a
   vec3 c;
   if (t == tm.z) { c = paint; float pic = step(abs(p.x - 1.0 - k2), 0.4) * step(abs(p.y - 1.9), 0.3); c = mix(c, vec3(0.12, 0.2, 0.3) + k * 0.3, pic); float unit = step(p.y, 1.1) * step(abs(p.x - 2.2 + k), 0.65); c = mix(c, vec3(0.16, 0.09, 0.05), unit);
     if (shop > 0.5) { float shelf = step(fract(p.y / 0.55), 0.12), item = step(0.3, rh(floor(vec2(p.x / 0.22, p.y / 0.55)) + id)); vec3 ic = 0.5 + 0.45 * cos(6.28 * (rh(floor(vec2(p.x / 0.22, p.y / 0.55)) - id) + vec3(0.0, 0.33, 0.67))); ic = mix(ic, paint * (0.7 + 0.9 * rh(floor(vec2(p.x / 0.22, p.y / 0.55)))), step(rh(id * 0.61 + 2.2), 0.6) * 0.85); c = mix(paint * 1.15, ic, item * step(fract(p.y / 0.55), 0.7) * step(p.y, 2.3)); c = mix(c, vec3(0.2, 0.12, 0.07), shelf * step(p.y, 2.35)); } }
-  else if (t == tm.y) { if (d.y > 0.0) { c = vec3(0.72, 0.70, 0.65); float lamp = step(length(vec2(p.x - 1.65, p.z - 1.7)), 0.3 + shop * 0.15); c = mix(c, vec3(1.9, 1.7, 1.2), lamp); } else c = vec3(0.24, 0.15, 0.09) * (0.85 + 0.3 * step(0.5, fract(p.x * 4.0))); }
+  else if (t == tm.y) { if (d.y > 0.0) { c = vec3(0.58, 0.56, 0.52); float lamp = smoothstep(0.62 + shop * 0.18, 0.06, length(vec2(p.x - 1.65, p.z - 1.7))); c = mix(c, vec3(1.5, 1.25, 0.85), lamp); } else c = vec3(0.24, 0.15, 0.09) * (0.85 + 0.3 * step(0.5, fract(p.x * 4.0))); }
   else c = paint * 0.72;
   c *= 1.0 - 0.4 * clamp(p.z / size.z, 0.0, 1.0);
   for (int lay = 0; lay < 2; lay++) {
@@ -4195,7 +4195,7 @@ function makeBus() {
   for (const [x, z] of [[1.12, 3.4], [-1.12, 3.4], [1.12, -3.3], [-1.12, -3.3]]) { const h = new THREE.Group(); h.position.set(x, r, z); h.rotation.order = 'YXZ'; h.add(wheelOf(r, 0.34).clone(true)); g.add(h); wheels.push(h); }
   g.userData.wheels = wheels; bake(body, [red, carGlass]); mergeMeshes(body, [...body.children]); return g;
 }
-const CIV = [['taxi', 4], ['sedan', 3], ['hatchback-sports', 2], ['suv', 2], ['suv-luxury', 1], ['van', 2], ['delivery', 1.2], ['truck', 0.8], ['sedan-sports', 1], ['ambulance', 0.3], ['garbage-truck', 0.3], ['bus', 2.4], ...(motors ? [['compact', 1.4], ['wagon', 1.3], ['minivan', 0.9], ['pickup', 0.25], ['sports', 0.35]] : [])];
+const CIV = [['taxi', 5.5], ['sedan', 3], ['hatchback-sports', 2], ['suv', 2], ['suv-luxury', 1], ['van', 2], ['delivery', 1.2], ['truck', 0.8], ['sedan-sports', 1], ['ambulance', 0.3], ['garbage-truck', 0.3], ['bus', 4.5], ...(motors ? [['compact', 1.4], ['wagon', 1.3], ['minivan', 0.9], ['pickup', 0.25], ['sports', 0.35]] : [])];
 const CIV_TOTAL = CIV.reduce((a, c) => a + c[1], 0);
 function pickType() { let r = rand() * CIV_TOTAL; for (const [t, w] of CIV) { if ((r -= w) <= 0) return t; } return 'sedan'; }
 const driverGeos = {};
@@ -4220,8 +4220,11 @@ function makeCarMesh(type) {
     g.userData.wheels.forEach(w => w.rotation.order = 'YXZ');
     if (type === 'police') { const bar = new THREE.Group(), l = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.14, 0.28), M.blue), r = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.14, 0.28), M.blue);
       l.position.x = -0.26; r.position.x = 0.26; bar.add(l, r); bar.position.set(0, P.roof + 0.07, -0.3); g.add(bar); g.userData.pips = [l, r]; } }
-  { const box = new THREE.Box3().setFromObject(g), size = box.getSize(new THREE.Vector3()), blot = new THREE.Mesh(contactGeo, contactMat); blot.scale.set(size.x * 1.22, 1, size.z * 1.18); blot.position.set((box.min.x + box.max.x) / 2, 0.035, (box.min.z + box.max.z) / 2); blot.renderOrder = 1; g.add(blot);
-    g.userData.farSize = [size.x || 1.8, size.y || 1.5, size.z || 4.4]; }
+  { const box = new THREE.Box3(); let hasBlot = false;
+    g.traverse(o => { if (o.isMesh && o.userData.isContactShadow) { hasBlot = true; return; } if (o.isMesh && !o.userData.isHeadBeam) box.expandByObject(o); });
+    const size = box.isEmpty() ? new THREE.Vector3(1.8, 1.5, 4.4) : box.getSize(new THREE.Vector3());
+    if (!hasBlot) { const blot = new THREE.Mesh(contactGeo, contactMat); blot.scale.set(size.x * 1.22, 1, size.z * 1.18); blot.position.set((box.min.x + box.max.x) / 2, 0.035, (box.min.z + box.max.z) / 2); blot.renderOrder = 1; blot.userData.isContactShadow = true; g.add(blot); }
+    g.userData.farSize = [clamp(size.x || 1.8, 1.5, 2.8), clamp(size.y || 1.5, 1.2, 4.6), clamp(size.z || 4.4, 3.2, 12.5)]; }
   scene.add(g); return g;
 }
 // All distant cars (beyond the detailed vehicle LOD) collapse into one instanced proxy batch: a body, cabin and four
@@ -4555,7 +4558,7 @@ SPAWN.x += Math.cos(SPAWN.h) * (SPAWN.w / 2 + 1.5); SPAWN.z -= Math.sin(SPAWN.h)
 player.x = SPAWN.x + Math.sin(SPAWN.h) * 9; player.z = SPAWN.z + Math.cos(SPAWN.h) * 9; collide(player, 0.4); SPAWN.x = player.x; SPAWN.z = player.z;
 player.m.position.set(player.x, settle(player), player.z);
 let camYaw = LM['Big Ben'] ? Math.atan2(LM['Big Ben'].x - player.x, LM['Big Ben'].z - player.z) : 0, camPitch = 0.18, lastLook = -10;
-const TRAFFIC = PHONE ? 14 : 44;
+const TRAFFIC = PHONE ? 18 : 76;
 for (let i = 0; i < TRAFFIC; i++) { const c = newCar('civ'); if (!placeAiCar(c)) removeCar(c); }
 for (let i = 0; i < (PHONE ? 50 : 140); i++) { const p = newPed(); if (!placePed(p, 4)) p.m.visible = false; }
 
@@ -4568,7 +4571,7 @@ const rainMesh = (() => { const N = 9500, P = new Float32Array(N * 6), E = new F
   for (let i = 0; i < N; i++) { const x = rand() * 52, y = rand() * 28, z = rand() * 52; P.set([x, y, z, x, y, z], i * 6); E[i * 2 + 1] = 1; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('aEnd', new THREE.BufferAttribute(E, 1));
   const m = new THREE.LineSegments(g, new THREE.ShaderMaterial({ uniforms: Object.assign({}, rainU, lampPool), transparent: true, depthWrite: false,
-    vertexShader: LAMP_DECL + 'uniform float uTime; uniform vec3 uCam; attribute float aEnd; varying float vA; varying vec3 vCol; void main(){ vec3 p = position; float speed = 20.0 + fract(position.x * 7.13) * 7.0; p.y = mod(position.y - uTime * speed, 28.0) - 10.0 + uCam.y; p.x = mod(position.x - uCam.x, 52.0) - 26.0 + uCam.x; p.z = mod(position.z - uCam.z, 52.0) - 26.0 + uCam.z; p.y += aEnd * 0.85; p.x += aEnd * 0.11; float lit = 0.0; for (int li = 0; li < MAX_LAMPS; li++) { float d = distance(p, uLamps[li].xyz); lit = max(lit, clamp(1.0 - d / 24.0, 0.0, 1.0)); } float baseA = mix(0.46, 0.09 + lit * 0.58, uLampNight); vA = (1.0 - aEnd * 0.72) * smoothstep(0.8, 3.0, distance(p, uCam)) * baseA; vCol = mix(vec3(0.76, 0.82, 0.88), mix(vec3(0.30, 0.38, 0.52), vec3(1.0, 0.78, 0.45), lit), uLampNight); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
+    vertexShader: LAMP_DECL + 'uniform float uTime; uniform vec3 uCam; attribute float aEnd; varying float vA; varying vec3 vCol; void main(){ vec3 p = position; float speed = 20.0 + fract(position.x * 7.13) * 7.0; p.y = mod(position.y - uTime * speed, 28.0) - 10.0 + uCam.y; p.x = mod(position.x - uCam.x, 52.0) - 26.0 + uCam.x; p.z = mod(position.z - uCam.z, 52.0) - 26.0 + uCam.z; p.y += aEnd * 0.56; p.x += aEnd * 0.08; float lit = 0.0; for (int li = 0; li < MAX_LAMPS; li++) { float d = distance(p, uLamps[li].xyz); lit = max(lit, clamp(1.0 - d / 24.0, 0.0, 1.0)); } float baseA = mix(0.40, 0.045 + lit * 0.30, uLampNight); vA = (1.0 - aEnd * 0.72) * smoothstep(1.2, 4.0, distance(p, uCam)) * baseA; vCol = mix(vec3(0.76, 0.82, 0.88), mix(vec3(0.22, 0.28, 0.40), vec3(1.0, 0.78, 0.45), lit), uLampNight); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
     fragmentShader: 'varying float vA; varying vec3 vCol; void main(){ gl_FragColor = vec4(vCol, vA); }' }));
   m.frustumCulled = false; m.visible = false; scene.add(m); return m; })();
 // Trafalgar Square fountain animated water jets & mist plumes
@@ -4749,11 +4752,11 @@ function applyAtmosphere() {
   photoSky.mesh.visible = !!photo; sky.visible = !photo; if (photo) photoSky.use(photo); scene.environment = photo ? photoSky.env[photo] : paintedEnv;
   tilt.uniforms.uSoft.value = styleU.value;
   facadeUniforms.uNight.value = v ? 1 : r ? 0.22 : 0; lampHeadMat.emissiveIntensity = v ? 6.5 : r ? 2.0 : 0; headlight.intensity = v ? 48 : r ? 16 : 0;
-  if (window.__lampHalos) { window.__lampHalos.mesh.visible = v || r; window.__lampHalos.mat.uniforms.uAmt.value = v ? 0.92 : r ? 0.25 : 0; }
+  if (window.__lampHalos) { window.__lampHalos.mesh.visible = v || r; window.__lampHalos.mat.uniforms.uAmt.value = v ? 0.68 : r ? 0.22 : 0; }
   bloom.strength = v ? 0.55 : 0.12; bloom.threshold = v ? 0.75 : 1.0; renderer.toneMappingExposure = v ? 1.08 : r ? 0.90 : 0.82;
   if (clearDay) { sun.intensity = 6.6; sun.color.set(0xffdcb0); hemi.intensity = 0.46; hemi.color.set(0xd0d9ea); hemi.groundColor.set(0xa8906c); scene.environmentIntensity = 0.9; hemi.intensity = 0.22; renderer.toneMappingExposure = 0.62; scene.fog.color.copy(photoSky.horizon('day')); scene.fog.near = 320; scene.fog.far = VIEW(3100, 4000); }
-  // Moody nocturnal London: deep cool-blue moonlight balanced against warm streetlamps & lit windows so stone facades stay readable.
-  if (photo && v) { scene.environmentIntensity = 0.56; hemi.intensity = 0.52; hemi.color.set(0x5d78ad); hemi.groundColor.set(0x4a3422); sun.intensity = 0.42; sun.color.set(0x8aa8dc); renderer.toneMappingExposure = 1.12; scene.fog.color.setRGB(0.030, 0.036, 0.056); }
+  // Moody nocturnal London: readable cool-blue moonlight balanced against warm streetlamps & lit windows.
+  if (photo && v) { scene.environmentIntensity = 0.86; hemi.intensity = 0.96; hemi.color.set(0x6c8cc8); hemi.groundColor.set(0x523c2a); sun.intensity = 0.62; sun.color.set(0x8aa8dc); renderer.toneMappingExposure = 1.26; scene.fog.color.setRGB(0.042, 0.056, 0.088); }
   if (photo && r && !v) { sun.intensity = 0.65; hemi.intensity = 0.38; scene.environmentIntensity = 1.35; scene.fog.color.copy(photoSky.horizon('rain')); }
   // Fully fogged geometry is invisible: pull camera.far to just beyond the fog and scale the sky domes to fit inside
   // it, so rain/night views skip whole far cells instead of transforming and rasterising them.
@@ -5423,7 +5426,23 @@ function updateIndoors(dt) {
 }
 function place(x, z, h) { Object.assign(player, { x, z, h, gy: undefined, px: undefined, sy: undefined, q: undefined, swim: false, vx: 0, vz: 0, jump: 0, spd: 0 }); collide(player, 0.4); player.m.position.set(player.x, settle(player), player.z); player.m.rotation.set(0, h, 0); camYaw = h; camPitch = 0.16; camInit = false; lastLook = now; }
 const TELEPORT_BUILD_MS = 50;   // block long enough for the destination to look populated, finish the rest over following frames
-function teleport(x, z, h) { place(x, z, h); stream(player.x, player.z, TELEPORT_BUILD_MS); }
+function relocateTrafficAround(cx, cz) {
+  for (const c of cars) {
+    if (c === player.car || c.mode !== 'ai') continue;
+    if (Math.hypot(c.x - cx, c.z - cz) < 240) continue;
+    for (let tries = 0; tries < 24; tries++) {
+      const st = spawnOnNet(carNet, cx, cz, 32, 185); if (!st) continue;
+      const o = railPos(carNet, st, carNet.lines[st.li].w / 4, {});
+      if (Math.hypot(o.x - cx, o.z - cz) < 28) continue;
+      if (cars.some(q => q !== c && Math.hypot(q.x - o.x, q.z - o.z) < 13)) continue;
+      c.rail = st; c.ox = c.oz = c.dodge = c.dodging = 0; c.pass = c.who = null; c.spd = c.tSpeed;
+      c.gy = carNet.lines[st.li].br ? undefined : hAt(o.x, o.z) + 0.1; c.sy = undefined;
+      c.x = o.x; c.z = o.z; c.h = Math.atan2(o.dx, o.dz); c.spawnGrace = 2.5;
+      break;
+    }
+  }
+}
+function teleport(x, z, h) { place(x, z, h); stream(player.x, player.z, TELEPORT_BUILD_MS); relocateTrafficAround(player.x, player.z); }
 
 // ---------- render ----------
 const camPos = new THREE.Vector3(), camT = new THREE.Vector3(), camOff = new THREE.Vector3(), camFocus = new THREE.Vector3(), focusNow = new THREE.Vector3(); let camInit = false, debugCam = null, camCar = null, camFloor = 0, camReach = 4;
@@ -5487,7 +5506,7 @@ function render(dt) {
     const cxL = camera.position.x, czL = camera.position.z, near = [];
     for (let i = 0; i < allLampPts.length; i++) { const p = allLampPts[i], d2 = (p[0] - cxL) ** 2 + (p[2] - czL) ** 2; if (d2 < 6400) near.push([d2, p]); }
     near.sort((a, b) => a[0] - b[0]);
-    for (let i = 0; i < MAX_LAMPS; i++) { const it = near[i]; if (it) lampPosU[i].set(it[1][0], it[1][1], it[1][2], 32); else lampPosU[i].set(0, -999, 0, 0); }
+    for (let i = 0; i < MAX_LAMPS; i++) { const it = near[i]; if (it) lampPosU[i].set(it[1][0], it[1][1], it[1][2], 38); else lampPosU[i].set(0, -999, 0, 0); }
   }
   if ((now * 2 | 0) !== (render.tick || 0)) { render.tick = now * 2 | 0; for (const t of treeChunks) t.castShadow = t.boundingSphere.center.distanceTo(camera.position) - t.boundingSphere.radius < 160; }
   // centre the sharp shadows a little ahead of the viewer; widen them when looking down from height
