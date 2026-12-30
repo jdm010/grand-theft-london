@@ -128,7 +128,7 @@ async function loadBakedFacades() {
   }
   catch (e) { try { return await gunzip('whitehall-facades.json.gz'); } catch (e2) { return null; } }
 }
-async function loadAssets() { const [people, vehicles, surfaces, skies, layers, facades, props] = await Promise.all([loadPeople(getJSON, PHONE ? 512 : 0), loadVehicles(getJSON), loadSurfaces(getJSON, PHONE ? 512 : 0), loadSkies(getJSON, PHONE ? 1024 : 0), loadLayers(), loadBakedFacades(), (PHONE || window.MAP_DATA) ? Promise.resolve({ lamp: null, bench: null, cafe: null, bin: null, manhole: null, planter: null, shrub: null, pillarBox: null, blackCab: null, deliveryVan: null }) : loadProps('models')]); return { people, vehicles, surfaces, skies, layers, facades, props }; }
+async function loadAssets() { const [people, vehicles, surfaces, skies, layers, facades, props] = await Promise.all([loadPeople(getJSON, PHONE ? 512 : 0), loadVehicles(getJSON), loadSurfaces(getJSON, PHONE ? 512 : 0), loadSkies(getJSON, PHONE ? 1024 : 0), loadLayers(), loadBakedFacades(), (PHONE || window.MAP_DATA) ? Promise.resolve({ lamp: null, bench: null, cafe: null, bin: null, manhole: null, planter: null, shrub: null, pillarBox: null, blackCab: null, deliveryVan: null, compactVan: null, saloonCar: null, utilityBox: null, chalkboard: null, trashbag: null }) : loadProps('models')]); return { people, vehicles, surfaces, skies, layers, facades, props }; }
 
 async function init(data, A) {
 const surf = createSurfaceKit(A.surfaces);
@@ -2257,7 +2257,35 @@ await (async function buildStreet() {
     }
   }
   if (!heroBinPool) swapped(bins, stand('bin', () => 0, groundAt), [[new THREE.CylinderGeometry(0.28, 0.24, 0.95, 8), iron, at(0.48)]]);
-  window.__heroProps = { lamp: !!heroLampPool, bench: !!CC0.bench, cafe: !!CC0.cafe, bin: !!heroBinPool, manhole: !!CC0.manhole, planter: !!CC0.planter, shrub: !!CC0.shrub, updateLamps: (x, z) => { if (heroLampPool) heroLampPool.update(x, z); }, updateBins: (x, z) => { if (heroBinPool) heroBinPool.update(x, z); }, updateCafes: null, updatePlanters: null, updateManholes: null };
+  // Street-level grit: CC0 roadside utility cabinets along kerbs & glossy black bin bags beside litter bins
+  if (CC0.utilityBox && lamps.length) {
+    const ubSpots = lamps.filter((q, i) => i % 9 === 3 && clear(q) && !onRoad(q[0], q[1], 0.35)).map(q => { const r = nearRoad(q[0], q[1]); const h = r ? Math.atan2(r.c[0] - q[0], r.c[1] - q[1]) : 0; const ox = -Math.cos(h) * 1.15, oz = Math.sin(h) * 1.15; return [q[0] + ox, q[1] + oz, h]; }).filter(q => clear(q) && !onRoad(q[0], q[1], 0.3));
+    const uParts = []; CC0.utilityBox.updateMatrixWorld(true);
+    CC0.utilityBox.traverse(o => { if (!o.isMesh || !o.geometry) return; const m = o.material.clone(); m.roughness = Math.max(0.42, m.roughness ?? 0.65); uParts.push({ geo: o.geometry, mat: m, local: o.matrixWorld.clone() }); });
+    const tmpU = new THREE.Matrix4();
+    for (const c of cellMap(ubSpots, q => q, 250)) for (const p of uParts) {
+      const im = new THREE.InstancedMesh(p.geo, p.mat, c.list.length);
+      c.list.forEach((q, i) => { dm.position.set(q[0], groundAt(q[0], q[1]), q[1]); dm.rotation.set(0, q[2], 0); dm.scale.setScalar(1.0); dm.updateMatrix(); tmpU.multiplyMatrices(dm.matrix, p.local); im.setMatrixAt(i, tmpU); });
+      im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); culls.push({ o: im, x: c.x, z: c.z, range: 170 });
+    }
+  }
+  if (CC0.trashbag && bins.length) {
+    const tbSpots = [];
+    for (const q of bins) {
+      const r0 = hashAt(q[0] * 1.37, q[1] * 2.19); if (r0 > 0.38) continue;
+      const n = r0 < 0.14 ? 2 : 1;
+      for (let k = 0; k < n; k++) { const a = hashAt(q[0] + k * 7.1, q[1] - k * 3.9) * TAU, d = 0.42 + k * 0.28; tbSpots.push([q[0] + Math.cos(a) * d, q[1] + Math.sin(a) * d, a, 0.85 + 0.32 * hashAt(q[1] + k, q[0])]); }
+    }
+    const tParts = []; CC0.trashbag.updateMatrixWorld(true);
+    CC0.trashbag.traverse(o => { if (!o.isMesh || !o.geometry) return; const m = o.material.clone(); m.roughness = Math.min(0.45, m.roughness ?? 0.35); tParts.push({ geo: o.geometry, mat: m, local: o.matrixWorld.clone() }); });
+    const tmpT = new THREE.Matrix4();
+    for (const c of cellMap(tbSpots, q => q, 250)) for (const p of tParts) {
+      const im = new THREE.InstancedMesh(p.geo, p.mat, c.list.length);
+      c.list.forEach((q, i) => { dm.position.set(q[0], groundAt(q[0], q[1]), q[1]); dm.rotation.set(0, q[2], 0); dm.scale.setScalar(q[3]); dm.updateMatrix(); tmpT.multiplyMatrices(dm.matrix, p.local); im.setMatrixAt(i, tmpT); });
+      im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); culls.push({ o: im, x: c.x, z: c.z, range: 130 });
+    }
+  }
+  window.__heroProps = { lamp: !!heroLampPool, bench: !!CC0.bench, cafe: !!CC0.cafe, bin: !!heroBinPool, manhole: !!CC0.manhole, planter: !!CC0.planter, shrub: !!CC0.shrub, utilityBox: !!CC0.utilityBox, trashbag: !!CC0.trashbag, chalkboard: !!CC0.chalkboard, updateLamps: (x, z) => { if (heroLampPool) heroLampPool.update(x, z); }, updateBins: (x, z) => { if (heroBinPool) heroBinPool.update(x, z); }, updateCafes: null, updatePlanters: null, updateManholes: null };
   const bollards = (X.bollard || []).filter(clear);
   for (const [ri, r] of roads.entries()) { if (r.br || r.w < 7 || !/^(Whitehall|Parliament Street|Parliament Square|Great George Street|Bridge Street|Millbank|The Mall|Horse Guards|Victoria Street|Broad Sanctuary)/.test((data.rn || {})[ri] || '')) continue; let run = 1.2;
     for (let i = 0; i < r.p.length - 1; i++) { const a = r.p[i], b = r.p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.1) continue; const tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l;
@@ -3707,6 +3735,27 @@ await breathe(86, 'Scattering details');
   // tables, chairs and umbrellas outside the real cafes, restaurants and pubs
   const cafes = (data.sh || []).filter(s => /^(cafe|restaurant|pub|bar|fast_food|ice_cream)$/.test(s[3]));
   const heroCafeSpots = [];
+  if (A && A.props && A.props.chalkboard && cafes.length) {
+    // Scatter authentic cafe A-board chalkboards on the pavement just outside real Soho/Westminster cafes & pubs
+    const cbSpots = [];
+    for (const s of cafes) {
+      if (hashAt(s[0] * 1.13, s[1] * 1.91) > 0.45) continue;
+      const fs = frontSpot(s); if (!fs) continue;
+      const bx = fs.x + fs.nx * 1.15 + fs.tx * 1.1, bz = fs.z + fs.nz * 1.15 + fs.tz * 1.1;
+      if (onRoad(bx, bz, 0.25) || buildingAt(bx, bz) || inWaterRaw(bx, bz)) continue;
+      cbSpots.push([bx, bz, Math.atan2(fs.nx, fs.nz) + (hashAt(s[1], s[0]) - 0.5) * 0.45]);
+    }
+    if (cbSpots.length) {
+      const cbParts = []; A.props.chalkboard.updateMatrixWorld(true);
+      A.props.chalkboard.traverse(o => { if (!o.isMesh || !o.geometry) return; cbParts.push({ geo: o.geometry, mat: o.material, local: o.matrixWorld.clone() }); });
+      const tmpCB = new THREE.Matrix4();
+      for (const c of cellMap(cbSpots, q => q, 250)) for (const p of cbParts) {
+        const im = new THREE.InstancedMesh(p.geo, p.mat, c.list.length);
+        c.list.forEach((q, i) => { dm.position.set(q[0], groundAt(q[0], q[1]), q[1]); dm.rotation.set(0, q[2], 0); dm.scale.setScalar(0.84); dm.updateMatrix(); tmpCB.multiplyMatrices(dm.matrix, p.local); im.setMatrixAt(i, tmpCB); });
+        im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); culls.push({ o: im, x: c.x, z: c.z, range: 130 });
+      }
+    }
+  }
   let heroCafePool = null;
   if (A && A.props && A.props.cafe) {
     const cRoot = A.props.cafe; cRoot.updateMatrixWorld(true);
@@ -4171,7 +4220,7 @@ const cc0HeadMat = new THREE.MeshStandardMaterial({ color: 0xf6f0e0, emissive: n
 const cc0TailMat = new THREE.MeshStandardMaterial({ color: 0x3b0406, emissive: new THREE.Color().setRGB(0.95, 0.02, 0.015), emissiveIntensity: 0.22, roughness: 0.14, metalness: 0.15 });
 const cc0TaxiSignMat = new THREE.MeshStandardMaterial({ color: 0xffa61c, emissive: 0xff8c10, emissiveIntensity: 0.9, roughness: 0.35 });
 const cc0BeamTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); for (const cx of [44, 84]) { g.save(); g.translate(cx, 6); g.scale(0.82, 2.15); const gr = g.createRadialGradient(0, 16, 2, 0, 16, 46); gr.addColorStop(0, 'rgba(255,244,214,0.9)'); gr.addColorStop(0.4, 'rgba(255,240,200,0.35)'); gr.addColorStop(1, 'rgba(255,236,190,0)'); g.fillStyle = gr; g.beginPath(); g.arc(0, 16, 46, 0, TAU); g.fill(); g.restore(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
-const cc0BeamMat = new THREE.MeshBasicMaterial({ map: cc0BeamTex, color: 0xffebc0, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+const cc0BeamMat = new THREE.MeshBasicMaterial({ map: cc0BeamTex, color: 0xffebc0, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
 const cc0ParkedBeamMat = new THREE.MeshBasicMaterial({ visible: false });
 const cc0BeamGeo = new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2); cc0BeamGeo.userData.keep = true;
 function cc0VehicleProto(type, srcObj, targetLen, taxiSign) {
@@ -4180,16 +4229,21 @@ function cc0VehicleProto(type, srcObj, targetLen, taxiSign) {
   const b0 = new THREE.Box3().setFromObject(clone), sz0 = b0.getSize(new THREE.Vector3());
   const sc = targetLen / Math.max(0.1, sz0.z);
   clone.scale.setScalar(sc);
-  clone.traverse(o => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = true; if (o.material && o.material.isMeshStandardMaterial) { o.material = o.material.clone(); o.material.envMapIntensity = 1.35; if (type === 'taxi') o.material.roughness = Math.min(o.material.roughness ?? 0.45, 0.34); } });
+  clone.traverse(o => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = true; if (o.material && o.material.isMeshStandardMaterial) { o.material = o.material.clone(); o.material.envMapIntensity = 1.35; if (type === 'taxi' || type === 'sedan-sports') o.material.roughness = Math.min(o.material.roughness ?? 0.45, 0.30); } });
   body.add(clone);
   const box = new THREE.Box3().setFromObject(clone), sz = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
   // Add dual emissive headlights + flush taillights + optional glowing amber TAXI roof sign
+  const hy = type === 'taxi' ? 0.39 : type === 'sedan-sports' ? 0.42 : type === 'delivery' ? 0.36 : 0.33;
+  const ty = type === 'taxi' ? 0.39 : type === 'sedan-sports' ? 0.46 : type === 'delivery' ? 0.34 : 0.29;
+  const th = type === 'van' ? 0.105 : type === 'delivery' ? 0.085 : 0.05;
+  const tw = type === 'van' || type === 'delivery' ? 0.052 : 0.07;
+  const tx = type === 'van' ? 0.355 : type === 'delivery' ? 0.34 : 0.32;
   for (const s of [-1, 1]) {
-    const h = new THREE.Mesh(new THREE.BoxGeometry(sz.x * (type === 'taxi' ? 0.09 : 0.11), sz.y * (type === 'taxi' ? 0.065 : 0.048), 0.03), cc0HeadMat); h.position.set(ctr.x + s * sz.x * (type === 'taxi' ? 0.33 : 0.30), box.min.y + sz.y * (type === 'taxi' ? 0.39 : 0.33), box.max.z - 0.06); h.userData.isHeadLight = true; body.add(h);
-    const t = new THREE.Mesh(new THREE.BoxGeometry(sz.x * (type === 'taxi' ? 0.07 : 0.052), sz.y * (type === 'taxi' ? 0.05 : 0.105), 0.028), cc0TailMat); t.position.set(ctr.x + s * sz.x * (type === 'taxi' ? 0.32 : 0.355), box.min.y + sz.y * (type === 'taxi' ? 0.39 : 0.29), box.min.z + 0.065); t.userData.isBrakeLight = true; body.add(t);
+    const h = new THREE.Mesh(new THREE.BoxGeometry(sz.x * (type === 'taxi' ? 0.09 : 0.105), sz.y * (type === 'taxi' ? 0.065 : 0.048), 0.03), cc0HeadMat); h.position.set(ctr.x + s * sz.x * (type === 'taxi' ? 0.33 : 0.30), box.min.y + sz.y * hy, box.max.z - 0.06); h.userData.isHeadLight = true; body.add(h);
+    const t = new THREE.Mesh(new THREE.BoxGeometry(sz.x * tw, sz.y * th, 0.028), cc0TailMat); t.position.set(ctr.x + s * sz.x * tx, box.min.y + sz.y * ty, box.min.z + 0.065); t.userData.isBrakeLight = true; body.add(t);
   }
   if (taxiSign) { const sg = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.16, 0.2, 2, 0.03), cc0TaxiSignMat); sg.position.set(ctr.x, box.max.y + 0.02, ctr.z + sz.z * 0.14); body.add(sg); }
-  const beam = new THREE.Mesh(cc0BeamGeo, cc0ParkedBeamMat); beam.scale.set(sz.x * 2.1, 1, Math.min(12, sz.z * 1.9)); beam.position.set(ctr.x, 0.032, box.max.z + beam.scale.z * 0.46); beam.visible = false; beam.renderOrder = 2; beam.userData.isHeadBeam = true; wrap.add(beam);
+  const beam = new THREE.Mesh(cc0BeamGeo, cc0ParkedBeamMat); beam.scale.set(sz.x * 1.9, 1, Math.min(10, sz.z * 1.45)); beam.position.set(ctr.x, 0.032, box.max.z + beam.scale.z * 0.46); beam.visible = false; beam.renderOrder = 2; beam.userData.isHeadBeam = true; wrap.add(beam);
   wrap.clone = function(rec = true) {
     const sv = this.userData; this.userData = {}; const c = THREE.Group.prototype.clone.call(this, rec); this.userData = sv;
     const hm = cc0HeadMat.clone(), bm = cc0TailMat.clone(); let bmM = null;
@@ -4201,6 +4255,8 @@ function cc0VehicleProto(type, srcObj, targetLen, taxiSign) {
 function carProto(type, colour) {
   if (type === 'taxi' && A.props && A.props.blackCab) return carProtos.cc0_taxi || (carProtos.cc0_taxi = cc0VehicleProto('taxi', A.props.blackCab, 4.68, true));
   if (type === 'van' && A.props && A.props.deliveryVan) return carProtos.cc0_van || (carProtos.cc0_van = cc0VehicleProto('van', A.props.deliveryVan, 5.85, false));
+  if (type === 'delivery' && A.props && A.props.compactVan) return carProtos.cc0_delivery || (carProtos.cc0_delivery = cc0VehicleProto('delivery', A.props.compactVan, 4.55, false));
+  if (type === 'sedan-sports' && A.props && A.props.saloonCar) return carProtos.cc0_saloon || (carProtos.cc0_saloon = cc0VehicleProto('sedan-sports', A.props.saloonCar, 4.72, false));
   if (motors && MODEL[type]) { colour = type === 'police' ? '#e8ebee' : colour || CAR_COLOURS[0]; return carProtos[type + colour] || (carProtos[type + colour] = motors.car(MODEL[type], colour, type === 'police' ? 'police' : '')); }
   const S = SPEC[type]; colour = type === 'taxi' ? '#1f2228' : type === 'police' ? '#d7dade' : S ? colour || CAR_COLOURS[0] : VANS[type][0];
   const key = type + colour; if (carProtos[key]) return carProtos[key];
@@ -4262,7 +4318,7 @@ function makeBus() {
   for (const [x, z] of [[1.12, 3.4], [-1.12, 3.4], [1.12, -3.3], [-1.12, -3.3]]) { const h = new THREE.Group(); h.position.set(x, r, z); h.rotation.order = 'YXZ'; h.add(wheelOf(r, 0.34).clone(true)); g.add(h); wheels.push(h); }
   g.userData.wheels = wheels; bake(body, [red, carGlass]); mergeMeshes(body, [...body.children]); return g;
 }
-const CIV = [['taxi', 5.5], ['sedan', 3], ['hatchback-sports', 2], ['suv', 2], ['suv-luxury', 1], ['van', 2], ['delivery', 1.2], ['truck', 0.8], ['sedan-sports', 1], ['ambulance', 0.3], ['garbage-truck', 0.3], ['bus', 4.5], ...(motors ? [['compact', 1.4], ['wagon', 1.3], ['minivan', 0.9], ['pickup', 0.25], ['sports', 0.35]] : [])];
+const CIV = [['taxi', 5.5], ['sedan', 2.6], ['hatchback-sports', 1.8], ['suv', 1.8], ['suv-luxury', 1], ['van', 2], ['delivery', 2.0], ['truck', 0.6], ['sedan-sports', 2.4], ['ambulance', 0.3], ['garbage-truck', 0.3], ['bus', 4.5], ...(motors ? [['compact', 1.4], ['wagon', 1.3], ['minivan', 0.9], ['pickup', 0.25], ['sports', 0.35]] : [])];
 const CIV_TOTAL = CIV.reduce((a, c) => a + c[1], 0);
 function pickType() { let r = rand() * CIV_TOTAL; for (const [t, w] of CIV) { if ((r -= w) <= 0) return t; } return 'sedan'; }
 const driverGeos = {};

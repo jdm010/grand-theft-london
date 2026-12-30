@@ -13,6 +13,11 @@ const PROP_FILES = {
   pillarBox: 'pillar_box.glb',
   blackCab: 'black_cab.glb',
   deliveryVan: 'delivery_van.glb',
+  compactVan: 'compact_van.glb',
+  saloonCar: 'saloon_car.glb',
+  utilityBox: 'utility_box_01.glb',
+  chalkboard: 'standing_chalkboard_01.glb',
+  trashbag: 'trashbag.glb',
 };
 
 function normalizeProp(scene, name) {

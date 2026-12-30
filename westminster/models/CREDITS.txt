@@ -9,9 +9,14 @@ Included model IDs (optimized 1k glTF + WebP textures):
 - water_manhole_cover     https://polyhaven.com/a/water_manhole_cover
 - planter_box_01          https://polyhaven.com/a/planter_box_01
 - shrub_03                https://polyhaven.com/a/shrub_03
+- utility_box_01          https://polyhaven.com/a/utility_box_01 (packed 512px GLB)
+- standing_chalkboard_01  https://polyhaven.com/a/standing_chalkboard_01 (packed 512px GLB)
+- trashbag                https://polyhaven.com/a/trashbag (packed 512px GLB)
 
 
 mint.gg CC0 1.0 Artifacts (resized JPEG PBR textures):
 - black_cab.glb           https://cdn.mint.gg/owned-artifacts/aa0b6952637b07e03fccd815fd7ca57d2e1f9f8e5ad1c8b5bb499fccf03d0ca3 (black-city-taxi)
 - delivery_van.glb        https://cdn.mint.gg/owned-artifacts/13f1d50ed2dc15df034427f87b2e335bdf67714e76a624e145fe125394d1286a (white-delivery-van)
+- compact_van.glb         CC0 1.0 (compact-cargo-van, resized 512px JPEG PBR)
+- saloon_car.glb          CC0 1.0 (black-sedan-car, resized 512px JPEG PBR)
 - pillar_box.glb          https://cdn.mint.gg/owned-artifacts/875fd26a1e14401fa58bb9cf641dab25c3697d9b5fe3a80ba4bc14f616ec296a (cylindrical-pillar-post-box)
