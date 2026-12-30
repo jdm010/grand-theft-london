@@ -935,7 +935,7 @@ for (const b of statueSites) b.hand = true;
 { const line = []; for (const [k, v] of Object.entries(data.rn || {})) if (v === 'Whitehall' || v === 'Parliament Street') { const p = data.r[k][0]; for (let i = 1; i < p.length; i++) line.push([p[i - 1], p[i]]); }
   const nearest = (x, z) => { let best = null, bd = 1e9; for (const [a, c] of line) { const q = closestOnSeg(a[0], a[1], c[0], c[1], x, z), d = Math.hypot(q[0] - x, q[1] - z); if (d < bd) { bd = d; best = q; } } return [bd, best]; };
   for (const b of buildings) { if (b.hand || b.bb[2] < 150 || b.bb[0] > 460 || b.bb[3] < -700 || b.bb[1] > 30) continue;
-    if (/Red Lion|Clarence|Sherlock|Old Shades|Downing Street|Portcullis|Café|Britannia|Momento|Women of/.test(b.n)) continue;
+    if (/Red Lion|Clarence|Sherlock|Old Shades|Downing Street|Portcullis|Café|Britannia|Momento|Women of|Foreign, Commonwealth|Secretary of State for Scotland/.test(b.n)) continue;
     const found = [];
     for (const [poly, y0, y1] of (b.prisms || [[b.p, 0, b.h]])) { if (y1 - y0 < 2 || y1 < 6) continue;
       let area = 0; for (let i = 0; i < poly.length; i++) { const a = poly[i], c = poly[(i + 1) % poly.length]; area += a[0] * c[1] - c[0] * a[1]; } const sg = area > 0 ? 1 : -1;
@@ -2917,7 +2917,7 @@ function signAtlas(signs) {
 function decorate(list) {
   const D = soupBuilder(), S = soupBuilder(), shade = new THREE.Color(), signs = [];
   for (const b of list) {
-    if (b.hand || b.style === 2) continue;
+    if (b.hand || b.style === 2 || /Foreign, Commonwealth|Secretary of State for Scotland/.test(b.n || '')) continue;
     const prisms = b.prisms || [[b.p, 0, b.h]], wallHex = b.col, modern = b.style === 1, plain = b.seed >= 998, brickish = b.brick;
     const light = '#' + shade.set(wallHex).lerp(new THREE.Color(0xf4efe2), brickish ? 0.75 : 0.35).getHexString(), trim = brickish || !modern ? '#ece6d6' : '#d5dade';
     const mansard = !b.roofs && !modern && !plain && !b.civic && b.h >= 6 && polyArea(b.p) >= 30 && (b.roof ? /mansard|gambrel/.test(b.roof) : b.seed % 3 === 0), door = ['#14251c', '#1a1f33', '#4a1218', '#101010', '#23434a'][b.seed % 5], awn = ['#9c2b2b', '#1f5b46', '#1d3a66', '#c9772a', '#3a3a3a'][(b.seed * 7) % 5];
@@ -3136,7 +3136,7 @@ function fullFacades(list) {
   const wq = (W, p, uv, f, k) => { for (const i of face(p, uv, f)) { W.P.push(...p[i]); W.N.push(...f); W.C.push(k[0], k[1], k[2]); W.U.push(...uv[i]); } };
   const gq = (p, uv, f, room) => { for (const i of face(p, uv, f)) { GL.P.push(...p[i]); GL.N.push(...f); GL.U.push(...uv[i]); GL.R.push(...room); } };
   for (const b of list) {
-    if (b.skipDraw) continue;
+    if (b.skipDraw || /Foreign, Commonwealth|Secretary of State for Scotland/.test(b.n || '')) continue;
     const prisms = b.prisms || [[b.p, 0, b.h]], civic = !!b.civic, modern = b.style === 1, plain = b.seed >= 998 && !civic, brickish = !modern && b.brick;
     const tr = b.treat || {}, tyId = tr.id || '', strongTy = tr.confidence >= 0.55, ornaments = tr.ornament || '', service = tr.groundFloor === 'service', mews = strongTy && tyId === 'mews';
     const tall = Math.max(...prisms.map(q => q[2])), grand = !modern && !brickish && !plain && (civic || tall > 13);
@@ -3358,7 +3358,7 @@ function maybeLoadFacadeDistricts(x, z) {
 // the big government fronts are worth showing in full from further away. Ranges are measured from the 120 m cell's
 // edge (half 60), so 55/90 keep roughly the old 60 m-cell reach of 115/155 m from the player's cell edge.
 for (const [civic, range] of [[false, 55], [true, 90]]) for (const c of cellMap(buildings.filter(b => !b.hand && !b.hq && b.style !== 2 && !!b.civic === civic), b => [(b.bb[0] + b.bb[2]) / 2, (b.bb[1] + b.bb[3]) / 2], 120)) {
-  const kind = civic ? 'c' : 'n', key = kind + '|' + c.x + ',' + c.z, baked = bakedFacades.get(key), raw = () => fullFacades(c.list);
+  const kind = civic ? 'c' : 'n', key = kind + '|' + c.x + ',' + c.z, baked = c.list.some(b => /Foreign, Commonwealth|Secretary of State for Scotland/.test(b.n || '')) ? null : bakedFacades.get(key), raw = () => fullFacades(c.list);
   addLazy(c.x, c.z, 60, range, baked ? () => buildBakedFacades(c.list, baked) : raw);
   const L = lazy[lazy.length - 1]; L.kind = 'fullfacade'; L.bakeKind = kind; L.baked = !!baked; L.cellList = c.list; L.bakeCell = baked || null; if (baked) bakedFacadeMatched++; else if (facadeDistrictDefs.length) facadeLazies.set(key, L); L.rawBuild = raw; L.slack = 80; L.drop = () => setHidden(c.list, 0);
 }
@@ -5763,16 +5763,30 @@ optimiseScene();
 data.hg.b = null;
 canvas.addEventListener('webglcontextrestored', () => location.reload());   // the freed copies can't be re-sent, so start afresh
 await breathe(98, 'Final touches');
-// ---------- trial: real building fronts, flattened from street photos by tools/photo_walls.py ----------
-// ?walls=<folder> lays them over the generated fronts; where no photo saw the wall, the generated one shows through
+// Real building fronts flattened from 6-DoF Mapillary street photos (CC BY-SA 4.0) by tools/photo_walls.py.
+// Auto-loads curated Whitehall/Soho packs when present (or ?walls=<folder> for trials); offline/phone builds skip cleanly.
 const photoWalls = new THREE.Group(); scene.add(photoWalls);
-{ const folder = new URLSearchParams(location.search).get('walls');
-  if (folder && /^[\w-]+$/.test(folder)) fetch(folder + '/index.json').then(r => r.json()).then(list => { const tl = new THREE.TextureLoader();
+{ const qFolder = new URLSearchParams(location.search).get('walls');
+  const folders = qFolder && /^[\w-]+$/.test(qFolder) ? [qFolder] : (!PHONE && !window.MAP_DATA ? ['walls/whitehall'] : []);
+  const tl = new THREE.TextureLoader();
+  const loadWallPack = folder => fetch(folder + '/index.json').then(r => r.ok ? r.json() : []).then(list => {
     for (const w of list) { if (!/^wall\d+\.webp$/.test(w.file)) continue;
-      const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], len = Math.hypot(dx, dz), t = tl.load(folder + '/' + w.file); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16;
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(len, w.y1 - w.y0), new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, roughness: 0.9 }));
-      m.position.set((w.a[0] + w.b[0]) / 2 - dz / len * 0.18, (w.y0 + w.y1) / 2, (w.a[1] + w.b[1]) / 2 + dx / len * 0.18); m.rotation.y = Math.atan2(-dz, dx); m.receiveShadow = true; photoWalls.add(m); }
-  }).catch(e => console.warn('photo walls not loaded', e)); }
+      const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], len = Math.hypot(dx, dz); if (len < 0.5) continue;
+      const t = tl.load(folder + '/' + w.file); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16;
+      const mat = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, roughness: 0.86, metalness: 0.04, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      mat.onBeforeCompile = sh => {
+        Object.assign(sh.uniforms, facadeUniforms, lampPool, { uWet: wetU });
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPWP; varying vec3 vPWN;').replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 wpP = modelMatrix * vec4(transformed, 1.0); vPWP = wpP.xyz; vPWN = normalize(mat3(modelMatrix) * objectNormal); }');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + LAMP_DECL + 'uniform float uNight, uWet; varying vec3 vPWP; varying vec3 vPWN;')
+          .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(1.0, 0.78, uWet * 0.55) * mix(1.0, 0.42, uNight);')
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.42, uWet * 0.55);')
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + LAMP_EVAL('vPWP', 'vPWN'));
+      };
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(len, w.y1 - w.y0), mat);
+      m.position.set((w.a[0] + w.b[0]) / 2 - dz / len * 0.22, (w.y0 + w.y1) / 2, (w.a[1] + w.b[1]) / 2 + dx / len * 0.22);
+      m.rotation.y = Math.atan2(-dz, dx); m.receiveShadow = true; photoWalls.add(m); }
+  }).catch(() => {});
+  for (const f of folders) loadWallPack(f); }
 // every wall near a box, for tools/photo_walls.py: a to b as seen from the street, heights in the game's own metres
 function listWalls(x0, z0, x1, z1) { const out = [];
   for (const b of buildings) { if (b.bb[2] < x0 - 60 || b.bb[0] > x1 + 60 || b.bb[3] < z0 - 60 || b.bb[1] > z1 + 60) continue;
