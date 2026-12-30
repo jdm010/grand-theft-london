@@ -1506,14 +1506,15 @@ water.onBeforeRender = function(r, s, cam, g, m, grp) {
   const nearRiver = inWaterRaw(cx, cz) || byThames(cx, cz, 105) || (byThames(cx, cz, 240) && cam.position.y - hAt(cx, cz) > 16);
   if (!nearRiver) return;
   const wetWas = wetRefl && wetRefl.visible; if (wetRefl) wetRefl.visible = false;
-  // Hide tiny street-level props, inland facade mullions, pedestrians, hero prop pools & high-poly leaf trees during the
+  // Hide tiny street-level props, inland facade mullions, parked cars, pedestrians, hero prop pools & high-poly leaf trees during the
   // rippled 512×512 Thames reflection pass; Parliament, towers, bridges, buses, South Bank & sky stay fully reflected.
   const hidden = [];
   for (let i = 0; i < culls.length; i++) { const c = culls[i]; if (c.o && c.o.visible && (c.range || 0) < 900) { c.o.visible = false; hidden.push(c.o); } }
-  for (let i = 0; i < lazy.length; i++) { const l = lazy[i]; if (l.objs && l.kind === 'fullfacade') for (let j = 0; j < l.objs.length; j++) { const o = l.objs[j]; if (o && o.visible) { o.visible = false; hidden.push(o); } } }
+  for (let i = 0; i < lazy.length; i++) { const l = lazy[i]; if (l.objs && (l.kind === 'fullfacade' || l.kind === 'parked' || l.kind === 'decorate')) for (let j = 0; j < l.objs.length; j++) { const o = l.objs[j]; if (o && o.visible) { o.visible = false; hidden.push(o); } } }
   if (window.__heroLampPool) for (const p of window.__heroLampPool.parts) if (p.im.visible) { p.im.visible = false; hidden.push(p.im); }
   for (let i = 0; i < treeChunks.length; i++) { const t = treeChunks[i]; if (t.visible) { t.visible = false; hidden.push(t); } }
   for (let i = 0; i < peds.length; i++) { const pm = peds[i] && peds[i].m; if (pm && pm.visible) { pm.visible = false; hidden.push(pm); } }
+  for (let i = 0; i < cars.length; i++) { const c = cars[i]; if (c && c.type !== 'bus' && c.m && c.m.visible) { c.m.visible = false; hidden.push(c.m); } }
   // Disable toneMapping during planar reflection render so HalfFloat target stores raw linear HDR values
   const oldTM = r.toneMapping; r.toneMapping = THREE.NoToneMapping;
   origWaterBefore.call(this, r, s, cam, g, m, grp);
@@ -3011,7 +3012,7 @@ function decorate(list) {
   for (const m of [D.mesh(decorHideMat), sm]) if (m) { m.castShadow = m.receiveShadow = true; scene.add(m); out.push(m); }
   return out;
 }
-for (const c of cellMap(buildings.filter(b => !b.hand && !b.hq), b => [(b.bb[0] + b.bb[2]) / 2, (b.bb[1] + b.bb[3]) / 2], 120)) addLazy(c.x, c.z, 60, 190, () => decorate(c.list));
+for (const c of cellMap(buildings.filter(b => !b.hand && !b.hq), b => [(b.bb[0] + b.bb[2]) / 2, (b.bb[1] + b.bb[3]) / 2], 120)) { addLazy(c.x, c.z, 60, 190, () => decorate(c.list)); lazy[lazy.length - 1].kind = 'decorate'; }
 
 await breathe(80, 'Adding windows and doors');
 // ---------- full-detail facades: near you, the painted walls are swapped for modelled ones ----------
@@ -4578,15 +4579,15 @@ await breathe(93, 'Parking cars');
   // Kerbside parked London vehicles across normal streets AND wide arterials (leaving bus lanes clear)
   for (const r of roads) { if (r.w < 7 || r.w > 16 || r.br || (r.busSides && r.busSides.length)) continue; const p = r.p;
     for (let i = 0; i < p.length - 1; i++) { const a = p[i], c = p[i + 1], l = Math.hypot(c[0] - a[0], c[1] - a[1]); if (l < 16) continue; const dx = (c[0] - a[0]) / l, dz = (c[1] - a[1]) / l, side = hashAt(a[0], c[1]) < 0.5 ? 1 : -1;
-      for (let s = 7; s < l - 7; s += 6.2) { if (hashAt(a[0] + s, a[1]) > 0.56) continue; const o = r.w / 2 + 0.35, x = a[0] + dx * s - dz * o * side, z = a[1] + dz * s + dx * o * side; if (buildingAt(x, z) || inWaterRaw(x, z) || gGet(rGrid, x, z).some(q => { const k = closestOnSeg(q[0], q[1], q[2], q[3], x, z); return Math.hypot(k[0] - x, k[1] - z) < q[4] / 2 - 0.5; })) continue;
+      for (let s = 10; s < l - 10; s += 6.6) { if (hashAt(a[0] + s, a[1]) > 0.44) continue; const o = r.w / 2 - 1.05, x = a[0] + dx * s - dz * o * side, z = a[1] + dz * s + dx * o * side; if (buildingAt(x, z) || inWaterRaw(x, z) || gGet(rGrid, x, z).some(q => q[4] !== r.w && Math.hypot(closestOnSeg(q[0], q[1], q[2], q[3], x, z)[0] - x, closestOnSeg(q[0], q[1], q[2], q[3], x, z)[1] - z) < q[4] / 2 + 1.5)) continue;
         const face = r.ow || -side; spots.push([x, z, Math.atan2(dx * face, dz * face), types[(hashAt(s, a[1]) * types.length) | 0]]); gAdd(tGrid, x - 2, z - 2, x + 2, z + 2, [x - dx * 1.1, z - dz * 1.1, 0.95]); gAdd(tGrid, x - 2, z - 2, x + 2, z + 2, [x + dx * 1.1, z + dz * 1.1, 0.95]); } } }
   const dm = new THREE.Object3D(), kindOf = q => { const t = q[3]; return t === 'taxi' || t === 'van' ? t : t + '|' + CAR_COLOURS[(hashAt(q[0] * 1.7, q[1] * 2.3) * 6) | 0]; };
   const parts = {}, partsOf = key => { if (parts[key]) return parts[key]; const [t, colour] = key.split('|'), P = carProto(t, colour); P.wrap.updateMatrixWorld(true); const byMat = new Map();
     P.wrap.traverse(o => { if (!o.isMesh) return; const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(o.matrixWorld); let e = byMat.get(o.material); if (!e) byMat.set(o.material, e = { mat: o.material, p: [], n: [], u: [], c: [] }); const A = g.attributes; for (const [k, a] of [['p', A.position], ['n', A.normal], ['u', A.uv], ['c', A.color]]) if (a) for (let i = 0; i < a.count; i++) for (let j = 0; j < a.itemSize; j++) e[k].push(a.getComponent(i, j)); g.dispose(); });
     return parts[key] = [...byMat.values()].map(e => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(e.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(e.n, 3)); if (e.u.length) g.setAttribute('uv', new THREE.Float32BufferAttribute(e.u, 2)); if (e.c.length) g.setAttribute('color', new THREE.Float32BufferAttribute(e.c, 3)); return [g, e.mat]; }); };
-  for (const c of cellMap(spots, s => s, 120)) addLazy(c.x, c.z, 60, 170, () => { const groups = new Map(), out = []; for (const q of c.list) { const k = kindOf(q); let a = groups.get(k); if (!a) groups.set(k, a = []); a.push(q); }
+  for (const c of cellMap(spots, s => s, 120)) { addLazy(c.x, c.z, 60, 105, () => { const groups = new Map(), out = []; for (const q of c.list) { const k = kindOf(q); let a = groups.get(k); if (!a) groups.set(k, a = []); a.push(q); }
     for (const [key, list] of groups) for (const [geo, mat] of partsOf(key)) { const im = new THREE.InstancedMesh(geo, mat, list.length); list.forEach(([x, z, h], i) => { dm.position.set(x, hAt(x, z) + 0.03, z); dm.rotation.set(0, h, 0); dm.updateMatrix(); im.setMatrixAt(i, dm.matrix); }); im.castShadow = im.receiveShadow = true; im.userData.shared = true; im.computeBoundingSphere(); scene.add(im); out.push(im); }
-    return out; });
+    return out; }); lazy[lazy.length - 1].kind = 'parked'; }
 })();
 const boats = [];
 (function riverBoats() {
