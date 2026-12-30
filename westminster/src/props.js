@@ -6,6 +6,10 @@ const PROP_FILES = {
   lamp: 'street_lamp_01/street_lamp_01.gltf',
   bench: 'painted_wooden_bench/painted_wooden_bench.gltf',
   cafe: 'outdoor_table_chair_set_01/outdoor_table_chair_set_01.gltf',
+  bin: 'metal_trash_can/metal_trash_can.gltf',
+  manhole: 'water_manhole_cover/water_manhole_cover.gltf',
+  planter: 'planter_box_01/planter_box_01.gltf',
+  shrub: 'shrub_03/shrub_03.gltf',
 };
 
 function normalizeProp(scene, name) {

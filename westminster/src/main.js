@@ -128,7 +128,7 @@ async function loadBakedFacades() {
   }
   catch (e) { try { return await gunzip('whitehall-facades.json.gz'); } catch (e2) { return null; } }
 }
-async function loadAssets() { const [people, vehicles, surfaces, skies, layers, facades, props] = await Promise.all([loadPeople(getJSON, PHONE ? 512 : 0), loadVehicles(getJSON), loadSurfaces(getJSON, PHONE ? 512 : 0), loadSkies(getJSON, PHONE ? 1024 : 0), loadLayers(), loadBakedFacades(), (PHONE || window.MAP_DATA) ? Promise.resolve({ lamp: null, bench: null, cafe: null }) : loadProps('models')]); return { people, vehicles, surfaces, skies, layers, facades, props }; }
+async function loadAssets() { const [people, vehicles, surfaces, skies, layers, facades, props] = await Promise.all([loadPeople(getJSON, PHONE ? 512 : 0), loadVehicles(getJSON), loadSurfaces(getJSON, PHONE ? 512 : 0), loadSkies(getJSON, PHONE ? 1024 : 0), loadLayers(), loadBakedFacades(), (PHONE || window.MAP_DATA) ? Promise.resolve({ lamp: null, bench: null, cafe: null, bin: null, manhole: null, planter: null, shrub: null }) : loadProps('models')]); return { people, vehicles, surfaces, skies, layers, facades, props }; }
 
 async function init(data, A) {
 const surf = createSurfaceKit(A.surfaces);
@@ -609,7 +609,7 @@ const MAX_LAMPS = 8, lampPosU = Array.from({ length: MAX_LAMPS }, () => new THRE
 const lampPool = { uLamps: { value: lampPosU }, uLampNight: facadeUniforms.uNight };
 const allLampPts = [];
 const LAMP_DECL = `#define MAX_LAMPS ${MAX_LAMPS}\nuniform vec4 uLamps[MAX_LAMPS]; uniform float uLampNight;\n`;
-const LAMP_EVAL = (posExpr, nrmExpr) => `{ if (uLampNight > 0.05) { vec3 lSum = vec3(0.0); for (int li = 0; li < MAX_LAMPS; li++) { vec3 dL = uLamps[li].xyz - (${posExpr}); float dist2 = dot(dL, dL); float rad = uLamps[li].w; if (rad > 0.1 && dist2 < rad * rad) { float att = pow(max(0.0, 1.0 - sqrt(dist2) / rad), 1.9); float ndl = max(0.24, dot(normalize(${nrmExpr}), normalize(dL))); lSum += vec3(1.0, 0.72, 0.36) * att * ndl * 1.45; } } totalEmissiveRadiance += diffuseColor.rgb * lSum * uLampNight; } }`;
+const LAMP_EVAL = (posExpr, nrmExpr) => `{ if (uLampNight > 0.05) { vec3 lSum = vec3(0.0); for (int li = 0; li < MAX_LAMPS; li++) { vec3 dL = uLamps[li].xyz - (${posExpr}); float dist2 = dot(dL, dL); float rad = uLamps[li].w; if (rad > 0.1 && dist2 < rad * rad) { float att = pow(max(0.0, 1.0 - sqrt(dist2) / rad), 1.75); float ndl = max(0.32, dot(normalize(${nrmExpr}), normalize(dL))); lSum += vec3(1.0, 0.74, 0.38) * att * ndl * 2.25; } } totalEmissiveRadiance += diffuseColor.rgb * lSum * uLampNight; } }`;
 const wetMats = [], wetU = { value: 0 };   // surfaces that darken and shine in the rain
 const bayCount = (L, cw) => L < 1.9 ? 0 : Math.max(1, Math.round(L / cw));
 let facadeDepthMat = null;
@@ -2123,8 +2123,52 @@ await (async function buildStreet() {
   } else {
     swapped(benches, stand('bench', facing, groundAt), [[new THREE.BoxGeometry(1.8, 0.1, 0.5).translate(0, 0.48, 0), wood, at(0, true)], [new THREE.BoxGeometry(1.8, 0.45, 0.08).translate(0, 0.85, -0.26), wood, at(0, true)], [new THREE.BoxGeometry(1.6, 0.45, 0.4).translate(0, 0.22, 0), iron, at(0, true)]]);
   }
-  window.__heroProps = { lamp: !!heroLampPool, bench: !!CC0.bench, cafe: !!CC0.cafe, updateLamps: (x, z) => { if (heroLampPool) heroLampPool.update(x, z); }, updateCafes: null };
-  const bins = (X.bin || []).filter(clear); swapped(bins, stand('bin', () => 0, groundAt), [[new THREE.CylinderGeometry(0.28, 0.24, 0.95, 8), iron, at(0.48)]]);
+  const bins = (X.bin || []).filter(clear);
+  let heroBinPool = null;
+  if (CC0.bin) {
+    // metal_trash_can ships clean + rust variants side by side; extract only the 4 clean meshes and re-centre them
+    const rawBin = extractModelParts(CC0.bin).filter(p => !/rust/i.test(p.geo.name || '') && !/rust/i.test(p.name || ''));
+    // Fallback filter by mesh node name directly from CC0.bin
+    const cleanBin = []; CC0.bin.updateMatrixWorld(true);
+    const bInv = CC0.bin.matrixWorld.clone().invert();
+    const bBox = new THREE.Box3();
+    CC0.bin.traverse(o => { if (!o.isMesh || !o.geometry || /rust/i.test(o.name)) return; const lm = bInv.clone().multiply(o.matrixWorld); cleanBin.push({ geo: o.geometry, mat: o.material, local: lm }); o.geometry.computeBoundingBox(); bBox.union(o.geometry.boundingBox.clone().applyMatrix4(lm)); });
+    const bParts = cleanBin.length ? cleanBin : rawBin;
+    if (bParts.length) {
+      const bc = bBox.getCenter(new THREE.Vector3()), bOff = new THREE.Matrix4().makeTranslation(-bc.x, -bBox.min.y, -bc.z);
+      const ims = bParts.map(p => { const im = new THREE.InstancedMesh(p.geo, p.mat, 8); im.count = 0; im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; scene.add(im); return { im, local: bOff.clone().multiply(p.local) }; });
+      const bEntries = bins.map(q => ({ q, x: q[0], y: groundAt(q[0], q[1]), z: q[1], saved: null }));
+      const ZERO_M = new THREE.Matrix4().makeScale(0, 0, 0), tmpM = new THREE.Matrix4();
+      let prevB = new Set(), lastBX = 1e9, lastBZ = 1e9;
+      heroBinPool = {
+        update(cx, cz) {
+          if (Math.hypot(cx - lastBX, cz - lastBZ) < 1.5 && prevB.size > 0) return;
+          lastBX = cx; lastBZ = cz;
+          const near = []; for (let i = 0; i < bEntries.length; i++) { const e = bEntries[i]; if (!e.q.prop || e.q.prop.down) continue; const d2 = (e.x - cx) ** 2 + (e.z - cz) ** 2; if (d2 < 4225) near.push([d2, e]); }
+          near.sort((a, b) => a[0] - b[0]);
+          const active = near.slice(0, 8).map(a => a[1]), nextSet = new Set(active), dirty = new Set();
+          for (const e of prevB) { if (nextSet.has(e) || !e.q.prop || e.q.prop.down || !e.saved) continue; for (let k = 0; k < e.q.prop.sims.length; k++) { const [sim, idx] = e.q.prop.sims[k]; sim.setMatrixAt(idx, e.saved[k]); dirty.add(sim); } }
+          active.forEach((e, i) => {
+            if (!e.saved) e.saved = e.q.prop.sims.map(([sim, idx]) => { const mm = new THREE.Matrix4(); sim.getMatrixAt(idx, mm); return mm; });
+            if (!prevB.has(e)) for (const [sim, idx] of e.q.prop.sims) { sim.setMatrixAt(idx, ZERO_M); dirty.add(sim); }
+            dm.position.set(e.x, e.y, e.z); dm.rotation.set(0, 0, 0); dm.scale.setScalar(1.0); dm.updateMatrix();
+            for (const p of ims) { tmpM.multiplyMatrices(dm.matrix, p.local); p.im.setMatrixAt(i, tmpM); }
+          });
+          for (const sim of dirty) sim.instanceMatrix.needsUpdate = true;
+          for (const p of ims) { p.im.count = active.length; p.im.instanceMatrix.needsUpdate = true; }
+          prevB = nextSet;
+        },
+      };
+      for (const c of cellMap(bins, q => q, 250)) {
+        const part = stand('bin', () => 0, groundAt); for (const q of c.list) register(part, q, null);
+        const im = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.28, 0.24, 0.95, 8), iron, c.list.length);
+        c.list.forEach((q, i) => { dm.position.set(0, 0, 0); dm.rotation.set(0, 0, 0); dm.scale.set(1, 1, 1); at(0.48)(q); dm.updateMatrix(); im.setMatrixAt(i, dm.matrix); q.prop.sims.push([im, i]); });
+        im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); culls.push({ o: im, x: c.x, z: c.z, range: 230 });
+      }
+    }
+  }
+  if (!heroBinPool) swapped(bins, stand('bin', () => 0, groundAt), [[new THREE.CylinderGeometry(0.28, 0.24, 0.95, 8), iron, at(0.48)]]);
+  window.__heroProps = { lamp: !!heroLampPool, bench: !!CC0.bench, cafe: !!CC0.cafe, bin: !!heroBinPool, manhole: !!CC0.manhole, planter: !!CC0.planter, shrub: !!CC0.shrub, updateLamps: (x, z) => { if (heroLampPool) heroLampPool.update(x, z); }, updateBins: (x, z) => { if (heroBinPool) heroBinPool.update(x, z); }, updateCafes: null, updatePlanters: null, updateManholes: null };
   const bollards = (X.bollard || []).filter(clear);
   for (const [ri, r] of roads.entries()) { if (r.br || r.w < 7 || !/^(Whitehall|Parliament Street|Parliament Square|Great George Street|Bridge Street|Millbank|The Mall|Horse Guards|Victoria Street|Broad Sanctuary)/.test((data.rn || {})[ri] || '')) continue; let run = 1.2;
     for (let i = 0; i < r.p.length - 1; i++) { const a = r.p[i], b = r.p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.1) continue; const tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l;
@@ -2885,8 +2929,8 @@ float pn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); float a
   float curtain = step(shop, 0.5) * step(0.5, rh(id + 9.1)) * step(0.17 + 0.035 * sin(vF.y * 2.1 + k * 6.0), abs(fract(cell.x) - 0.5));
   vec3 cloth = k2 < 0.5 ? vec3(0.78, 0.72, 0.58) : vec3(0.7, 0.72, 0.74);
   c = mix(c, cloth * (0.86 + 0.07 * sin(vF.x * 31.0) + 0.05 * sin(vF.x * 13.0 + 1.7)), curtain); c = mix(c, vec3(0.84, 0.79, 0.66), blind);
-  float amb = mix(0.14 + shop * 0.2, lit * mix(1.05, 0.72, shop) + 0.015, uNight);
-  vec3 tint = mix(vec3(1.0), rh(id + 2.7) < 0.72 ? vec3(1.18, 0.88, 0.56) : vec3(0.84, 0.94, 1.15), uNight * lit);
+  float amb = mix(0.14 + shop * 0.2, lit * mix(0.95, 0.56, shop) + 0.02, uNight);
+  vec3 tint = mix(vec3(1.0), rh(id + 2.7) < 0.82 ? vec3(1.16, 0.84, 0.50) : vec3(0.84, 0.94, 1.12), uNight * lit);
   vec3 R = reflect(V, N); float fres = 0.14 + 0.76 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 3.0);
   // Sample the real photographed sky so windows reflect authentic London clouds & light instead of flat sine waves.
   vec2 suv = vec2(atan(R.z, R.x) / 6.2831853 + uSkyTurn, asin(clamp(R.y, 0.02, 1.0)) / 3.1415927 + 0.5);
@@ -3541,6 +3585,57 @@ await breathe(86, 'Scattering details');
       for (let i = 0; i < p.length; i++) { const a = p[i], c = p[(i + 1) % p.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 4) continue; const q = closestOnSeg(a[0], a[1], c[0], c[1], x, z); let d = Math.hypot(q[0] - x, q[1] - z); if (d >= bd) continue; const nx = sg * (c[1] - a[1]) / L, nz = -sg * (c[0] - a[0]) / L;
         if (!free(q[0] + nx * 2.1, q[1] + nz * 2.1, 0.5)) continue; if (!onRoad(q[0] + nx * 7, q[1] + nz * 7, 5)) d += 6; if (d < bd) { bd = d; best = { x: q[0], z: q[1], nx, nz, tx: (c[0] - a[0]) / L, tz: (c[1] - a[1]) / L, n }; } } }
     return best; }
+  const heroPlanterSpots = [], heroManholeSpots = [];
+  let heroPlanterPool = null, heroManholePool = null;
+  if (A && A.props && A.props.planter) {
+    const pParts = []; A.props.planter.updateMatrixWorld(true);
+    const pInv = A.props.planter.matrixWorld.clone().invert();
+    A.props.planter.traverse(o => { if (!o.isMesh || !o.geometry) return; const im = new THREE.InstancedMesh(o.geometry, o.material, 10); im.count = 0; im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; scene.add(im); pParts.push({ im, local: pInv.clone().multiply(o.matrixWorld), dy: 0, s: 1.0 }); });
+    // Top each stone/wood planter box with the sculpted alpha-cutout CC0 shrub_03_a variant if loaded
+    if (A.props.shrub) {
+      A.props.shrub.updateMatrixWorld(true);
+      const sInv = A.props.shrub.matrixWorld.clone().invert(); let pickS = null;
+      A.props.shrub.traverse(o => { if (o.isMesh && o.geometry && !pickS && /_a\b/i.test(o.name)) pickS = o; });
+      if (!pickS) A.props.shrub.traverse(o => { if (o.isMesh && o.geometry && !pickS) pickS = o; });
+      if (pickS) {
+        pickS.geometry.computeBoundingBox();
+        const lm = sInv.clone().multiply(pickS.matrixWorld), sb = pickS.geometry.boundingBox.clone().applyMatrix4(lm), sc = sb.getCenter(new THREE.Vector3());
+        const sLocal = new THREE.Matrix4().makeTranslation(-sc.x, -sb.min.y, -sc.z).multiply(lm);
+        if (pickS.material) { pickS.material.alphaTest = 0.45; pickS.material.side = THREE.DoubleSide; pickS.material.transparent = false; pickS.material.depthWrite = true; }
+        const sim = new THREE.InstancedMesh(pickS.geometry, pickS.material, 10); sim.count = 0; sim.castShadow = true; sim.receiveShadow = true; sim.frustumCulled = false; scene.add(sim);
+        pParts.push({ im: sim, local: sLocal, dy: 0.34, s: 1.55 });
+      }
+    }
+    const tmpM = new THREE.Matrix4(), pm = new THREE.Object3D(); let lastPX = 1e9, lastPZ = 1e9, lastPC = -1;
+    heroPlanterPool = {
+      update(cx, cz) {
+        if (!heroPlanterSpots.length || (heroPlanterSpots.length === lastPC && Math.hypot(cx - lastPX, cz - lastPZ) < 1.5)) return;
+        lastPX = cx; lastPZ = cz; lastPC = heroPlanterSpots.length;
+        const near = []; for (let i = 0; i < heroPlanterSpots.length; i++) { const s = heroPlanterSpots[i], d2 = (s[0] - cx) ** 2 + (s[2] - cz) ** 2; if (d2 < 4225) near.push([d2, s]); }
+        near.sort((a, b) => a[0] - b[0]); const active = near.slice(0, 10);
+        active.forEach(([, s], i) => { for (const p of pParts) { pm.position.set(s[0], s[1] + p.dy, s[2]); pm.rotation.set(0, s[3], 0); pm.scale.setScalar(p.s); pm.updateMatrix(); tmpM.multiplyMatrices(pm.matrix, p.local); p.im.setMatrixAt(i, tmpM); } });
+        for (const p of pParts) { p.im.count = active.length; p.im.instanceMatrix.needsUpdate = true; }
+      },
+    };
+    if (window.__heroProps) window.__heroProps.updatePlanters = (x, z) => heroPlanterPool.update(x, z);
+  }
+  if (A && A.props && A.props.manhole) {
+    const mParts = []; A.props.manhole.updateMatrixWorld(true);
+    const mInv = A.props.manhole.matrixWorld.clone().invert();
+    A.props.manhole.traverse(o => { if (!o.isMesh || !o.geometry) return; const im = new THREE.InstancedMesh(o.geometry, o.material, 10); im.count = 0; im.castShadow = false; im.receiveShadow = true; im.frustumCulled = false; scene.add(im); mParts.push({ im, local: mInv.clone().multiply(o.matrixWorld) }); });
+    const tmpM = new THREE.Matrix4(); let lastMX = 1e9, lastMZ = 1e9, lastMC = -1;
+    heroManholePool = {
+      update(cx, cz) {
+        if (!heroManholeSpots.length || (heroManholeSpots.length === lastMC && Math.hypot(cx - lastMX, cz - lastMZ) < 1.5)) return;
+        lastMX = cx; lastMZ = cz; lastMC = heroManholeSpots.length;
+        const near = []; for (let i = 0; i < heroManholeSpots.length; i++) { const s = heroManholeSpots[i], d2 = (s[0] - cx) ** 2 + (s[2] - cz) ** 2; if (d2 < 2500) near.push([d2, s]); }
+        near.sort((a, b) => a[0] - b[0]); const active = near.slice(0, 10);
+        active.forEach(([, s], i) => { dm.position.set(s[0], s[1] - 0.03, s[2]); dm.rotation.set(0, s[3], 0); dm.scale.setScalar(1.0); dm.updateMatrix(); for (const p of mParts) { tmpM.multiplyMatrices(dm.matrix, p.local); p.im.setMatrixAt(i, tmpM); } });
+        for (const p of mParts) { p.im.count = active.length; p.im.instanceMatrix.needsUpdate = true; }
+      },
+    };
+    if (window.__heroProps) window.__heroProps.updateManholes = (x, z) => heroManholePool.update(x, z);
+  }
   for (const c of cellMap(cafes, s => [s[0], s[1]], 70)) addLazy(c.x, c.z, 35, 95, () => { const D = soupBuilder(), used = [], guests = [];
     for (const shop of c.list) { const s = frontSpot(shop); if (!s || used.some(u => Math.hypot(u.x - s.x, u.z - s.z) < 4.2)) continue; used.push(s); const hv = hashAt(s.x, s.z), cloth = signCol(s.n, shop[3]), pave = [];
       const put = (u, out, y, w, h, d, hex) => { const x = s.x + s.tx * u + s.nx * out, z = s.z + s.tz * u + s.nz * out; D.box(x, groundAt(x, z) + y, z, s.tx, s.tz, s.nx, s.nz, w, h, d, hex, true); };
@@ -3552,7 +3647,7 @@ await breathe(86, 'Scattering details');
         put(u + 0.12, out + 0.1, 0.83, 0.09, 0.13, 0.09, '#f4f2ec'); put(u - 0.16, out - 0.08, 0.8, 0.11, 0.07, 0.11, '#7a4a2a');
         if (hv > 0.45) { put(u, out, 1.55, 0.05, 1.6, 0.05, '#d9d6cd'); const x2 = x, z2 = z, gy = groundAt(x2, z2), tip = [x2, gy + 2.62, z2]; for (let i = 0; i < 8; i++) { const a0 = i / 8 * TAU, a1 = (i + 1) / 8 * TAU, A = [x2 + Math.cos(a0) * 0.95, gy + 2.22, z2 + Math.sin(a0) * 0.95], B = [x2 + Math.cos(a1) * 0.95, gy + 2.22, z2 + Math.sin(a1) * 0.95]; D.quad(A, B, tip, tip, i & 1 ? '#ece6d6' : cloth); } } }
       if (pave.length) { put(2.35, 0.9, 0.46, 0.52, 0.9, 0.06, cloth); put(2.35, 0.94, 0.5, 0.42, 0.7, 0.02, '#23262a'); for (let k = 0; k < 3; k++) put(2.35, 0.955, 0.72 - k * 0.17, 0.3 - k * 0.05, 0.035, 0.01, '#e9e6da');
-        for (const u of [-2.4, 2.9]) { put(u, 0.5, 0.25, 0.55, 0.5, 0.55, '#4a4f52'); put(u, 0.5, 0.66, 0.44, 0.36, 0.44, '#46763a'); put(u + 0.07, 0.55, 0.86, 0.26, 0.24, 0.26, '#5c9146'); } } }
+        for (const u of [-2.4, 2.9]) { if (heroPlanterPool) { const px = s.x + s.tx * u + s.nx * 0.5, pz = s.z + s.tz * u + s.nz * 0.5; heroPlanterSpots.push([px, groundAt(px, pz), pz, Math.atan2(s.tx, s.tz)]); } else { put(u, 0.5, 0.25, 0.55, 0.5, 0.55, '#4a4f52'); put(u, 0.5, 0.66, 0.44, 0.36, 0.44, '#46763a'); put(u + 0.07, 0.55, 0.86, 0.26, 0.24, 0.26, '#5c9146'); } } } }
     const m = D.mesh(decorMat); if (!m) return []; m.castShadow = true; m.receiveShadow = true; scene.add(m); return [m, ...crowd(guests.map(([x, y, z, h, r]) => [x, y, z, h, ...sitter(r)]))]; });
   // along the pavements: iron covers, tree-pit gratings, cycle hoops, litter bins, parcel and cabinet boxes
   const spots = [];
@@ -3562,7 +3657,7 @@ await breathe(86, 'Scattering details');
       run -= l; } }
   for (const c of cellMap(spots, q => [q[0], q[1]], 70)) addLazy(c.x, c.z, 35, 80, () => { const D = soupBuilder();
     for (const [x, z, tx, tz, side, kind] of c.list) { const nx = -tz * side, nz = tx * side, gy = groundAt(x, z); const put = (u, out, y, w, h, d, hex) => D.box(x + tx * u + nx * out, gy + y, z + tz * u + nz * out, tx, tz, nx, nz, w, h, d, hex, true);
-      if (kind < 4) { const w = kind < 2 ? 0.9 : 0.55, d = kind < 2 ? 0.62 : 0.55; put(0, 0, 0.006, w, 0.012, d, '#4a4b4c'); for (let k = -2; k <= 2; k++) put(k * w / 6, 0, 0.016, 0.035, 0.008, d - 0.1, kind & 1 ? '#2f3031' : '#646463'); }
+      if (kind < 4) { if (heroManholePool && kind >= 2) { heroManholeSpots.push([x, gy, z, Math.atan2(tx, tz)]); } else { const w = kind < 2 ? 0.9 : 0.55, d = kind < 2 ? 0.62 : 0.55; put(0, 0, 0.006, w, 0.012, d, '#4a4b4c'); for (let k = -2; k <= 2; k++) put(k * w / 6, 0, 0.016, 0.035, 0.008, d - 0.1, kind & 1 ? '#2f3031' : '#646463'); } }
       else if (kind === 4) { for (const u of [-0.55, 0.55]) { for (const k of [-0.32, 0.32]) put(u + k, 0, 0.4, 0.06, 0.8, 0.06, '#8c949a'); put(u, 0, 0.8, 0.7, 0.06, 0.06, '#8c949a'); } }
       else if (kind === 5) { put(0, 0, 0.5, 0.46, 0.98, 0.46, '#23262a'); put(0, 0, 1.02, 0.54, 0.08, 0.54, '#23262a'); put(0, 0.235, 0.68, 0.3, 0.09, 0.01, '#c7a34a'); }
       else if (kind === 6) { put(0, 0, 0.62, 1.15, 1.2, 0.42, '#5c6b60'); put(0, 0.215, 0.62, 0.02, 1.1, 0.01, '#3b453e'); put(0, 0, 1.25, 1.2, 0.06, 0.47, '#4d5a50'); }
@@ -4359,6 +4454,54 @@ const rainMesh = (() => { const N = 9500, P = new Float32Array(N * 6), E = new F
     vertexShader: 'uniform float uTime; uniform vec3 uCam; attribute float aEnd; varying float vA; void main(){ vec3 p = position; float speed = 20.0 + fract(position.x * 7.13) * 7.0; p.y = mod(position.y - uTime * speed, 28.0) - 10.0 + uCam.y; p.x = mod(position.x - uCam.x, 52.0) - 26.0 + uCam.x; p.z = mod(position.z - uCam.z, 52.0) - 26.0 + uCam.z; p.y += aEnd * 0.85; p.x += aEnd * 0.11; vA = (1.0 - aEnd * 0.72) * smoothstep(0.6, 2.5, distance(p, uCam)); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
     fragmentShader: 'varying float vA; void main(){ gl_FragColor = vec4(0.78, 0.84, 0.90, vA * 0.62); }' }));
   m.frustumCulled = false; m.visible = false; scene.add(m); return m; })();
+// Wet-road vehicle tyre-spray mist pool (rain only, 0 ms dry): soft radial sprite puffs behind moving cars & buses
+const sprayFX = (() => {
+  const N = 360, P = new Float32Array(N * 3), V = new Float32Array(N * 3), L = new Float32Array(N);
+  const c = document.createElement('canvas'); c.width = c.height = 64; const ctx = c.getContext('2d');
+  const gr = ctx.createRadialGradient(32, 32, 2, 32, 32, 30); gr.addColorStop(0, 'rgba(210,220,232,0.52)'); gr.addColorStop(0.55, 'rgba(185,198,214,0.22)'); gr.addColorStop(1, 'rgba(170,185,204,0)');
+  ctx.fillStyle = gr; ctx.fillRect(0, 0, 64, 64);
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('aLife', new THREE.BufferAttribute(L, 1));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uMap: { value: new THREE.CanvasTexture(c) }, uNight: facadeUniforms.uNight },
+    transparent: true, depthWrite: false,
+    vertexShader: 'attribute float aLife; varying float vL; void main(){ vL = aLife; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = clamp((1.0 - aLife * 0.4) * 580.0 / max(1.0, -mv.z), 0.0, 96.0) * step(0.01, aLife); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform sampler2D uMap; uniform float uNight; varying float vL; void main(){ if (vL <= 0.01) discard; vec4 t = texture2D(uMap, gl_PointCoord); gl_FragColor = vec4(t.rgb * mix(1.0, 0.34, uNight), t.a * vL * 0.55); }'
+  });
+  const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.visible = false; scene.add(pts);
+  let head = 0;
+  return {
+    pts,
+    spawn(x, y, z, vx, vy, vz) {
+      const i = head; head = (head + 1) % N;
+      P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z;
+      V[i * 3] = vx; V[i * 3 + 1] = vy; V[i * 3 + 2] = vz;
+      L[i] = 1.0;
+    },
+    update(dt, active, cx, cz) {
+      pts.visible = active;
+      if (!active) return;
+      for (let i = 0; i < cars.length; i++) {
+        const c = cars[i]; if (!c || c.sink || !c.m.visible) continue;
+        const sp = Math.hypot(c.vx || 0, c.vz || 0); if (sp < 4.5) continue;
+        if ((c.x - cx) ** 2 + (c.z - cz) ** 2 > 8100) continue;
+        const heavy = /bus|truck|van/.test(c.type || '');
+        const fx = Math.sin(c.h), fz = Math.cos(c.h), rx = fz, rz = -fx;
+        const back = heavy ? 4.4 : 1.75, hw = heavy ? 1.1 : 0.78, rate = Math.min(1, sp / 14) * (heavy ? 0.95 : 0.65);
+        for (const s of [-1, 1]) if (rand() < rate) {
+          const wx = c.x - fx * back + rx * s * hw, wz = c.z - fz * back + rz * s * hw;
+          this.spawn(wx, hAt(wx, wz) + 0.25, wz, -fx * sp * 0.22 + (rand() - 0.5) * 0.8, 0.7 + rand() * 0.9, -fz * sp * 0.22 + (rand() - 0.5) * 0.8);
+        }
+      }
+      for (let i = 0; i < N; i++) {
+        if (L[i] <= 0) continue;
+        L[i] -= dt * 2.1;
+        P[i * 3] += V[i * 3] * dt; P[i * 3 + 1] += V[i * 3 + 1] * dt; P[i * 3 + 2] += V[i * 3 + 2] * dt;
+        V[i * 3 + 1] -= 0.9 * dt;
+      }
+      geo.attributes.position.needsUpdate = true; geo.attributes.aLife.needsUpdate = true;
+    },
+  };
+})();
 function setWet(r) {
   rainMesh.visible = r; wetU.value = r ? 1 : 0;
   // Wet London stone & asphalt darken in albedo, drop sharply in roughness, and BOOST sky/lamp Fresnel reflections.
@@ -4403,8 +4546,8 @@ function lifeUpdate(dt) {
   for (let i = 0; i < GULLS; i++) { const r = 12 + (i * 7.3) % 34, w = (i & 1 ? 1 : -1) * (5.5 / r), a = now * w + i * 2.1, x = cx + Math.cos(a) * r + Math.sin(i * 4.7) * 14, z = cz + Math.sin(a) * r + Math.cos(i * 3.1) * 14, y = cy + 14 + (i * 5.9) % 22 + Math.sin(now * 0.5 + i) * 2.5;
     putBird(guB, guL, guR, i, x, river ? y : -80, z, Math.atan2(-Math.sin(a) * w, Math.cos(a) * w), 0, Math.sin(now * 5.5 + i) * (Math.sin(now * 0.8 + i * 3) > 0.2 ? 0.6 : 0.08), 1); }
   for (const m of [pgB, pgL, pgR, guB, guL, guR]) m.instanceMatrix.needsUpdate = true;
-  if (AC && raining && !rainGain) { const n = AC.sampleRate * 2, buf = AC.createBuffer(1, n, AC.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (Math.random() < 0.002 ? 1 : 0.35); const src = AC.createBufferSource(); src.buffer = buf; src.loop = true; const f = AC.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 900; rainGain = AC.createGain(); rainGain.gain.value = 0; src.connect(f); f.connect(rainGain); rainGain.connect(AC.destination); src.start(); }
-  if (rainGain) rainGain.gain.value += ((raining ? 0.09 : 0) - rainGain.gain.value) * Math.min(1, dt * 2);
+  if (AC && raining && !rainGain && !(snd && snd.real && snd.real.rain)) { const n = AC.sampleRate * 2, buf = AC.createBuffer(1, n, AC.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (Math.random() < 0.002 ? 1 : 0.35); const src = AC.createBufferSource(); src.buffer = buf; src.loop = true; const f = AC.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 900; rainGain = AC.createGain(); rainGain.gain.value = 0; src.connect(f); f.connect(rainGain); rainGain.connect(AC.destination); src.start(); }
+  if (rainGain) rainGain.gain.value += (((raining && !(snd && snd.real && snd.real.rain)) ? 0.09 : 0) - rainGain.gain.value) * Math.min(1, dt * 2);
 }
 
 // ---------- state / HUD helpers ----------
@@ -4468,8 +4611,8 @@ function applyAtmosphere() {
   facadeUniforms.uNight.value = v ? 1 : r ? 0.22 : 0; lampHeadMat.emissiveIntensity = v ? 6.5 : r ? 2.0 : 0; headlight.intensity = v ? 48 : r ? 16 : 0;
   bloom.strength = v ? 0.55 : 0.12; bloom.threshold = v ? 0.75 : 1.0; renderer.toneMappingExposure = v ? 1.08 : r ? 0.90 : 0.82;
   if (clearDay) { sun.intensity = 6.6; sun.color.set(0xffdcb0); hemi.intensity = 0.46; hemi.color.set(0xd0d9ea); hemi.groundColor.set(0xa8906c); scene.environmentIntensity = 0.9; hemi.intensity = 0.22; renderer.toneMappingExposure = 0.62; scene.fog.color.copy(photoSky.horizon('day')); scene.fog.near = 320; scene.fog.far = VIEW(3100, 4000); }
-  // Moody nocturnal London: deep cool-blue ambient balanced against strong warm streetlamps & lit windows.
-  if (photo && v) { scene.environmentIntensity = 0.42; hemi.intensity = 0.34; hemi.color.set(0x3a4d78); hemi.groundColor.set(0x3b2a1c); sun.intensity = 0.28; renderer.toneMappingExposure = 1.08; scene.fog.color.setRGB(0.022, 0.024, 0.036); }
+  // Moody nocturnal London: deep cool-blue moonlight balanced against warm streetlamps & lit windows so stone facades stay readable.
+  if (photo && v) { scene.environmentIntensity = 0.56; hemi.intensity = 0.52; hemi.color.set(0x5d78ad); hemi.groundColor.set(0x4a3422); sun.intensity = 0.42; sun.color.set(0x8aa8dc); renderer.toneMappingExposure = 1.12; scene.fog.color.setRGB(0.030, 0.036, 0.056); }
   if (photo && r && !v) { sun.intensity = 0.65; hemi.intensity = 0.38; scene.environmentIntensity = 1.35; scene.fog.color.copy(photoSky.horizon('rain')); }
   // Fully fogged geometry is invisible: pull camera.far to just beyond the fog and scale the sky domes to fit inside
   // it, so rain/night views skip whole far cells instead of transforming and rasterising them.
@@ -4662,7 +4805,25 @@ function startAudio() { try { AC = new (window.AudioContext || window.webkitAudi
   const bed = (type, f, q) => { const g = gain(), n = filt(type, f, q, g), src = AC.createBufferSource(); src.buffer = noise; src.loop = true; src.connect(n); src.start(0, Math.random() * 2); return { g, f: n }; };
   const engG = gain(), engF = filt('lowpass', 500, 2.5, engG), mix = v => gain(v, engF);
   snd = { out, noise, gain, filt, osc, engG, engF, e1: osc('sawtooth', 40, mix(0.55)), e2: osc('square', 20, mix(0.4)), e3: osc('sawtooth', 80.5, mix(0.18)),
-    tyre: bed('bandpass', 1150, 7), wind: bed('lowpass', 520, 0.4), hum: bed('lowpass', 190, 0.3), traffic: bed('bandpass', 380, 0.6), water: bed('bandpass', 620, 0.8), rain: bed('bandpass', 2700, 0.55), rumble: bed('lowpass', 78, 0.75), step: 0, bird: 3, gear: 0, quarter: -1, welcome: 5, tubeChime: 3 };
+    tyre: bed('bandpass', 1150, 7), wind: bed('lowpass', 520, 0.4), hum: bed('lowpass', 190, 0.3), traffic: bed('bandpass', 380, 0.6), water: bed('bandpass', 620, 0.8), rain: bed('bandpass', 2700, 0.55), rumble: bed('lowpass', 78, 0.75), park: { g: gain(), f: null }, real: {}, step: 0, bird: 3, gear: 0, quarter: -1, welcome: 5, tubeChime: 3 };
+  // Recorded CC0 / Public Domain ambient field loops (audio/*.mp3, credited in audio/CREDITS.txt).
+  // Crossfades seamlessly over the synthesised noise beds once decoded; offline single-file builds keep synth beds.
+  if (!window.MAP_DATA && typeof fetch === 'function') {
+    const loadBed = async (key, target) => {
+      try {
+        const res = await fetch('audio/' + key + '.mp3', { cache: 'force-cache' });
+        if (!res.ok) return;
+        const buf = await AC.decodeAudioData(await res.arrayBuffer());
+        if (!snd || !AC) return;
+        const src = AC.createBufferSource(); src.buffer = buf; src.loop = true;
+        const rg = gain(0); src.connect(rg); src.start(0, Math.random() * buf.duration);
+        snd.real[key] = { g: rg, src };
+        if (target && target.g) target.g.gain.setTargetAtTime(0, AC.currentTime, 0.25);
+        window.__audioBeds = Object.keys(snd.real);
+      } catch (e) { /* keep synth fallback */ }
+    };
+    loadBed('rain', snd.rain); loadBed('city', snd.traffic); loadBed('river', snd.water); loadBed('park', snd.park);
+  }
 } catch (e) { AC = null; snd = null; } if (!sound && AC) AC.suspend().catch(() => {}); }
 function toggleSound() { sound = !sound; if (AC) (sound ? AC.resume() : AC.suspend()).catch(() => {}); try { const m = JSON.parse(localStorage.getItem('gtl.settings.v1') || '{}'); m.sound = sound; localStorage.setItem('gtl.settings.v1', JSON.stringify(m)); } catch (e) {} }
 // a short burst of filtered noise: footsteps, knocks, wingbeats
@@ -4687,9 +4848,16 @@ function soundUpdate(dt) {
   const skid = pc && pc.skid || 0; to(snd.tyre.g.gain, skid * 0.2, 0.05); to(snd.tyre.f.frequency, 900 + v * 14);
   to(snd.wind.g.gain, Math.min(0.2, v * v / 6500)); to(snd.wind.f.frequency, 300 + v * 22);
   let busy = 0; for (const c of cars) { if (c === pc || c.sink) continue; const d = Math.hypot(c.x - player.x, c.z - player.z); if (d < 70) busy += Math.min(1, Math.abs(c.spd) / 10) * (1 - d / 70) ** 2; }
-  to(snd.traffic.g.gain, Math.min(0.16, busy * 0.1), 0.3); to(snd.hum.g.gain, night ? 0.025 : 0.055, 1);
-  const wet = river ? clamp(1 - (Math.hypot(river[0] - player.x, river[1] - player.z) - 40) / 110, 0, 1) : 0; to(snd.water.g.gain, wet * (0.028 + 0.022 * Math.sin(now * 1.7) * Math.sin(now * 0.63)), 0.2);
-  to(snd.rain.g.gain, raining ? 0.035 + 0.01 * Math.sin(now * 0.9) : 0, 0.9);
+  const busyAmt = Math.min(0.16, busy * 0.1), cityAmb = night ? 0.045 : 0.095;
+  if (snd.real.city) { to(snd.traffic.g.gain, 0, 0.4); to(snd.hum.g.gain, 0, 0.4); to(snd.real.city.g.gain, Math.min(0.28, cityAmb + busyAmt * 1.1), 0.35); }
+  else { to(snd.traffic.g.gain, busyAmt, 0.3); to(snd.hum.g.gain, night ? 0.025 : 0.055, 1); }
+  const wet = river ? clamp(1 - (Math.hypot(river[0] - player.x, river[1] - player.z) - 40) / 110, 0, 1) : 0;
+  if (snd.real.river) { to(snd.water.g.gain, 0, 0.3); to(snd.real.river.g.gain, wet * 0.18, 0.3); }
+  else to(snd.water.g.gain, wet * (0.028 + 0.022 * Math.sin(now * 1.7) * Math.sin(now * 0.63)), 0.2);
+  if (snd.real.rain) { to(snd.rain.g.gain, 0, 0.4); to(snd.real.rain.g.gain, raining ? 0.22 + 0.03 * Math.sin(now * 0.7) : 0, 0.9); }
+  else to(snd.rain.g.gain, raining ? 0.035 + 0.01 * Math.sin(now * 0.9) : 0, 0.9);
+  const inParkAmt = !night && !raining && v < 12 && (gGet(tGrid, player.x, player.z).length > 2 || data.g.some(p => pip(p, player.x, player.z))) ? 1 : 0;
+  if (snd.real.park) to(snd.real.park.g.gain, inParkAmt * 0.14, 0.8);
   // Underground rumble and the station chime when near a Tube entrance, plus rain on the pavement
   let nearTube = 1e9; if (town && town.stations) for (const s of town.stations) { const d = Math.hypot(s.x - player.x, s.z - player.z); if (d < nearTube) nearTube = d; }
   to(snd.rumble.g.gain, nearTube < 45 ? (1 - nearTube / 45) * 0.042 : 0, 0.5);
@@ -5176,9 +5344,9 @@ function render(dt) {
   // Update nearest-8 dynamic streetlamp shader uniform pool around the camera at night
   if (night && allLampPts.length) {
     const cxL = camera.position.x, czL = camera.position.z, near = [];
-    for (let i = 0; i < allLampPts.length; i++) { const p = allLampPts[i], d2 = (p[0] - cxL) ** 2 + (p[2] - czL) ** 2; if (d2 < 3600) near.push([d2, p]); }
+    for (let i = 0; i < allLampPts.length; i++) { const p = allLampPts[i], d2 = (p[0] - cxL) ** 2 + (p[2] - czL) ** 2; if (d2 < 6400) near.push([d2, p]); }
     near.sort((a, b) => a[0] - b[0]);
-    for (let i = 0; i < MAX_LAMPS; i++) { const it = near[i]; if (it) lampPosU[i].set(it[1][0], it[1][1], it[1][2], 22); else lampPosU[i].set(0, -999, 0, 0); }
+    for (let i = 0; i < MAX_LAMPS; i++) { const it = near[i]; if (it) lampPosU[i].set(it[1][0], it[1][1], it[1][2], 32); else lampPosU[i].set(0, -999, 0, 0); }
   }
   if ((now * 2 | 0) !== (render.tick || 0)) { render.tick = now * 2 | 0; for (const t of treeChunks) t.castShadow = t.boundingSphere.center.distanceTo(camera.position) - t.boundingSphere.radius < 160; }
   // centre the sharp shadows a little ahead of the viewer; widen them when looking down from height
@@ -5194,7 +5362,8 @@ function render(dt) {
   // Stream detail from a point slightly ahead of the player/camera heading so cells are built before they enter view.
   if (debugCam) stream((debugCam[0] + debugCam[3]) / 2, (debugCam[2] + debugCam[5]) / 2, 40); else { const lead = pc ? 26 : 12, hd = pc ? pc.h : camYaw; stream(player.x + Math.sin(hd) * lead, player.z + Math.cos(hd) * lead, started ? 7 : 40); }
   updateWetRefl(eye, fx / fl, fz / fl, now);
-  if (window.__heroProps) { window.__heroProps.updateLamps(eye.x, eye.z); if (window.__heroProps.updateCafes) window.__heroProps.updateCafes(eye.x, eye.z); }
+  sprayFX.update(dt, raining && !town.inside, eye.x, eye.z);
+  if (window.__heroProps) { window.__heroProps.updateLamps(eye.x, eye.z); if (window.__heroProps.updateBins) window.__heroProps.updateBins(eye.x, eye.z); if (window.__heroProps.updateCafes) window.__heroProps.updateCafes(eye.x, eye.z); if (window.__heroProps.updatePlanters) window.__heroProps.updatePlanters(eye.x, eye.z); if (window.__heroProps.updateManholes) window.__heroProps.updateManholes(eye.x, eye.z); }
   // Near shadows refresh on every second frame whether walking, driving or idle; a 1-2 frame lag is imperceptible and
   // halves the shadow-pass cost compared with redrawing every frame while moving. Far shadow cadence stays ~40 frames.
   if (++frameNo % 2 === 0) { aimShadow(sun, sx, sy, sz, half, SH); sun.shadow.needsUpdate = true; renderer.shadowMap.needsUpdate = true;

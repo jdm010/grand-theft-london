@@ -17,7 +17,7 @@ const outFile = path.resolve(root, opt('--out', 'westminster/render-tiles/whiteh
 const box = opt('--box', '60,-600,540,-60').split(',').map(Number);   // xmin,zmin,xmax,zmax of cell centres
 if (box.length !== 4 || box.some(v => !Number.isFinite(v))) { console.error('--box must be four numbers xmin,zmin,xmax,zmax'); process.exit(1); }
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.json': 'application/json', '.js': 'text/javascript', '.mjs': 'text/javascript', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gltf': 'model/gltf+json', '.bin': 'application/octet-stream', '.svg': 'image/svg+xml', '.css': 'text/css' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.json': 'application/json', '.js': 'text/javascript', '.mjs': 'text/javascript', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gltf': 'model/gltf+json', '.bin': 'application/octet-stream', '.mp3': 'audio/mpeg', '.svg': 'image/svg+xml', '.css': 'text/css' };
 const server = createServer(async (req, res) => {
   try {
     let p = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);

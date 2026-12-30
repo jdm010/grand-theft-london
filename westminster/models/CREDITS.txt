@@ -5,3 +5,7 @@ Included model IDs (optimized 1k glTF + WebP textures):
 - street_lamp_01          https://polyhaven.com/a/street_lamp_01
 - painted_wooden_bench    https://polyhaven.com/a/painted_wooden_bench
 - outdoor_table_chair_set_01  https://polyhaven.com/a/outdoor_table_chair_set_01
+- metal_trash_can         https://polyhaven.com/a/metal_trash_can
+- water_manhole_cover     https://polyhaven.com/a/water_manhole_cover
+- planter_box_01          https://polyhaven.com/a/planter_box_01
+- shrub_03                https://polyhaven.com/a/shrub_03

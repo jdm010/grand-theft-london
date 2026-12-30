@@ -1,0 +1,45 @@
+Grand Theft London — Ambient Audio Credits
+=========================================
+
+All ambient audio beds in this directory are loopable 16.000s MP3 segments
+(44.1 kHz, seamless 1.5s equal-power loop crossfade) sourced from verified
+CC0 / Public Domain field recordings. Total audio size: 707,048 bytes (~690.5 KiB).
+
+1. rain.mp3 (Rain on pavement / city rain loop)
+   - Source Title : AMB Rain Loop 1 (amb_rain_loop_1.ogg)
+   - Author       : Kresiek The Furry (requested credit if credited: "XeonFolf")
+   - License      : CC0 1.0 Universal (Public Domain Dedication)
+                    https://creativecommons.org/publicdomain/zero/1.0/
+   - Source Page  : https://opengameart.org/content/amb-rain-loop-1
+   - Direct File  : https://opengameart.org/sites/default/files/amb_rain_loop_1.ogg
+   - Format       : MP3 (libmp3lame), 44100 Hz, stereo, 96 kbps, 16.000s, 192,827 bytes
+   - Processing   : Trimmed 30.0s–47.5s, 60 Hz high-pass, +7.70 dB gain, 1.5s equal-power loop crossfade.
+
+2. city.mp3 (Distant urban traffic & street ambience)
+   - Source Title : High traffic road sounds (gatve Varniu_2.ogg)
+   - Author       : IgnasD (uploaded by Snabisch)
+   - License      : CC0 1.0 Universal (Public Domain Dedication)
+                    https://creativecommons.org/publicdomain/zero/1.0/
+   - Source Page  : https://opengameart.org/content/high-traffic-road-sounds
+   - Direct File  : https://opengameart.org/sites/default/files/gatve%20Varniu_2.ogg
+   - Format       : MP3 (libmp3lame), 44100 Hz, mono, 80 kbps, 16.000s, 160,697 bytes
+   - Processing   : Trimmed 32.0s–49.5s, 50 Hz high-pass, +5.00 dB gain, 1.5s equal-power loop crossfade.
+
+3. river.mp3 (Gentle river water lap / Thames ambience)
+   - Source Title : Sea and river wave sounds (VistulaShort.mp3 — Vistula river waves)
+   - Author       : RandomMind (uploaded by Snabisch)
+   - License      : CC0 1.0 Universal (Public Domain Dedication)
+                    https://creativecommons.org/publicdomain/zero/1.0/
+   - Source Page  : https://opengameart.org/content/sea-and-river-wave-sounds
+   - Direct File  : https://opengameart.org/sites/default/files/VistulaShort.mp3
+   - Format       : MP3 (libmp3lame), 44100 Hz, stereo, 96 kbps, 16.000s, 192,827 bytes
+   - Processing   : Trimmed 214.0s–231.5s, 55 Hz high-pass, -3.00 dB gain, 1.5s equal-power loop crossfade.
+
+4. park.mp3 (Distant bird chirping / park ambience)
+   - Source Title : Gentle breeze with a Blackcap Sylvia atricapilla and a Chaffinch Fringilla coelebs singing
+   - Author       : ezwa (originally PDSounds #129; transferred to Commons by Fæ)
+   - License      : Public Domain (AttributionRequired: false, Copyrighted: False)
+   - Source Page  : https://commons.wikimedia.org/wiki/File:Gentle_breeze_and_birds_singing.ogg
+   - Direct File  : https://upload.wikimedia.org/wikipedia/commons/0/0e/Gentle_breeze_and_birds_singing.ogg
+   - Format       : MP3 (libmp3lame), 44100 Hz, mono, 80 kbps, 16.000s, 160,697 bytes
+   - Processing   : Trimmed 4.0s–21.5s, 110 Hz high-pass, +23.10 dB gain, 1.5s equal-power loop crossfade.
