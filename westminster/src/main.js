@@ -621,12 +621,12 @@ const facadeDepth = () => facadeDepthMat || (facadeDepthMat = hiddenDepth('facad
 function facadeMaterial(style) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.85, metalness: 0 });
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, facadeUniforms, lampPool, { uStyle: { value: style }, uSoft: styleU, uSky: photoSky.uniforms.uMap, uSkyTurn: photoSky.uniforms.uOffset, uInteriors: interiorU,
+    Object.assign(sh.uniforms, facadeUniforms, lampPool, { uStyle: { value: style }, uSoft: styleU, uWet: wetU, uSky: photoSky.uniforms.uMap, uSkyTurn: photoSky.uniforms.uOffset, uInteriors: interiorU,
       uAsh: { value: surf.pic('river') }, uAshN: { value: surf.pic('river_n') }, uBrk: { value: surf.pic('brick') }, uBrkN: { value: surf.pic('brick_n') } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aTop; attribute float aSeed; attribute float aBase; attribute float aId; varying float vId; attribute vec2 aSpan; varying vec2 vSpan; varying float vBase; varying vec3 vWPos; varying vec3 vWNrm; varying float vTop; varying float vSeed;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWNrm = normalize(mat3(modelMatrix) * objectNormal); vTop = aTop; vSeed = aSeed; vBase = aBase; vId = aId; vSpan = aSpan;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vWPos; varying vec3 vWNrm; varying float vTop; varying float vSeed; varying float vBase; uniform float uStyle, uNight, uSoft; varying float vId; varying vec2 vSpan; uniform sampler2D uHide;
+varying vec3 vWPos; varying vec3 vWNrm; varying float vTop; varying float vSeed; varying float vBase; uniform float uStyle, uNight, uSoft, uWet; varying float vId; varying vec2 vSpan; uniform sampler2D uHide;
 float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float gWin = 0.0; float gLit = 0.0; float gDim = 1.0;
 ` + LAMP_DECL + `uniform sampler2D uSky, uAsh, uAshN, uBrk, uBrkN, uInteriors; uniform float uSkyTurn; vec2 gNm = vec2(0.0); vec3 gInt = vec3(0.0);`)
@@ -721,8 +721,8 @@ if (texture2D(uHide, (vec2(mod(floor(vId + 0.5), 256.0), floor(floor(vId + 0.5) 
     c = mix(c, h21(id + 4.0) < 0.5 ? vec3(0.62, 0.52, 0.42) : vec3(0.75, 0.74, 0.72), near * curtain * 0.75);
     c *= 1.0 - near * step(0.78, f.y) * 0.38; c *= 1.0 - near * step(f.x, 0.34) * 0.22;
   }
-  // Fast 1-tap parallax real photographic interiors inside mid/far facade windows (replaces flat black/grey decals)
-  if (win > 0.001 && uStyle < 1.5 && aa < 0.85) {
+  // Fast 1-tap parallax real photographic interiors inside mid/far facade windows (no aa cliff, no dead black holes)
+  if (win > 0.001 && uStyle < 1.5) {
     vec3 Vd = normalize(vWPos - cameraPosition);
     vec2 par = vec2(dot(Vd, T), Vd.y) / max(dot(Vd, -N), 0.18) * 0.28;
     float rk = h21(id + vSeed * 1.13), rk2 = h21(id.yx + vSeed * 0.71);
@@ -731,8 +731,9 @@ if (texture2D(uHide, (vec2(mod(floor(vId + 0.5), 256.0), floor(floor(vId + 0.5) 
     vec2 iUv = (vec2(colI, rowI) + clamp(f + par, 0.08, 0.92)) * 0.25;
     vec3 roomC = texture2D(uInteriors, iUv).rgb;
     float rl = dot(roomC, vec3(0.299, 0.587, 0.114));
-    gInt = min(mix(vec3(rl), roomC, 0.62), vec3(0.85));
-    c = mix(c, gInt * mix(0.32, 0.48, ground), win * (1.0 - aa) * (1.0 - uSoft));
+    gInt = min(mix(vec3(rl), roomC, 0.58), vec3(0.85));
+    vec3 farGlass = mix(vec3(0.24, 0.28, 0.32), gInt * mix(0.56, 0.72, ground), 1.0 - aa * 0.55);
+    c = mix(c, farGlass, win * (1.0 - uSoft));
   }
   c += vec3(0.10, 0.13, 0.15) * win * (1.0 - aa) * step(fract((u + y * 1.3) * 0.21), 0.16);
   if (ground > 0.5 && h21(vec2(id.x, vSeed + 11.0)) < 0.22 && abs(f.x - 0.5) < 0.17 && y < 2.9) c = mix(c, fasciaC * 0.8 + 0.02, wall * (1.0 - aa));
@@ -748,29 +749,29 @@ if (texture2D(uHide, (vec2(mod(floor(vId + 0.5), 256.0), floor(floor(vId + 0.5) 
   gWin = win * (1.0 - aa * 0.5); gDim = 1.0 - ground * 0.68;
   diffuseColor.rgb = c;
 }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.12, gWin);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, 0.46, uWet * 0.55 * (1.0 - gWin)), 0.12, gWin);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 { vec3 Nw = normalize(vWNrm); if (abs(Nw.y) < 0.4) { vec3 Tw = normalize(vec3(Nw.z, 0.0, -Nw.x)); normal = normalize(normal + mat3(viewMatrix) * (Tw * gNm.x + vec3(0.0, 1.0, 0.0) * gNm.y)); } }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-totalEmissiveRadiance += mix(vec3(1.0, 0.82, 0.55) * 0.85, gInt * vec3(1.18, 0.92, 0.65) * 1.15, step(0.001, gInt.r + gInt.g + gInt.b)) * gWin * gLit * uNight * gDim;
+totalEmissiveRadiance += mix(vec3(1.0, 0.82, 0.55) * 0.40, gInt * vec3(1.16, 0.90, 0.62) * 0.95, step(0.001, gInt.r + gInt.g + gInt.b)) * gWin * gLit * uNight * gDim;
 { vec3 Nb = normalize(vWNrm);
-  // Real London urban soot & damp splash grime along the bottom 2.6 m of walls + softer bounce
-  float baseGrime = mix(0.68, 1.0, smoothstep(0.0, 2.8, max(vWPos.y - vBase, 0.0)));
-  diffuseColor.rgb *= mix(1.0, baseGrime, step(abs(Nb.y), 0.4) * (1.0 - uSoft));
+  // Real London urban soot, damp splash grime & rain darkening along walls
+  float baseGrime = mix(0.66, 1.0, smoothstep(0.0, 2.8, max(vWPos.y - vBase, 0.0)));
+  diffuseColor.rgb *= mix(1.0, baseGrime, step(abs(Nb.y), 0.4) * (1.0 - uSoft)) * mix(1.0, 0.80, uWet * 0.55 * (1.0 - gWin));
   totalEmissiveRadiance += diffuseColor.rgb * vec3(0.95, 0.74, 0.5) * 0.10 * exp(-max(vWPos.y - vBase, 0.0) / 7.0) * step(abs(Nb.y), 0.4) * (1.0 - uNight) * (1.0 - uSoft); }
 ` + LAMP_EVAL('vWPos', 'vWNrm') + `
 if (gWin > 0.001) { vec3 N = normalize(vWNrm), V = normalize(vWPos - cameraPosition);
   // no two old panes sit quite flat, so each one catches a slightly different bit of sky
   vec2 pane = vec2(floor(dot(vWPos.xz, vec2(N.z, -N.x)) / 1.65), floor(vWPos.y / 1.75));
   vec3 R = reflect(V, normalize(N + 0.035 * vec3(h21(pane) - 0.5, h21(pane + 7.0) - 0.5, h21(pane + 13.0) - 0.5)));
-  float fres = 0.12 + 0.7 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 3.0);
+  float fres = 0.22 + 0.68 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 2.8);
   // the same photographed sky that hangs overhead, clouds and all
   vec3 es = pow(texture2D(uSky, vec2(atan(R.z, R.x) / 6.2831853 + uSkyTurn, asin(clamp(R.y, 0.02, 1.0)) / 3.1415927 + 0.5)).rgb, vec3(2.2));
   vec3 seen = min(es / max(1.0 - es, vec3(0.0163)), vec3(3.0));
   float along = atan(R.z, R.x) * 9.0 + dot(vWPos.xz, vec2(N.z, -N.x)) * 0.06, roof = 0.16 + 0.2 * h21(vec2(floor(along), 4.0));
   seen = mix(seen, mix(vec3(0.20, 0.17, 0.13), vec3(0.05, 0.06, 0.07), step(0.45, fract(along * 7.0)) * step(0.4, fract(R.y * 38.0))), 1.0 - smoothstep(roof - 0.01, roof + 0.01, R.y));
   totalEmissiveRadiance += seen * fres * gWin * (uStyle > 1.5 ? 0.35 : 1.0) * (1.0 - uNight * 0.93) * (1.0 - uSoft); }`)
-      .replace('diffuseColor.rgb = c;\n}', 'diffuseColor.rgb = c * (1.0 - win * 0.55 * (1.0 - aa * 0.6) * (1.0 - uSoft));\n}');
+      .replace('diffuseColor.rgb = c;\n}', 'diffuseColor.rgb = c * (1.0 - win * 0.14 * (1.0 - aa * 0.5) * (1.0 - uSoft));\n}');
   };
   return m;
 }
@@ -1769,7 +1770,7 @@ const soup = (O, mat, noSplit = true) => { const g = new THREE.BufferGeometry();
         for (const e of [1, -1]) { const px = x - tz * e * (B.w / 2 - 0.1), pz = z + tx * e * (B.w / 2 - 0.1); if (deckAt(x - tz * e * (B.w / 2 + 0.4), z + tx * e * (B.w / 2 + 0.4), 0.5, B.d) !== null) continue; posts.push([px, y, pz, tx, tz]); bridgeLamps.push([px, y, pz, tx, tz]); globes.push([px, y + 3.85, pz], [px + tx * 0.52, y + 3.28, pz + tz * 0.52], [px - tx * 0.52, y + 3.28, pz - tz * 0.52]); } }
       run -= L; } }
   const dm = new THREE.Object3D(), inst = (geo, mat, items, set) => { for (const c of cellMap(items, q => [q[0], q[2]], 160)) { const im = new THREE.InstancedMesh(geo, mat, c.list.length); c.list.forEach((q, i) => { dm.rotation.set(0, 0, 0); set(q); dm.updateMatrix(); im.setMatrixAt(i, dm.matrix); }); im.computeBoundingSphere(); scene.add(im); culls.push({ o: im, x: c.x, z: c.z, range: 520 }); } };
-  const iron = new THREE.MeshStandardMaterial({ color: 0x1d2a24, roughness: 0.55, metalness: 0.4 }), at = dy => q => { dm.position.set(q[0], q[1] + dy, q[2]); dm.rotation.y = Math.atan2(q[3] || 0, q[4] || 1); };
+  const iron = new THREE.MeshStandardMaterial({ color: 0x262f2b, roughness: 0.38, metalness: 0.58 }), at = dy => q => { dm.position.set(q[0], q[1] + dy, q[2]); dm.rotation.y = Math.atan2(q[3] || 0, q[4] || 1); };
   inst(new THREE.CylinderGeometry(0.07, 0.16, 3.7, 8), iron, posts, at(1.85)); inst(new THREE.CylinderGeometry(0.26, 0.3, 0.6, 8), iron, posts, at(0.3)); inst(new THREE.BoxGeometry(0.06, 0.06, 1.1), iron, posts, at(3.08));
   inst(new THREE.SphereGeometry(0.2, 10, 8).scale(1, 1.25, 1), new THREE.MeshStandardMaterial({ color: 0xfff3d2, emissive: 0xffd98a, emissiveIntensity: 0.75, roughness: 0.3 }), globes, q => dm.position.set(q[0], q[1], q[2]));
 })();
@@ -2105,7 +2106,7 @@ await (async function buildStreet() {
   });
   const lampHalos = new THREE.Points(hGeo, lampHaloMat); lampHalos.frustumCulled = false; lampHalos.visible = false; scene.add(lampHalos);
   window.__lampHalos = { mesh: lampHalos, mat: lampHaloMat };
-  const iron = new THREE.MeshStandardMaterial({ color: 0x1f2326, roughness: 0.5, metalness: 0.4 });
+  const iron = new THREE.MeshStandardMaterial({ color: 0x262b30, roughness: 0.36, metalness: 0.58 });
   const mkInst = (geo, mat, list, fn, shadow = true, range = 420) => { for (const c of cellMap(list, q => Array.isArray(q[0]) ? q[0] : q, 500)) { const im = new THREE.InstancedMesh(geo, mat, c.list.length); c.list.forEach((q, i) => { fn(q); dm.updateMatrix(); im.setMatrixAt(i, dm.matrix); if (q.prop) q.prop.sims.push([im, i]); }); im.castShadow = shadow; im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); culls.push({ o: im, x: c.x, z: c.z, range: range + 125 }); } };
   dm.scale.set(1, 1, 1); dm.rotation.set(0, 0, 0);
   // far off each piece is a couple of plain shapes; near you they are swapped for the modelled one
@@ -4333,7 +4334,7 @@ function makeBus() {
   for (const [x, z] of [[1.12, 3.4], [-1.12, 3.4], [1.12, -3.3], [-1.12, -3.3]]) { const h = new THREE.Group(); h.position.set(x, r, z); h.rotation.order = 'YXZ'; h.add(wheelOf(r, 0.34).clone(true)); g.add(h); wheels.push(h); }
   g.userData.wheels = wheels; bake(body, [red, carGlass]); mergeMeshes(body, [...body.children]); return g;
 }
-const CIV = [['taxi', 5.5], ['sedan', 2.6], ['hatchback-sports', 1.8], ['suv', 1.8], ['suv-luxury', 1], ['van', 2], ['delivery', 2.0], ['truck', 0.6], ['sedan-sports', 2.4], ['ambulance', 0.3], ['garbage-truck', 0.3], ['bus', 4.5], ...(motors ? [['compact', 1.4], ['wagon', 1.3], ['minivan', 0.9], ['pickup', 0.25], ['sports', 0.35]] : [])];
+const CIV = [['taxi', 5.8], ['sedan', 2.6], ['hatchback-sports', 1.8], ['suv', 1.8], ['suv-luxury', 1], ['van', 2], ['delivery', 2.1], ['truck', 0.5], ['sedan-sports', 2.5], ['ambulance', 0.3], ['bus', 4.5], ...(motors ? [['compact', 1.4], ['wagon', 1.3], ['minivan', 0.9], ['pickup', 0.25], ['sports', 0.35]] : [])];
 const CIV_TOTAL = CIV.reduce((a, c) => a + c[1], 0);
 function pickType() { let r = rand() * CIV_TOTAL; for (const [t, w] of CIV) { if ((r -= w) <= 0) return t; } return 'sedan'; }
 const driverGeos = {};
