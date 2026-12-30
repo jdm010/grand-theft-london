@@ -178,13 +178,17 @@ export function createLandmarkDetail({ kit, sites, bridges, bridgeLamps }) {
   // ------------------------------------------------------------ porticos: fluted columns with leaf capitals, dentils and a carved pediment
   for (const q of sites.porticos) { const w = q.w;
     site(q.x, q.z, 230, w / 2 + 3, K => {
-      const F = frame(K, q.x, q.y, q.z, q.ry, tone(0xe6dcc4)), front = F.face(0), top = q.base + q.h + 2.6, rise = w * 0.16, peak = top + rise, zf = q.depth + 1.0;
+      const F = frame(K, q.x, q.y, q.z, q.ry, tone(0xe6dcc4)), front = F.face(0), top = q.base + q.h + 2.6, rise = w * (q.pedRatio || (q.plain ? 0.12 : 0.16)), peak = top + rise, zf = q.depth + 1.0;
       for (let i = 0; i < q.cols; i++) { const x = -w / 2 + 1 + (w - 2) * i / (q.cols - 1); F.column(x, q.base, q.depth, q.h + 0.62, 0.8); }
       const edge = q.depth + 0.8 + 0.2 + 0.0;
       front(city.moulding('cornice'), 0, q.base + q.h + 1.75, edge, w + 1.8, 1.7, 1.2); front(city.moulding('string'), 0, q.base + q.h + 0.85, edge, w + 1.5, 1.6, 1.2);
       for (let u = -w / 2 - 0.4; u <= w / 2 + 0.41; u += 0.46) front(city.tooth(), u, q.base + q.h + 1.72, edge + 0.1, 1.6);
       for (let u = -w / 2; u <= w / 2 + 0.01; u += 1.5) front(city.moulding('string'), u, q.base - 0.4, q.depth / 2 + 1 + q.depth / 2, 1.5, 1.4, 1.2);
-      for (const e of [-1, 1]) { F.span(M.trim, [e * (w / 2 + 0.95), top + 0.1, zf], [0, peak + 0.16, zf], 0.34, true); F.span(M.trim, [e * (w / 2 + 0.95), top + 0.42, zf + 0.12], [0, peak + 0.5, zf + 0.12], 0.2, true); }
+      const slope = rise / (w / 2 + 0.7), sinA = slope / Math.hypot(1, slope), eaveX = w / 2 + 0.95, eaveY = top - 0.25 * slope;
+      for (const e of [-1, 1]) for (const [r, off, dz] of [[0.34, 0.08, 0.16], [0.2, 0.24, 0.26]]) {
+        const tip = r * 0.5 * sinA;
+        F.span(M.trim, [e * eaveX, eaveY + off, zf + dz], [-e * tip, peak + off + tip * slope, zf + dz], r, true);
+      }
       front(city.moulding('string'), 0, top + 0.02, zf - 0.1, w + 1.9, 1.5, 1.3);
       // the plinth the columns stand on: rusticated blocks, with arched openings where it is tall enough
       { const zb = q.depth + 1.04, half = w / 2 + 1, bays = q.base >= 5 ? q.cols - 1 : 0, gap = (w - 2) / Math.max(1, q.cols - 1), holes = Array.from({ length: bays }, (_, i) => -w / 2 + 1 + gap * (i + 0.5)), hw = Math.min(0.95, gap * 0.34), rowH = 0.5;

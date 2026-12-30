@@ -1149,19 +1149,41 @@ float farLit = 0.0;
 await breathe(54, 'Building landmarks');
 // ---------- hand-built landmarks ----------
 const std = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.8 }, o));
-const M_STONE = new THREE.MeshStandardMaterial({ map: surf.pic('river', 0.25, 0.25), normalMap: surf.pic('river_n', 0.25, 0.25), roughnessMap: surf.rough('river', 0.25, 0.25), color: surf.tint('river', new THREE.Color(0xdcc897)), roughness: 1.0, normalScale: new THREE.Vector2(0.45, 0.45) });
-const M_STONE2 = new THREE.MeshStandardMaterial({ map: surf.pic('river', 0.25, 0.25), normalMap: surf.pic('river_n', 0.25, 0.25), roughnessMap: surf.rough('river', 0.25, 0.25), color: surf.tint('river', new THREE.Color(0xc9b47f)), roughness: 1.0, normalScale: new THREE.Vector2(0.45, 0.45) });
+const applyWorldUV = (mat, scale = 3.2) => {
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, lampPool);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPosM; varying vec3 vWNrmM;')
+      .replace('#include <uv_vertex>', `#include <uv_vertex>
+{ vec4 wqM = vec4(position, 1.0); vec3 nqM = normal;
+  #ifdef USE_INSTANCING
+  wqM = instanceMatrix * wqM; nqM = mat3(instanceMatrix) * nqM;
+  #endif
+  wqM = modelMatrix * wqM; nqM = normalize(mat3(modelMatrix) * nqM);
+  vec2 qM = (abs(nqM.y) > 0.72 ? wqM.xz : vec2(dot(wqM.xz, normalize(vec2(nqM.z, -nqM.x) + vec2(1e-5))), wqM.y)) / ${scale.toFixed(2)};
+  #ifdef USE_MAP
+  vMapUv = qM;
+  #endif
+  #ifdef USE_NORMALMAP
+  vNormalMapUv = qM;
+  #endif
+  #ifdef USE_ROUGHNESSMAP
+  vRoughnessMapUv = qM;
+  #endif
+}`)
+      .replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 wpM = modelMatrix * vec4(transformed, 1.0); vWPosM = wpM.xyz; vWNrmM = normalize(mat3(modelMatrix) * objectNormal); }');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + LAMP_DECL + 'varying vec3 vWPosM; varying vec3 vWNrmM;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + LAMP_EVAL('vWPosM', 'vWNrmM'));
+  };
+  wetMats.push(mat);
+  return mat;
+};
+const M_STONE = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('ashlar'), normalMap: surf.pic('ashlar_n'), roughnessMap: surf.rough('ashlar'), color: surf.tint('ashlar', new THREE.Color(0xdccdb0)), roughness: 1.0, normalScale: new THREE.Vector2(0.45, 0.45) }), 3.6);
+const M_STONE2 = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('ashlar'), normalMap: surf.pic('ashlar_n'), roughnessMap: surf.rough('ashlar'), color: surf.tint('ashlar', new THREE.Color(0xc9b894)), roughness: 1.0, normalScale: new THREE.Vector2(0.48, 0.48) }), 3.6);
 const M_SLATE = new THREE.MeshStandardMaterial({ map: surf.pic('slate', 0.3, 0.3), normalMap: surf.pic('slate_n', 0.3, 0.3), roughnessMap: surf.rough('slate', 0.3, 0.3), color: 0x5c6872, roughness: 1.0, normalScale: new THREE.Vector2(0.55, 0.55) });
 const M_GOLD = std(0xd8b04a, { metalness: 0.9, roughness: 0.3 }), M_WHITE = std(0xf4f2ec), M_BRONZE = std(0x3a3b33, { metalness: 0.5, roughness: 0.5 });
-const M_GRANITE = new THREE.MeshStandardMaterial({ map: surf.pic('pave', 0.35, 0.35), normalMap: surf.pic('pave_n', 0.35, 0.35), roughnessMap: surf.rough('pave', 0.35, 0.35), color: surf.tint('pave', new THREE.Color(0xa7a49c)), roughness: 1.0, normalScale: new THREE.Vector2(0.45, 0.45) });
-for (const lm of [M_STONE, M_STONE2, M_GRANITE]) {
-  lm.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, lampPool);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPosM; varying vec3 vWNrmM;').replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 wpM = modelMatrix * vec4(transformed, 1.0); vWPosM = wpM.xyz; vWNrmM = normalize(mat3(modelMatrix) * objectNormal); }');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + LAMP_DECL + 'varying vec3 vWPosM; varying vec3 vWNrmM;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + LAMP_EVAL('vWPosM', 'vWNrmM'));
-  };
-  wetMats.push(lm);
-}
+const M_GRANITE = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('pave'), normalMap: surf.pic('pave_n'), roughnessMap: surf.rough('pave'), color: surf.tint('pave', new THREE.Color(0xa7a49c)), roughness: 1.0, normalScale: new THREE.Vector2(0.45, 0.45) }), 2.8);
 function add(parent, geo, mat, x, y, z, sh = true) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = sh; m.receiveShadow = true; parent.add(m); return m; }
 const clockTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'), M2 = 512;
   g.fillStyle = '#f5efdb'; g.beginPath(); g.arc(M2, M2, 508, 0, TAU); g.fill();
@@ -1269,9 +1291,9 @@ let eyeWheel = null, eyePods = [];
   });
   b.h = Math.max(WALL, ...b.prisms.map(q => q[2]));
   // Dress St Paul's as monumental Portland stone cathedral masonry (no residential sash windows or flower boxes).
-  b.style = 0; b.brick = false; b.col = '#dfd5be'; b.seed = 999; b.civic = false; b.cathedral = true;
+  b.style = 0; b.brick = false; b.col = '#dfd5be'; b.seed = 999; b.civic = false; b.cathedral = true; b.capList = null; b.roofs = null; b.cleanRoof = true;
   const g = new THREE.Group(); g.position.set(cx, hAt(cx, cz), cz);
-  const stone = std(0xded3bb), lead = std(0x6e777d, { roughness: 0.52, metalness: 0.28 });
+  const stone = M_STONE, lead = std(0x6e777d, { roughness: 0.48, metalness: 0.32 });
   add(g, new THREE.CylinderGeometry(21, 21, 6, 40), stone, 0, 34, 0);
   add(g, new THREE.CylinderGeometry(15.5, 15.5, 17, 40), stone, 0, 45, 0);
   for (let i = 0; i < 32; i++) { const a = i / 32 * TAU; add(g, new THREE.CylinderGeometry(0.7, 0.7, 13, 10), stone, Math.cos(a) * 18.6, 43.5, Math.sin(a) * 18.6); }
@@ -1943,10 +1965,10 @@ await (async function buildStreet() {
   const stretch = (g, u, v) => { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * u, uv.getY(i) * v); };
   // plane or maple, tall broadleaf, small round tree, narrow light tree
   const SHAPES = [
-    { lobes: [[0, 6.9, 0, 2.9], [2.1, 5.9, 0.9, 2.0], [-1.9, 6.1, -1.1, 2.1], [0.4, 5.4, -2.0, 1.7], [-0.9, 5.5, 1.9, 1.7], [0.3, 8.7, 0.3, 1.8]], cy: 5.6, ty: 1, card: 1, leaf: 0, bark: [0.3, 0.265, 0.18], hue: [0.215, 0.07, 0.5, 0.3] },
-    { lobes: [[0, 6.5, 0, 2.5], [1.1, 4.9, 0.6, 1.8], [-1.2, 5.2, -0.7, 1.9], [0.2, 8.4, 0.1, 2.1], [0.7, 6.9, -1.2, 1.6], [-0.2, 10.0, 0.2, 1.3]], cy: 6.0, ty: 1.08, card: 1, leaf: 1, bark: [0.13, 0.105, 0.075], hue: [0.235, 0.06, 0.52, 0.26] },
-    { lobes: [[0, 4.5, 0, 2.3], [1.8, 4.0, 0.6, 1.7], [-1.7, 4.1, -0.8, 1.8], [0.3, 3.9, -1.8, 1.4], [-0.5, 3.9, 1.7, 1.4], [0.2, 5.8, 0.1, 1.6]], cy: 3.6, ty: 0.66, card: 0.9, leaf: 2, bark: [0.13, 0.075, 0.055], hue: [0.2, 0.08, 0.48, 0.28] },
-    { lobes: [[0, 6.2, 0, 1.7], [0.5, 4.7, 0.3, 1.25], [-0.4, 7.7, -0.2, 1.45], [0.2, 9.2, 0.1, 1.1], [-0.6, 5.4, -0.5, 1.15], [0.2, 10.4, 0, 0.75]], cy: 5.8, ty: 1.15, girth: 0.62, card: 0.8, leaf: 2, bark: [0.34, 0.33, 0.29], hue: [0.2, 0.06, 0.55, 0.36] }];
+    { lobes: [[0, 6.9, 0, 2.9], [2.1, 5.9, 0.9, 2.0], [-1.9, 6.1, -1.1, 2.1], [0.4, 5.4, -2.0, 1.7], [-0.9, 5.5, 1.9, 1.7], [0.3, 8.7, 0.3, 1.8]], cy: 5.6, ty: 1, card: 1, leaf: 0, bark: [0.28, 0.245, 0.17], hue: [0.22, 0.055, 0.30, 0.24] },
+    { lobes: [[0, 6.5, 0, 2.5], [1.1, 4.9, 0.6, 1.8], [-1.2, 5.2, -0.7, 1.9], [0.2, 8.4, 0.1, 2.1], [0.7, 6.9, -1.2, 1.6], [-0.2, 10.0, 0.2, 1.3]], cy: 6.0, ty: 1.08, card: 1, leaf: 1, bark: [0.13, 0.105, 0.075], hue: [0.24, 0.05, 0.32, 0.22] },
+    { lobes: [[0, 4.5, 0, 2.3], [1.8, 4.0, 0.6, 1.7], [-1.7, 4.1, -0.8, 1.8], [0.3, 3.9, -1.8, 1.4], [-0.5, 3.9, 1.7, 1.4], [0.2, 5.8, 0.1, 1.6]], cy: 3.6, ty: 0.66, card: 0.9, leaf: 2, bark: [0.13, 0.075, 0.055], hue: [0.21, 0.06, 0.28, 0.23] },
+    { lobes: [[0, 6.2, 0, 1.7], [0.5, 4.7, 0.3, 1.25], [-0.4, 7.7, -0.2, 1.45], [0.2, 9.2, 0.1, 1.1], [-0.6, 5.4, -0.5, 1.15], [0.2, 10.4, 0, 0.75]], cy: 5.8, ty: 1.15, girth: 0.62, card: 0.8, leaf: 2, bark: [0.32, 0.31, 0.27], hue: [0.21, 0.05, 0.34, 0.28] }];
   const LEAF_SHADER = sh => { Object.assign(sh.uniforms, { uNight: facadeUniforms.uNight }); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.08 * (1.0 - uNight * 0.95);'); };
   const KINDS = SHAPES.map(({ lobes: LOBES, cy, ty, girth = 1, card, leaf, bark, hue }) => {
     const leafTex = surf.leaf(leaf);
@@ -2285,7 +2307,10 @@ await breathe(78, 'Carving stonework');
 (function landmarkDetail() {
   const find = (name, near) => { let best = null, bd = 1e9; for (const b of buildings) if (b.n === name) { const d = near ? Math.hypot((b.bb[0] + b.bb[2]) / 2 - near[0], (b.bb[1] + b.bb[3]) / 2 - near[1]) : 0; if (d < bd) { bd = d; best = b; } } return best; };
   const group = (x, z, ry = 0) => { const g = new THREE.Group(); g.position.set(x, hAt(x, z), z); g.rotation.y = ry; scene.add(g); return g; };
-  const sand = std(0xd9c495), pale = std(0xe6dcc4), brick = std(0x9c4f3a, { roughness: 0.9 }), cream = std(0xe9dcc0), dark = std(0x2b2f33, { roughness: 0.7 }), lead = std(0x8d989e, { roughness: 0.55, metalness: 0.25 }), green = std(0x6f9c8c, { roughness: 0.6 });
+  // Reuse real scanned CC0 Portland ashlar / brick PBR materials with worldUV scaling on all hand-built landmarks (no stretching or untextured clay!)
+  const sand = M_STONE2, pale = M_STONE, cream = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('ashlar'), normalMap: surf.pic('ashlar_n'), roughnessMap: surf.rough('ashlar'), color: surf.tint('ashlar', new THREE.Color(0xe9dfc9)), roughness: 1.0, normalScale: new THREE.Vector2(0.36, 0.36) }), 3.6);
+  const brick = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('brick'), normalMap: surf.pic('brick_n'), roughnessMap: surf.rough('brick'), color: surf.tint('brick', new THREE.Color(0x9c4f3a)), roughness: 1.0, normalScale: new THREE.Vector2(0.5, 0.5) }), 2.4);
+  const dark = std(0x2b2f33, { roughness: 0.7 }), lead = std(0x7c868c, { roughness: 0.52, metalness: 0.28 }), green = std(0x5b8274, { roughness: 0.58, metalness: 0.2 });
   const box = (g, w, h, d, mat, x, y, z) => add(g, new THREE.BoxGeometry(w, h, d), mat, x, y, z);
   const spire = (g, r, h, mat, x, y, z, sides = 8) => add(g, new THREE.ConeGeometry(r, h, sides), mat, x, y + h / 2, z);
   const turret = (g, x, z, y0, y1, r, mat, cap) => { add(g, new THREE.CylinderGeometry(r, r, y1 - y0, 8), mat, x, (y0 + y1) / 2, z); spire(g, r * 1.25, r * 4.5, cap, x, y1, z); add(g, new THREE.SphereGeometry(r * 0.28, 8, 6), M_GOLD, x, y1 + r * 4.6, z, false); };
@@ -2348,12 +2373,12 @@ await breathe(78, 'Carving stonework');
   // Neoclassical stone front with rusticated ground floor, pilasters and cornice (keeps a real seed so grammar runs).
   const classical = (b, col, bay = 'regular', ornament = 'high', opt = {}) => { if (!b) return; b.style = 0; b.brick = false; b.col = col; b.seed = (b.seed % 7) + 1; b.roofs = null; b.roof = 'parapet'; b.cleanRoof = true; b.treat = { id: 'civic-classical', bay, ornament, groundFloor: 'civic', wall: 'stone', roof: 'parapet', sur: opt.sur || 'hood', confidence: 1 }; };
   // Buckingham Palace: Portland stone front, central columns, balcony and the flag
-  { const b = find('Buckingham Palace'), v = LM['Victoria Memorial']; if (b && v) { stone(b, '#ded6c3'); const P = portico(b, v.x, v.z, 30, 13, 8, { base: 7, depth: 2.6 });
+  { const b = find('Buckingham Palace'), v = LM['Victoria Memorial']; if (b && v) { classical(b, '#ded6c3', 'regular', 'high', { sur: 'hood' }); const P = portico(b, v.x, v.z, 30, 13, 8, { base: 7, depth: 2.6 });
     if (P) { box(P.g, 17, 0.5, 2.4, pale, 0, 8.2, P.depth + 1.4); box(P.g, 17, 1, 0.15, dark, 0, 9, P.depth + 2.55);
       add(P.g, new THREE.CylinderGeometry(0.14, 0.18, 11, 8), dark, 0, P.top + 6, -3); box(P.g, 5, 3.2, 0.12, std(0xb3122f), 2.6, P.top + 9.6, -3); box(P.g, 2.5, 1.6, 0.16, std(0xe8b52a), 1.35, P.top + 10.4, -3); box(P.g, 2.5, 1.6, 0.16, std(0x1f3f8f), 3.85, P.top + 8.8, -3);
       for (const s of [-1, 1]) { const w = P.f.l / 2 - 5; if (w > 20) for (let x = 20; x < w; x += 5) { add(P.g, new THREE.CylinderGeometry(0.34, 0.4, 11, 10), pale, s * x, 13, 0.5); const c2 = Math.cos(P.g.rotation.y), s2 = Math.sin(P.g.rotation.y); sites.shafts.push({ x: P.g.position.x + s * x * c2 + 0.5 * s2, y: P.g.position.y + 7.5, z: P.g.position.z - s * x * s2 + 0.5 * c2, ry: P.g.rotation.y, h: 11, r: 0.5 }); } box(P.g, Math.max(2, P.f.l / 2 - 16), 1.2, 1.4, pale, s * (16 + Math.max(2, P.f.l / 2 - 16) / 2), 19, 0.4); } } } }
   // National Gallery: portico, little dome and signature crimson flanking banners overlooking Trafalgar Square
-  { const b = buildings.find(q => !q.n && q.bb[2] - q.bb[0] > 100 && q.bb[0] < 132 && q.bb[2] > 132 && q.bb[1] < -831 && q.bb[3] > -831); if (b) { b.n = 'National Gallery'; if (b.h < 16) { b.h = 16; b.prisms = null; } } const n = LM["Nelson's Column"]; if (b && n) { stone(b); const P = portico(b, n.x, n.z, 26, 11, 8, { base: 5, backDepth: 12 });
+  { const b = buildings.find(q => !q.n && q.bb[2] - q.bb[0] > 100 && q.bb[0] < 132 && q.bb[2] > 132 && q.bb[1] < -831 && q.bb[3] > -831); if (b) { b.n = 'National Gallery'; if (b.h < 16) { b.h = 16; b.prisms = null; } } const n = LM["Nelson's Column"]; if (b && n) { classical(b, '#e2d8c2', 'regular', 'high', { sur: 'tri' }); const P = portico(b, n.x, n.z, 26, 11, 8, { base: 5, backDepth: 12 });
     if (P) {
       // Solid masonry drum base so the central dome sits firmly behind the pediment with zero sky gap
       box(P.g, 14.5, P.top + 0.5, 11, pale, 0, (P.top + 0.5) / 2, -6);
@@ -2366,18 +2391,18 @@ await breathe(78, 'Carving stonework');
     const g = group(270, -832, -footprintAngle(b)); g.position.y = b.base; sites.martin = { x: 270, y: b.base, z: -832, ry: g.rotation.y }; box(g, 7.5, 34, 7.5, pale, 0, 17, 0); for (const s of [-1, 1]) { const c = add(g, new THREE.CircleGeometry(1.7, 32), new THREE.MeshStandardMaterial({ map: clockTex, roughness: 0.5 }), s * 3.82, 29, 0, false); c.rotation.y = s * PI / 2; const d = add(g, new THREE.CircleGeometry(1.7, 24), c.material, 0, 29, s * 3.82, false); d.rotation.y = s > 0 ? 0 : PI; }
     add(g, new THREE.CylinderGeometry(3.4, 3.8, 7, 8), pale, 0, 37.5, 0); add(g, new THREE.CylinderGeometry(2.4, 2.8, 6, 8), pale, 0, 44, 0); spire(g, 2.4, 14, pale, 0, 47, 0); add(g, new THREE.SphereGeometry(0.55, 10, 8), M_GOLD, 0, 61.5, 0); } }
   // British Museum: the great colonnaded south front with closed soffit and exhibition banners
-  { const b = find('British Museum'); if (b) { stone(b); const c = [(b.bb[0] + b.bb[2]) / 2, b.bb[3] + 60]; const P = portico(b, c[0], c[1], 44, 13, 12, { base: 3, depth: 5, backDepth: 12 });
+  { const b = find('British Museum'); if (b) { classical(b, '#e2d8c2', 'regular', 'high', { sur: 'hood' }); const c = [(b.bb[0] + b.bb[2]) / 2, b.bb[3] + 60]; const P = portico(b, c[0], c[1], 44, 13, 12, { base: 3, depth: 5, backDepth: 12 });
     if (P) { box(P.g, 2.3, 6.2, 0.08, std(0x1b3650, { roughness: 0.78 }), -12.5, 3 + 5.2, P.depth + 0.75); box(P.g, 2.3, 6.2, 0.08, std(0x3a1c28, { roughness: 0.78 }), 12.5, 3 + 5.2, P.depth + 0.75); } } }
   // Somerset House: Portland-stone river front rather than red brick
-  { const b = find('Somerset House'); if (b) stone(b, '#e2d9c4'); }
+  { const b = find('Somerset House'); if (b) classical(b, '#e2d9c4', 'regular', 'high', { sur: 'tri' }); }
   // Tate Britain: stone front, river-facing portico and dome
-  { const b = find('Tate Britain'); if (b) { stone(b, '#ddd5c1'); const P = portico(b, b.bb[2] + 40, (b.bb[1] + b.bb[3]) / 2, 24, 11, 8, { base: 3, depth: 4 });
+  { const b = find('Tate Britain'); if (b) { classical(b, '#ddd5c1', 'regular', 'high', { sur: 'hood' }); const P = portico(b, b.bb[2] + 40, (b.bb[1] + b.bb[3]) / 2, 24, 11, 8, { base: 3, depth: 4 });
       if (P) { add(P.g, new THREE.CylinderGeometry(6.4, 6.8, 6, 20), pale, 0, P.top + 0.5, -8); add(P.g, new THREE.SphereGeometry(6.5, 24, 12, 0, TAU, 0, PI / 2), lead, 0, P.top + 3.5, -8).scale.y = 1.05; box(P.g, 0.7, 3.5, 0.7, pale, 0, P.top + 11, -8); sites.domes.push({ x: P.g.position.x - 8 * Math.sin(P.g.rotation.y), y: P.g.position.y, z: P.g.position.z - 8 * Math.cos(P.g.rotation.y), r: 6.5, drum0: P.top - 2.5, drum1: P.top + 3.5, tall: 1.05 }); } } }
   // Imperial War Museum: Portland-stone front, portico and dome (the former Bethlem Hospital)
-  { const b = find('Imperial War Museum London'); if (b) { stone(b, '#ded7c4'); const cx = (b.bb[0] + b.bb[2]) / 2, P = portico(b, cx, b.bb[1] - 30, 24, 11, 6, { base: 3, depth: 4 });
+  { const b = find('Imperial War Museum London'); if (b) { classical(b, '#ded7c4', 'regular', 'high', { sur: 'hood' }); const cx = (b.bb[0] + b.bb[2]) / 2, P = portico(b, cx, b.bb[1] - 30, 24, 11, 6, { base: 3, depth: 4 });
       if (P) { add(P.g, new THREE.CylinderGeometry(6.2, 6.6, 5.5, 20), pale, 0, P.top + 0.4, -7); add(P.g, new THREE.SphereGeometry(6.3, 24, 12, 0, TAU, 0, PI / 2), lead, 0, P.top + 3.2, -7).scale.y = 1.0; box(P.g, 0.7, 3.5, 0.7, pale, 0, P.top + 10.5, -7); sites.domes.push({ x: P.g.position.x - 7 * Math.sin(P.g.rotation.y), y: P.g.position.y, z: P.g.position.z - 7 * Math.cos(P.g.rotation.y), r: 6.3, drum0: P.top - 2.5, drum1: P.top + 3.2, tall: 1.0 }); } } }
   // County Hall and Burlington House: Portland stone
-  { for (const b of buildings) if (/^(County Hall|The County Hall (North|East) Block|Burlington House)$/.test(b.n || '')) stone(b, '#e0d7c2'); }
+  { for (const b of buildings) if (/^(County Hall|The County Hall (North|East) Block|Burlington House)$/.test(b.n || '')) classical(b, '#e0d7c2', 'regular', 'high', { sur: 'hood' }); }
   // UCL Main Building (Grade I, Historic England 1113056): Portland-stone quadrangle around the Front Quad.
   // Wilkins central block: plain pedimented decastyle Corinthian portico on a high podium with imperial steps,
   // rusticated ground floor, console-bracketed sash windows and the octagonal drum + ribbed copper dome behind.
@@ -2427,7 +2452,15 @@ await breathe(78, 'Carving stonework');
         add(g, new THREE.BoxGeometry(wallW, 1.05, 0.48), pale, 0, landY + 0.52, landZ + landD - 0.24, true);
         plat(0, landZ + landD - 0.24, wallW / 2, 0.24, landY + 1.05, 0.45);
         add(g, new THREE.BoxGeometry(wallW + 0.2, 0.16, 0.62), pale, 0, landY + 1.12, landZ + landD - 0.24, true);
-        add(g, new THREE.BoxGeometry(8.5, 1.05, 0.08), std(0xc8bfa6, { roughness: 0.9 }), 0, landY * 0.55, landZ + landD + 0.02, false);
+        // Recessed inscribed stone tablet along the centre of the terrace retaining wall
+        { const tc = document.createElement('canvas'); tc.width = 512; tc.height = 96; const tx = tc.getContext('2d');
+          tx.fillStyle = '#c8bfa6'; tx.fillRect(0, 0, 512, 96);
+          tx.strokeStyle = '#9e947d'; tx.lineWidth = 5; tx.strokeRect(8, 8, 496, 80);
+          tx.fillStyle = '#5c5342'; tx.font = '700 28px Georgia, serif'; tx.textAlign = 'center'; tx.textBaseline = 'middle';
+          tx.fillText('UNIVERSITY COLLEGE LONDON', 256, 40);
+          tx.font = '600 18px Georgia, serif'; tx.fillStyle = '#6f6552'; tx.fillText('FOUNDED MDCCCXXVI', 256, 68);
+          const tt = new THREE.CanvasTexture(tc); tt.colorSpace = THREE.SRGBColorSpace;
+          add(g, new THREE.BoxGeometry(8.5, 1.05, 0.08), std(0xffffff, { map: tt, roughness: 0.88 }), 0, landY * 0.55, landZ + landD + 0.02, false); }
         // 3) Twin FLANKING RETURN FLIGHTS descending LEFT and RIGHT alongside the podium face!
         const retW = 3.2;
         for (const e of [-1, 1]) {
@@ -4402,9 +4435,10 @@ await breathe(93, 'Parking cars');
 // ---------- parked cars along side streets, and boats on the Thames ----------
 (function parkedCars() {
   const types = ['sedan', 'hatchback-sports', 'suv', 'suv-luxury', 'sedan-sports', 'van', 'taxi', ...(motors ? ['compact', 'compact', 'hatchback-sports', 'sedan', 'wagon', 'minivan'] : [])], spots = [];
-  for (const r of roads) { if (r.w !== 7 || r.br) continue; const p = r.p;
-    for (let i = 0; i < p.length - 1; i++) { const a = p[i], c = p[i + 1], l = Math.hypot(c[0] - a[0], c[1] - a[1]); if (l < 18) continue; const dx = (c[0] - a[0]) / l, dz = (c[1] - a[1]) / l, side = hashAt(a[0], c[1]) < 0.5 ? 1 : -1;
-      for (let s = 7; s < l - 7; s += 6.2) { if (hashAt(a[0] + s, a[1]) > 0.38) continue; const o = r.w / 2 + 0.35, x = a[0] + dx * s - dz * o * side, z = a[1] + dz * s + dx * o * side; if (buildingAt(x, z) || inWaterRaw(x, z) || gGet(rGrid, x, z).some(q => { const k = closestOnSeg(q[0], q[1], q[2], q[3], x, z); return Math.hypot(k[0] - x, k[1] - z) < q[4] / 2 - 0.5; })) continue;
+  // Kerbside parked London vehicles across normal streets AND wide arterials (leaving bus lanes clear)
+  for (const r of roads) { if (r.w < 7 || r.w > 16 || r.br || (r.busSides && r.busSides.length)) continue; const p = r.p;
+    for (let i = 0; i < p.length - 1; i++) { const a = p[i], c = p[i + 1], l = Math.hypot(c[0] - a[0], c[1] - a[1]); if (l < 16) continue; const dx = (c[0] - a[0]) / l, dz = (c[1] - a[1]) / l, side = hashAt(a[0], c[1]) < 0.5 ? 1 : -1;
+      for (let s = 7; s < l - 7; s += 6.2) { if (hashAt(a[0] + s, a[1]) > 0.56) continue; const o = r.w / 2 + 0.35, x = a[0] + dx * s - dz * o * side, z = a[1] + dz * s + dx * o * side; if (buildingAt(x, z) || inWaterRaw(x, z) || gGet(rGrid, x, z).some(q => { const k = closestOnSeg(q[0], q[1], q[2], q[3], x, z); return Math.hypot(k[0] - x, k[1] - z) < q[4] / 2 - 0.5; })) continue;
         const face = r.ow || -side; spots.push([x, z, Math.atan2(dx * face, dz * face), types[(hashAt(s, a[1]) * types.length) | 0]]); gAdd(tGrid, x - 2, z - 2, x + 2, z + 2, [x - dx * 1.1, z - dz * 1.1, 0.95]); gAdd(tGrid, x - 2, z - 2, x + 2, z + 2, [x + dx * 1.1, z + dz * 1.1, 0.95]); } } }
   const dm = new THREE.Object3D(), kindOf = q => { const t = q[3]; return t === 'taxi' || t === 'van' ? t : t + '|' + CAR_COLOURS[(hashAt(q[0] * 1.7, q[1] * 2.3) * 6) | 0]; };
   const parts = {}, partsOf = key => { if (parts[key]) return parts[key]; const [t, colour] = key.split('|'), P = carProto(t, colour); P.wrap.updateMatrixWorld(true); const byMat = new Map();
@@ -4435,7 +4469,7 @@ const boats = [];
     barge(g, i) { const L = 34, W = 8; hull(L, W, 1.7, i & 1 ? mats.rust : mats.black, g, -0.8, 0.12); box(g, L * 0.66, 0.25, W - 1.4, mats.grey, 0, 1, 0); for (let k = 0; k < 4; k++) box(g, 4.6, 2, W - 2, [mats.orange, mats.green, mats.navy, mats.yellow][(k + i) % 4], -8 + k * 5.2, 2.1, 0); box(g, 3.2, 2.6, 4, mats.white, -L / 2 + 3, 2.2, 0); box(g, 3.25, 0.8, 4.05, mats.glass, -L / 2 + 3, 2.8, 0); wake(g, L * 0.6, W); },
     clipper(g) { const L = 25, W = 8; for (const e of [-1, 1]) { const side = new THREE.Group(); side.position.z = e * 2.7; g.add(side); hull(L, 2.4, 1.4, mats.navy, side); } box(g, L * 0.82, 0.5, W - 0.4, mats.white, -1.2, 1.2, 0); box(g, L * 0.6, 1.5, W - 1, mats.glass, -1.5, 2.2, 0); box(g, L * 0.64, 0.35, W - 0.7, mats.white, -1.8, 3.1, 0); box(g, L * 0.62, 0.22, W - 0.95, mats.orange, -1.5, 1.52, 0); box(g, 3, 1, 3, mats.glass, 4, 3.75, 0); box(g, 3.1, 0.18, 3.1, mats.white, 4, 4.35, 0); wake(g, L, W); },
     rib(g) { const L = 8, W = 2.8; hull(L, W, 0.55, mats.black, g, -0.15, 0.36); for (const e of [-1, 1]) add(g, new THREE.CapsuleGeometry(0.33, L * 0.66, 4, 10).rotateZ(PI / 2), mats.yellow, -0.9, 0.5, e * 1.12); box(g, 1, 0.75, 0.8, mats.grey, 0.4, 0.78, 0); for (let k = 0; k < 6; k++) { const x = -2.6 + (k >> 1) * 1.05, z = k & 1 ? 0.4 : -0.4; box(g, 0.34, 0.62, 0.42, mats.orange, x, 0.9, z); add(g, new THREE.SphereGeometry(0.16, 8, 6), mats.black, x, 1.38, z, false); } wake(g, L * 2.2, W * 1.4); },
-    launch(g, i) { const L = 13, W = 3.8, c = [mats.white, mats.green, mats.red][i % 3]; hull(L, W, 1.1, c, g); box(g, L * 0.36, 1.2, W - 1.1, mats.white, -1.2, 1.35, 0); box(g, L * 0.365, 0.5, W - 1.08, mats.glass, -1.2, 1.55, 0); box(g, L * 0.4, 0.14, W - 0.9, mats.deck, -1.2, 2.02, 0); wake(g, L, W); }
+    launch(g, i) { const L = 14, W = 4.0, c = [mats.navy, mats.red, mats.green][i % 3]; hull(L, W, 1.15, c, g); hull(L * 1.004, W + 0.08, 0.16, mats.orange, g, 0.72); box(g, L * 0.44, 1.25, W - 0.95, mats.navy, -1.2, 1.4, 0); box(g, L * 0.45, 0.58, W - 0.88, mats.glass, -1.2, 1.62, 0); box(g, L * 0.47, 0.14, W - 0.82, mats.grey, -1.2, 2.08, 0); wake(g, L, W); }
   };
   const SPEED = { cruiser: 3.6, barge: 2.2, clipper: 8.5, rib: 14, launch: 4.5 }, ORDER = ['cruiser', 'clipper', 'launch', 'barge', 'rib', 'cruiser', 'launch', 'clipper'];
   const make = (kind, i) => { const g = new THREE.Group(); kinds[kind](g, i); scene.add(g); return g; };
@@ -5485,21 +5519,22 @@ function render(dt) {
 }
 function hud(dt) {
   const pc = player.car, indoors = town.inside;
+  const hx = debugCam ? debugCam[0] : player.x, hz = debugCam ? debugCam[2] : player.z;
   if (noteT > 0 && (noteT -= dt) <= 0) $('note').classList.remove('on');
   $('mapwrap').hidden = indoors;
   $('speed').innerHTML = pc ? Math.round(Math.abs(pc.spd) * 2.237) + '<small>mph</small>' + ((pc.dmg || 0) >= 5 ? '<small class="dmg">' + Math.round(pc.dmg) + '% damaged</small>' : '') : '';
-  let nm = 'Westminster', bd = 75; for (const b of named) { const d = Math.hypot(b.x - player.x, b.z - player.z); if (d < bd) { bd = d; nm = b.n; } }
-  let street = '', sd = 16; for (const q of gGet(nameGrid, player.x, player.z)) { const k = closestOnSeg(q[0], q[1], q[2], q[3], player.x, player.z), d = Math.hypot(k[0] - player.x, k[1] - player.z) - q[5] / 2; if (d < sd) { sd = d; street = q[4]; } }
-  $('loc').textContent = indoors ? town.where : player.swim ? 'In the water' : street ? street + (bd < 30 ? ' · ' + nm : '') : nm;
-  const lat = LAT0 - player.z / 110540, lon = LON0 + player.x / (111320 * Math.cos(LAT0 * PI / 180));
+  let nm = 'Westminster', bd = 75; for (const b of named) { const d = Math.hypot(b.x - hx, b.z - hz); if (d < bd) { bd = d; nm = b.n; } }
+  let street = '', sd = 16; for (const q of gGet(nameGrid, hx, hz)) { const k = closestOnSeg(q[0], q[1], q[2], q[3], hx, hz), d = Math.hypot(k[0] - hx, k[1] - hz) - q[5] / 2; if (d < sd) { sd = d; street = q[4]; } }
+  $('loc').textContent = indoors ? town.where : player.swim && !debugCam ? 'In the water' : street ? street + (bd < 30 ? ' · ' + nm : '') : nm;
+  const lat = LAT0 - hz / 110540, lon = LON0 + hx / (111320 * Math.cos(LAT0 * PI / 180));
   $('coords').textContent = indoors ? '' : lat.toFixed(4) + '° N  ' + Math.abs(lon).toFixed(4) + '° W';
   // TfL stop name, letter and route list for the nearest stop (within 13 m); only fills the hint when nothing more urgent is shown
   let nearStop = null, nearStopD = 169;
-  if (started && !indoors && busStopInfo.length) for (const s of busStopInfo) { const dx = s.x - player.x, dz = s.z - player.z; if (dx > 13 || dx < -13 || dz > 13 || dz < -13) continue; const d = dx * dx + dz * dz; if (d < nearStopD) { nearStopD = d; nearStop = s; } }
+  if (started && !indoors && busStopInfo.length) for (const s of busStopInfo) { const dx = s.x - hx, dz = s.z - hz; if (dx > 13 || dx < -13 || dz > 13 || dz < -13) continue; const d = dx * dx + dz * dz; if (d < nearStopD) { nearStopD = d; nearStop = s; } }
   let nearCycle = null, nearCycleD = 256;
-  if (started && !indoors && cycleInfo.length) for (const s of cycleInfo) { const dx = s.x - player.x, dz = s.z - player.z; if (dx > 16 || dx < -16 || dz > 16 || dz < -16) continue; const d = dx * dx + dz * dz; if (d < nearCycleD) { nearCycleD = d; nearCycle = s; } }
+  if (started && !indoors && cycleInfo.length) for (const s of cycleInfo) { const dx = s.x - hx, dz = s.z - hz; if (dx > 16 || dx < -16 || dz > 16 || dz < -16) continue; const d = dx * dx + dz * dz; if (d < nearCycleD) { nearCycleD = d; nearCycle = s; } }
   let nearListed = null, nearListedD = 676;
-  if (started && !indoors && listedInfo.length) for (const r of listedInfo) { const dx = r.x - player.x, dz = r.z - player.z; if (dx > 26 || dx < -26 || dz > 26 || dz < -26) continue; const d = dx * dx + dz * dz; if (d < nearListedD) { nearListedD = d; nearListed = r; } }
+  if (started && !indoors && listedInfo.length) for (const r of listedInfo) { const dx = r.x - hx, dz = r.z - hz; if (dx > 26 || dx < -26 || dz > 26 || dz < -26) continue; const d = dx * dx + dz * dz; if (d < nearListedD) { nearListedD = d; nearListed = r; } }
   let hint = '';
   if (started && indoors) hint = town.hint(); else if (started) { if (pc) { if (pc.over) hint = isTouch ? 'Press Go to flip back over' : kb('forward') + ' flip back over'; else if (Math.hypot(pc.vx, pc.vz) < 9 && !isTouch) hint = kb('interact') + ' get out'; } else if (!player.swim) { let nearC = null; for (const c of cars) { if (!c.sink && Math.hypot(c.x - player.x, c.z - player.z) < 5) { nearC = c; break; } }
     if (nearC) hint = isTouch ? 'Tap Get in' : kb('interact') + ' get in'; const there = town.hint(); if (there) hint = there; }

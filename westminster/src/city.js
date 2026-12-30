@@ -189,7 +189,7 @@ export function createCity(G) {
     for (let i = Math.floor((x - R - 15) / 40); i <= Math.floor((x + R + 15) / 40); i++) for (let j = Math.floor((z - R - 15) / 40); j <= Math.floor((z + R + 15) / 40); j++) for (const s of shops.get(i + ',' + j) || []) { const d = doorOf(s); if (d && Math.hypot(d.x - x, d.z - z) < R) out.push(d); }
     return out;
   }
-  const markGeo = new THREE.OctahedronGeometry(0.13), markMat = new THREE.MeshBasicMaterial({ color: 0x5fe0b8, fog: false }), matGeo = new THREE.PlaneGeometry(1.1, 0.7).rotateX(-PI / 2), matMat = new THREE.MeshBasicMaterial({ color: 0x5fe0b8, transparent: true, opacity: 0.4, depthWrite: false });
+  const markGeo = new THREE.OctahedronGeometry(0.11), markMat = new THREE.MeshBasicMaterial({ color: 0xe5b24c, fog: false, transparent: true, opacity: 0.72 }), matGeo = new THREE.PlaneGeometry(1.0, 0.65).rotateX(-PI / 2), matMat = new THREE.MeshBasicMaterial({ color: 0xe5b24c, transparent: true, opacity: 0.2, depthWrite: false });
   const marks = Array.from({ length: 10 }, () => { const g = new THREE.Group(), gem = new THREE.Mesh(markGeo, markMat), pad = new THREE.Mesh(matGeo, matMat); gem.position.y = 2.55; pad.position.y = 0.14; g.add(gem, pad); g.visible = false; G.scene.add(g); return g; });
   let near = [], look = 0;
 
