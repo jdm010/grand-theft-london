@@ -128,7 +128,7 @@ async function loadBakedFacades() {
   }
   catch (e) { try { return await gunzip('whitehall-facades.json.gz'); } catch (e2) { return null; } }
 }
-async function loadAssets() { const [people, vehicles, surfaces, skies, layers, facades, props] = await Promise.all([loadPeople(getJSON, PHONE ? 512 : 0), loadVehicles(getJSON), loadSurfaces(getJSON, PHONE ? 512 : 0), loadSkies(getJSON, PHONE ? 1024 : 0), loadLayers(), loadBakedFacades(), (PHONE || window.MAP_DATA) ? Promise.resolve({ lamp: null, bench: null, cafe: null, bin: null, manhole: null, planter: null, shrub: null }) : loadProps('models')]); return { people, vehicles, surfaces, skies, layers, facades, props }; }
+async function loadAssets() { const [people, vehicles, surfaces, skies, layers, facades, props] = await Promise.all([loadPeople(getJSON, PHONE ? 512 : 0), loadVehicles(getJSON), loadSurfaces(getJSON, PHONE ? 512 : 0), loadSkies(getJSON, PHONE ? 1024 : 0), loadLayers(), loadBakedFacades(), (PHONE || window.MAP_DATA) ? Promise.resolve({ lamp: null, bench: null, cafe: null, bin: null, manhole: null, planter: null, shrub: null, pillarBox: null, blackCab: null, deliveryVan: null }) : loadProps('models')]); return { people, vehicles, surfaces, skies, layers, facades, props }; }
 
 async function init(data, A) {
 const surf = createSurfaceKit(A.surfaces);
@@ -202,12 +202,12 @@ const tilt = new ShaderPass({ uniforms: { uTrue: { value: 0 }, uSoft: { value: 0
       c /= wsum;
       if (r < 0.6) { vec3 n4 = texture2D(tDiffuse, vUv + vec2(uPx.x, 0.0) * 0.8).rgb + texture2D(tDiffuse, vUv - vec2(uPx.x, 0.0) * 0.8).rgb + texture2D(tDiffuse, vUv + vec2(0.0, uPx.y) * 0.8).rgb + texture2D(tDiffuse, vUv - vec2(0.0, uPx.y) * 0.8).rgb;
         c = max(c + clamp(c - n4 * 0.25, -0.12, 0.12) * 0.42 * (1.0 - r / 0.6), 0.0); }
-      c += (fract(sin(dot(vUv, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * mix(1.0, 3.5, uTrue * (1.0 - uSoft)) / 255.0;   // a little film grain
-      float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, mix(mix(1.2, 1.12, uSoft), 1.05, uTrue));
-      c = clamp(c, 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), mix(mix(0.28, 0.14, uSoft), 0.18, uTrue));          // gentle S curve
+      c += (fract(sin(dot(vUv, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * mix(1.0, 4.5, uTrue * (1.0 - uSoft)) / 255.0;   // subtle film grain
+      float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, mix(mix(1.12, 1.05, uSoft), 0.80, uTrue));  // filmic desaturated London palette (kills SimCity saturation)
+      c = clamp(c, 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), mix(mix(0.28, 0.14, uSoft), 0.24, uTrue));          // richer filmic S curve
       c = mix(c, c * 0.955 + vec3(0.024, 0.021, 0.022), uSoft);                  // gently lifted shadows
-      c *= mix(mix(mix(vec3(0.95, 0.99, 1.07), vec3(0.995, 0.997, 1.01), uTrue), mix(vec3(1.05, 1.0, 0.94), vec3(1.035, 1.0, 0.96), uTrue), smoothstep(0.15, 0.75, l)), vec3(1.045, 1.0, 0.925), uSoft);   // cool shadows, warm light
-      float v = smoothstep(0.95, 0.35, length(vUv - 0.5)); c *= mix(0.93, 1.03, v);
+      c *= mix(mix(mix(vec3(0.95, 0.99, 1.07), vec3(0.96, 0.985, 1.03), uTrue), mix(vec3(1.05, 1.0, 0.94), vec3(1.01, 1.0, 0.97), uTrue), smoothstep(0.15, 0.75, l)), vec3(1.045, 1.0, 0.925), uSoft);   // cool slate shadows, neutral-warm London highlights
+      float v = smoothstep(0.98, 0.30, length(vUv - 0.5)); c *= mix(0.86, 1.02, v);
       gl_FragColor = vec4(c, 1.0); }` });
 composer.addPass(tilt); composer.addPass(smaa);
 // smart upscaling takes the place of the smoothing, grade and edge passes: see UpscalePass in taa.js
@@ -736,7 +736,11 @@ if (texture2D(uHide, (vec2(mod(floor(vId + 0.5), 256.0), floor(floor(vId + 0.5) 
 { vec3 Nw = normalize(vWNrm); if (abs(Nw.y) < 0.4) { vec3 Tw = normalize(vec3(Nw.z, 0.0, -Nw.x)); normal = normalize(normal + mat3(viewMatrix) * (Tw * gNm.x + vec3(0.0, 1.0, 0.0) * gNm.y)); } }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 totalEmissiveRadiance += vec3(1.0, 0.82, 0.55) * gWin * gLit * uNight * 1.1 * gDim;
-{ vec3 Nb = normalize(vWNrm); totalEmissiveRadiance += diffuseColor.rgb * vec3(0.95, 0.74, 0.5) * 0.13 * exp(-max(vWPos.y - vBase, 0.0) / 7.0) * step(abs(Nb.y), 0.4) * (1.0 - uNight) * (1.0 - uSoft); }
+{ vec3 Nb = normalize(vWNrm);
+  // Real London urban soot & damp splash grime along the bottom 2.6 m of walls + softer bounce
+  float baseGrime = mix(0.68, 1.0, smoothstep(0.0, 2.8, max(vWPos.y - vBase, 0.0)));
+  diffuseColor.rgb *= mix(1.0, baseGrime, step(abs(Nb.y), 0.4) * (1.0 - uSoft));
+  totalEmissiveRadiance += diffuseColor.rgb * vec3(0.95, 0.74, 0.5) * 0.10 * exp(-max(vWPos.y - vBase, 0.0) / 7.0) * step(abs(Nb.y), 0.4) * (1.0 - uNight) * (1.0 - uSoft); }
 ` + LAMP_EVAL('vWPos', 'vWNrm') + `
 if (gWin > 0.001) { vec3 N = normalize(vWNrm), V = normalize(vWPos - cameraPosition);
   // no two old panes sit quite flat, so each one catches a slightly different bit of sky
@@ -2167,7 +2171,23 @@ await (async function buildStreet() {
   const boxGlass = new THREE.MeshStandardMaterial({ color: 0x2c3a40, roughness: 0.2 });
   const turned = y => ([x, z, h]) => { dm.position.set(x, hAt(x, z) + y, z); dm.rotation.set(0, h || 0, 0); };
   swapped(boxes, stand('phoneBox', q => q[2]), [[new RoundedBoxGeometry(1.05, 2.55, 1.05, 2, 0.08), red, turned(1.28)], [new THREE.BoxGeometry(1.08, 1.5, 0.9), boxGlass, turned(1.45), false], [new THREE.BoxGeometry(0.85, 1.5, 1.08), boxGlass, turned(1.45), false], [new THREE.SphereGeometry(0.72, 12, 6, 0, TAU, 0, PI / 2).scale(1, 0.34, 1), red, turned(2.55)]]);
-  swapped(posts, stand('postBox', q => q[2] + PI / 2), [[new THREE.CylinderGeometry(0.3, 0.32, 1.35, 10), red, turned(0.68)], [new THREE.SphereGeometry(0.31, 10, 6, 0, TAU, 0, PI / 2), red, turned(1.35)]]);
+  if (CC0.pillarBox && posts.length) {
+    // Use real scanned CC0 red Royal Mail pillar box across London (1 instanced draw call)
+    const boxParts = []; CC0.pillarBox.updateMatrixWorld(true);
+    CC0.pillarBox.traverse(o => { if (!o.isMesh) return; const m = o.material.clone(); m.roughness = Math.max(0.32, m.roughness ?? 0.5); boxParts.push({ geo: o.geometry, mat: m, local: o.matrixWorld.clone() }); });
+    const pbScale = 1.68 / 1.908, tmpPB = new THREE.Matrix4();
+    for (const c of cellMap(posts, q => q, 500)) {
+      const part = stand('postBox', q => q[2] + PI / 2);
+      for (const q of c.list) register(part, q, null);
+      for (const bp of boxParts) {
+        const im = new THREE.InstancedMesh(bp.geo, bp.mat, c.list.length);
+        c.list.forEach((q, i) => { dm.position.set(q[0], hAt(q[0], q[1]), q[1]); dm.rotation.set(0, q[2] + PI / 2, 0); dm.scale.setScalar(pbScale); dm.updateMatrix(); tmpPB.multiplyMatrices(dm.matrix, bp.local); im.setMatrixAt(i, tmpPB); q.prop.sims.push([im, i]); });
+        im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); culls.push({ o: im, x: c.x, z: c.z, range: 260 });
+      }
+    }
+  } else {
+    swapped(posts, stand('postBox', q => q[2] + PI / 2), [[new THREE.CylinderGeometry(0.3, 0.32, 1.35, 10), red, turned(0.68)], [new THREE.SphereGeometry(0.31, 10, 6, 0, TAU, 0, PI / 2), red, turned(1.35)]]);
+  }
   // nearest road segment: used to turn benches toward the street and to move signals to the kerb
   const nearRoad = (x, z) => { let best = null, bd = 1e9; for (const s of gGet(rGrid, x, z)) { if (s[4] < 5) continue; const c = closestOnSeg(s[0], s[1], s[2], s[3], x, z), d = Math.hypot(c[0] - x, c[1] - z); if (d < bd) { bd = d; best = { c, d, w: s[4], a: Math.atan2(s[2] - s[0], s[3] - s[1]) }; } } return best; };
   const clear = ([x, z]) => !buildingAt(x, z) && !inWaterRaw(x, z);
@@ -2990,20 +3010,23 @@ function wallMaterial([map, normalMap], su, sv, mortar, grid, hue, photo) {
 const brickWall = wallMaterial([surf.pic('brick'), surf.pic('brick_n')], surf.size('brick'), surf.size('brick'), '0.66, 0.59, 0.5', '8.0, 16.0', '0.0', surf.lum('brick'));
 brickWall.roughnessMap = surf.rough('brick'); brickWall.roughness = 1.0; brickWall.normalScale.set(0.55, 0.55);
 const stoneWall = wallMaterial(masonry(3, 6, 1024, 1024, 7, 0.13, 255), 3.0, 3.0, '0.45, 0.42, 0.37', '3.0, 6.0', '0.45');
-// glass with rooms behind it: each pane ray-casts into a little box so interiors shift as you move
+// Real photographed 4×4 interior-mapping atlas (Poly Haven CC0 + Wikimedia Commons CC0/CC-BY-2.0, surfaces/CREDITS.txt)
+const interiorFallback = new THREE.DataTexture(new Uint8Array([18, 22, 26, 255]), 1, 1); interiorFallback.needsUpdate = true;
+const interiorU = { value: interiorFallback };
+new THREE.TextureLoader().load('surfaces/interiors.webp', tex => { tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.anisotropy = 8; interiorU.value = tex; }, undefined, () => {});
+// glass with real photographed rooms behind it: each pane ray-casts into a little 3D box mapped to interiors.webp
 const glassMat = new THREE.MeshStandardMaterial({ color: 0x0b1014, roughness: 0.07, metalness: 0.22, vertexColors: false });
 glassMat.onBeforeCompile = sh => {
-  Object.assign(sh.uniforms, { uNight: facadeUniforms.uNight, uSky: photoSky.uniforms.uMap, uSkyTurn: photoSky.uniforms.uOffset });
+  Object.assign(sh.uniforms, { uNight: facadeUniforms.uNight, uSky: photoSky.uniforms.uMap, uSkyTurn: photoSky.uniforms.uOffset, uInteriors: interiorU });
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aRoom; varying vec3 vRoom; varying vec2 vF; varying vec3 vWP; varying vec3 vWN;').replace('#include <project_vertex>', '#include <project_vertex>\nvRoom = aRoom; vF = uv; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vRoom; varying vec2 vF; varying vec3 vWP; varying vec3 vWN; uniform float uNight, uSkyTurn; uniform sampler2D uSky;
-float rh(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
-float pn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); float a = mix(mix(rh(i), rh(i+vec2(1,0)), f.x), mix(rh(i+vec2(0,1)), rh(i+vec2(1,1)), f.x), f.y); p = p * 2.3 + 5.1; i = floor(p); f = fract(p); f = f*f*(3.0-2.0*f); return a * 0.65 + 0.35 * mix(mix(rh(i), rh(i+vec2(1,0)), f.x), mix(rh(i+vec2(0,1)), rh(i+vec2(1,1)), f.x), f.y); }`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+varying vec3 vRoom; varying vec2 vF; varying vec3 vWP; varying vec3 vWN; uniform float uNight, uSkyTurn; uniform sampler2D uSky, uInteriors;
+float rh(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 {
   vec3 N = normalize(vWN), T = normalize(vec3(N.z, 0.0, -N.x)), V = normalize(vWP - cameraPosition);
   float cath = step(90.0, vRoom.x);
   if (cath > 0.5) {
-    // Cathedral leaded glass (St Paul's): dark diamond-came lead glazing with subtle warm candlelit nave depth — zero office curtains!
+    // Cathedral leaded glass (St Paul's): dark diamond-came lead glazing with subtle warm candlelit nave depth
     vec2 lc = vF * 2.2;
     float d1 = abs(fract(lc.x + lc.y) - 0.5), d2 = abs(fract(lc.x - lc.y) - 0.5);
     float lead = 1.0 - smoothstep(0.025, 0.06, min(d1, d2));
@@ -3016,42 +3039,32 @@ float pn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); float a
     totalEmissiveRadiance += mix(mix(nave, skyC, fres), vec3(0.015), max(lead * 0.85, bar));
   } else {
   float shop = step(0.5, vRoom.z);
-  vec3 size = vec3(3.3, 3.5, shop > 0.5 ? 5.0 : 3.6);
+  vec3 size = vec3(3.3, 3.5, shop > 0.5 ? 4.4 : 3.2);
   vec2 cell = vec2(vF.x / 3.3, (vF.y - 0.4) / 3.5), id = floor(cell) + vRoom.x;
-  vec3 o = vec3(fract(cell) * size.xy, 0.001), d = vec3(dot(V, T), V.y, max(dot(V, -N), 0.02));
+  vec3 o = vec3(fract(cell) * size.xy, 0.001), d = vec3(dot(V, T), V.y, max(dot(V, -N), 0.04));
   vec3 tm = (step(vec3(0.0), d) * size - o) / (d + vec3(1e-5));
   float t = min(min(tm.x, tm.y), tm.z); vec3 p = o + d * t;
-  float k = rh(id), k2 = rh(id.yx + 7.3);
-  vec3 paint = k < 0.25 ? vec3(0.50, 0.36, 0.24) : k < 0.5 ? vec3(0.30, 0.38, 0.40) : k < 0.75 ? vec3(0.56, 0.50, 0.40) : vec3(0.40, 0.22, 0.20);
-  vec3 c;
-  if (t == tm.z) { c = paint; float pic = step(abs(p.x - 1.0 - k2), 0.4) * step(abs(p.y - 1.9), 0.3); c = mix(c, vec3(0.12, 0.2, 0.3) + k * 0.3, pic); float unit = step(p.y, 1.1) * step(abs(p.x - 2.2 + k), 0.65); c = mix(c, vec3(0.16, 0.09, 0.05), unit);
-    if (shop > 0.5) { float shelf = step(fract(p.y / 0.55), 0.12), item = step(0.3, rh(floor(vec2(p.x / 0.22, p.y / 0.55)) + id)); vec3 ic = 0.5 + 0.45 * cos(6.28 * (rh(floor(vec2(p.x / 0.22, p.y / 0.55)) - id) + vec3(0.0, 0.33, 0.67))); ic = mix(ic, paint * (0.7 + 0.9 * rh(floor(vec2(p.x / 0.22, p.y / 0.55)))), step(rh(id * 0.61 + 2.2), 0.6) * 0.85); c = mix(paint * 1.15, ic, item * step(fract(p.y / 0.55), 0.7) * step(p.y, 2.3)); c = mix(c, vec3(0.2, 0.12, 0.07), shelf * step(p.y, 2.35)); } }
-  else if (t == tm.y) { if (d.y > 0.0) { c = vec3(0.46, 0.43, 0.39) + vec3(0.18, 0.12, 0.05) * (1.0 - clamp(p.z / size.z, 0.0, 1.0)) * shop; } else c = vec3(0.24, 0.15, 0.09) * (0.85 + 0.3 * step(0.5, fract(p.x * 4.0))); }
-  else c = paint * 0.72;
-  c *= 1.0 - 0.4 * clamp(p.z / size.z, 0.0, 1.0);
-  for (int lay = 0; lay < 2; lay++) {
-    float depth = lay == 0 ? (shop > 0.5 ? 2.6 : 2.2) : (shop > 0.5 ? 0.75 : 0.9);
-    float tl = depth / d.z; if (tl >= t) continue;
-    vec3 q = o + d * tl; float h = rh(id * (3.7 + float(lay)) + 1.3), x = q.x - (0.8 + 1.7 * rh(id.yx + float(lay) * 5.1));
-    float head = step(length(vec2(x, q.y - 1.62)), 0.14), torso = step(abs(x), 0.24 - 0.1 * smoothstep(1.0, 1.45, q.y)) * step(0.75, q.y) * step(q.y, 1.46), legs = step(abs(abs(x) - 0.1), 0.07) * step(q.y, 0.78);
-    if (shop > 0.5) {
-      if (lay == 0) { float counter = step(abs(q.x - 1.65), 1.1) * step(q.y, 1.02); if (counter > 0.5) c = mix(vec3(0.20, 0.12, 0.07), vec3(0.75, 0.68, 0.55), step(0.94, q.y)); else if (h < 0.7 && head + torso > 0.5) c = head > 0.5 ? vec3(0.5, 0.33, 0.24) : vec3(0.09, 0.11, 0.15) + h * 0.12; }
-      else if (h < 0.55) { vec3 dress = 0.35 + 0.3 * cos(6.28 * (h * 3.0 + vec3(0.0, 0.33, 0.67))); if (head + torso + legs > 0.5) c = head > 0.5 ? vec3(0.8, 0.76, 0.7) : legs > 0.5 ? vec3(0.1) : dress; if (abs(x) < 0.34 && q.y < 0.1) c = vec3(0.85, 0.82, 0.76); }
-    } else if (lay == 0) {
-      if (h < 0.3) { float desk = step(abs(x), 0.75) * step(abs(q.y - 0.76), 0.04) + step(abs(abs(x) - 0.68), 0.04) * step(q.y, 0.76), screen = step(abs(x + 0.2), 0.26) * step(abs(q.y - 1.04), 0.17); if (desk > 0.5) c = vec3(0.14, 0.09, 0.06); if (screen > 0.5) c = vec3(0.35, 0.55, 0.75); }
-      else if (h < 0.42 && head + torso + legs > 0.5) c = vec3(0.07, 0.075, 0.09);
-      else if (h < 0.62) { float shade = step(abs(x), 0.2 - 0.12 * clamp((q.y - 1.45) / 0.3, 0.0, 1.0)) * step(1.45, q.y) * step(q.y, 1.75), stem = step(abs(x), 0.02) * step(q.y, 1.45); if (shade > 0.5) c = vec3(1.25, 1.0, 0.65); if (stem > 0.5) c = vec3(0.08); }
-    } else if (h < 0.2) { float leaf = step(length(vec2(x, (q.y - 1.05) * 0.8)) + 0.07 * sin(x * 40.0) * sin(q.y * 33.0), 0.25), pot = step(abs(x), 0.14) * step(q.y, 0.85) * step(0.55, q.y); if (leaf > 0.5) c = vec3(0.10, 0.22, 0.09); if (pot > 0.5) c = vec3(0.45, 0.22, 0.14); }
-  }
-  if (shop > 0.5) { float tl = 0.45 / d.z; if (tl < t) { vec3 q = o + d * tl; float x = mod(q.x, 1.1) - 0.55; if (length(vec2(x, (q.y - 2.62) * 1.5)) < 0.13) c = vec3(2.1, 1.75, 1.15); else if (abs(x) < 0.006 && q.y > 2.7 && q.y < 3.3) c = vec3(0.05); } }
-  float lit = max(step(0.55, k2), shop);
-  float blind = step(shop, 0.5) * step(rh(id + 3.1), 0.35) * step(0.45 + 0.4 * k, fract(cell.y));
-  float curtain = step(shop, 0.5) * step(0.5, rh(id + 9.1)) * step(0.17 + 0.035 * sin(vF.y * 2.1 + k * 6.0), abs(fract(cell.x) - 0.5));
-  vec3 cloth = k2 < 0.5 ? vec3(0.78, 0.72, 0.58) : vec3(0.7, 0.72, 0.74);
-  c = mix(c, cloth * (0.86 + 0.07 * sin(vF.x * 31.0) + 0.05 * sin(vF.x * 13.0 + 1.7)), curtain); c = mix(c, vec3(0.84, 0.79, 0.66), blind);
-  float amb = mix(0.14 + shop * 0.2, lit * mix(0.95, 0.56, shop) + 0.02, uNight);
-  vec3 tint = mix(vec3(1.0), rh(id + 2.7) < 0.82 ? vec3(1.16, 0.84, 0.50) : vec3(0.84, 0.94, 1.12), uNight * lit);
-  vec3 R = reflect(V, N); float fres = 0.14 + 0.76 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 3.0);
+  float k = rh(id), k2 = rh(id.yx + 7.3), k3 = rh(id * 1.73 + 3.9);
+  // Choose real photographed interior cell (4x4 atlas; flipY=true so row 0 is v=0.75..1.0):
+  // Row 0 (v=3): residential | Row 1 (v=2): offices/library | Row 2 (v=1): cafes/bars/shops | Row 3 (v=0): curtains/blinds
+  float row = shop > 0.5 ? 1.0 : (k < 0.28 ? 0.0 : (k < 0.64 ? 2.0 : 3.0));
+  float col = floor(clamp(k2, 0.0, 0.999) * 4.0);
+  // Perspective-projected room UV onto the hit wall/plane, gently padded/cropped to avoid seam bleed & edge lamp distortion
+  vec2 roomUv = clamp(p.xy / size.xy, 0.06, 0.94);
+  if (t == tm.x) roomUv = vec2(clamp(p.z / size.z, 0.14, 0.86), clamp(p.y / size.y, 0.08, 0.84));
+  else if (t == tm.y) roomUv = vec2(clamp(p.x / size.x, 0.08, 0.92), d.y > 0.0 ? 0.86 - 0.12 * clamp(p.z / size.z, 0.0, 1.0) : 0.12 + 0.16 * clamp(p.z / size.z, 0.0, 1.0));
+  vec2 atlasUv = (vec2(col, row) + clamp(roomUv, 0.06, 0.94)) * 0.25;
+  vec3 c = texture2D(uInteriors, atlasUv).rgb;
+  // Soften loud room chroma (red blinds / green office carpet) so lit night windows read naturally warm London amber
+  float cLuma = dot(c, vec3(0.299, 0.587, 0.114));
+  c = min(mix(vec3(cLuma), c, 0.62), vec3(0.85));
+  // Subtle depth AO darkening back into the room
+  c *= mix(1.0, 0.52, clamp(p.z / size.z, 0.0, 1.0));
+  // Subtle daytime privacy darkening on upper residential/office panes; warm glowing shops & random lit flats at night
+  float lit = max(step(0.46, k3), shop);
+  float amb = mix(0.22 + shop * 0.34, lit * mix(0.68, 0.48, shop) + 0.02, uNight);
+  vec3 tint = mix(vec3(0.95, 0.97, 1.0), rh(id + 2.7) < 0.84 ? vec3(1.14, 0.88, 0.58) : vec3(0.86, 0.94, 1.08), uNight * lit);
+  vec3 R = reflect(V, N); float fres = 0.16 + 0.72 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 3.2);
   // Sample the real photographed sky so windows reflect authentic London clouds & light instead of flat sine waves.
   vec2 suv = vec2(atan(R.z, R.x) / 6.2831853 + uSkyTurn, asin(clamp(R.y, 0.02, 1.0)) / 3.1415927 + 0.5);
   vec3 se = pow(texture2D(uSky, suv).rgb, vec3(2.2));
@@ -4154,7 +4167,40 @@ function lorry(g, type) {
 const motors = A.vehicles ? createVehicleKit(A.vehicles, { glass: carGlass, busPaint: paint('#c4161f'), signs: () => ({ busAds, busRoutes }), uNight: facadeUniforms.uNight }) : null;
 const MODEL = { sedan: 'sedan', 'sedan-sports': 'coupe', 'hatchback-sports': 'hatchback', suv: 'offroad', 'suv-luxury': 'suv', compact: 'compact', minivan: 'minivan', wagon: 'wagon', pickup: 'pickup', sports: 'sport', police: 'wagon' };
 const carProtos = {};
+const cc0HeadMat = new THREE.MeshStandardMaterial({ color: 0xf6f0e0, emissive: new THREE.Color().setRGB(1.2, 1.06, 0.78), emissiveIntensity: 0.3, roughness: 0.1, metalness: 0.2 });
+const cc0TailMat = new THREE.MeshStandardMaterial({ color: 0x3b0406, emissive: new THREE.Color().setRGB(0.95, 0.02, 0.015), emissiveIntensity: 0.22, roughness: 0.14, metalness: 0.15 });
+const cc0TaxiSignMat = new THREE.MeshStandardMaterial({ color: 0xffa61c, emissive: 0xff8c10, emissiveIntensity: 0.9, roughness: 0.35 });
+const cc0BeamTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); for (const cx of [44, 84]) { g.save(); g.translate(cx, 6); g.scale(0.82, 2.15); const gr = g.createRadialGradient(0, 16, 2, 0, 16, 46); gr.addColorStop(0, 'rgba(255,244,214,0.9)'); gr.addColorStop(0.4, 'rgba(255,240,200,0.35)'); gr.addColorStop(1, 'rgba(255,236,190,0)'); g.fillStyle = gr; g.beginPath(); g.arc(0, 16, 46, 0, TAU); g.fill(); g.restore(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const cc0BeamMat = new THREE.MeshBasicMaterial({ map: cc0BeamTex, color: 0xffebc0, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+const cc0ParkedBeamMat = new THREE.MeshBasicMaterial({ visible: false });
+const cc0BeamGeo = new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2); cc0BeamGeo.userData.keep = true;
+function cc0VehicleProto(type, srcObj, targetLen, taxiSign) {
+  const wrap = new THREE.Group(), body = new THREE.Group(); wrap.add(body);
+  const clone = srcObj.clone(true);
+  const b0 = new THREE.Box3().setFromObject(clone), sz0 = b0.getSize(new THREE.Vector3());
+  const sc = targetLen / Math.max(0.1, sz0.z);
+  clone.scale.setScalar(sc);
+  clone.traverse(o => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = true; if (o.material && o.material.isMeshStandardMaterial) { o.material = o.material.clone(); o.material.envMapIntensity = 1.35; if (type === 'taxi') o.material.roughness = Math.min(o.material.roughness ?? 0.45, 0.34); } });
+  body.add(clone);
+  const box = new THREE.Box3().setFromObject(clone), sz = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
+  // Add dual emissive headlights + flush taillights + optional glowing amber TAXI roof sign
+  for (const s of [-1, 1]) {
+    const h = new THREE.Mesh(new THREE.BoxGeometry(sz.x * (type === 'taxi' ? 0.09 : 0.11), sz.y * (type === 'taxi' ? 0.065 : 0.048), 0.03), cc0HeadMat); h.position.set(ctr.x + s * sz.x * (type === 'taxi' ? 0.33 : 0.30), box.min.y + sz.y * (type === 'taxi' ? 0.39 : 0.33), box.max.z - 0.06); h.userData.isHeadLight = true; body.add(h);
+    const t = new THREE.Mesh(new THREE.BoxGeometry(sz.x * (type === 'taxi' ? 0.07 : 0.052), sz.y * (type === 'taxi' ? 0.05 : 0.105), 0.028), cc0TailMat); t.position.set(ctr.x + s * sz.x * (type === 'taxi' ? 0.32 : 0.355), box.min.y + sz.y * (type === 'taxi' ? 0.39 : 0.29), box.min.z + 0.065); t.userData.isBrakeLight = true; body.add(t);
+  }
+  if (taxiSign) { const sg = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.16, 0.2, 2, 0.03), cc0TaxiSignMat); sg.position.set(ctr.x, box.max.y + 0.02, ctr.z + sz.z * 0.14); body.add(sg); }
+  const beam = new THREE.Mesh(cc0BeamGeo, cc0ParkedBeamMat); beam.scale.set(sz.x * 2.1, 1, Math.min(12, sz.z * 1.9)); beam.position.set(ctr.x, 0.032, box.max.z + beam.scale.z * 0.46); beam.visible = false; beam.renderOrder = 2; beam.userData.isHeadBeam = true; wrap.add(beam);
+  wrap.clone = function(rec = true) {
+    const sv = this.userData; this.userData = {}; const c = THREE.Group.prototype.clone.call(this, rec); this.userData = sv;
+    const hm = cc0HeadMat.clone(), bm = cc0TailMat.clone(); let bmM = null;
+    c.traverse(o => { if (!o.isMesh) return; if (o.userData.isHeadLight) o.material = hm; else if (o.userData.isBrakeLight) o.material = bm; else if (o.userData.isHeadBeam) { o.material = cc0BeamMat.clone(); o.visible = false; bmM = o; } });
+    c.userData.headMat = hm; c.userData.brakeMat = bm; c.userData.lights = { head: hm, tail: bm }; c.userData.beam = bmM; c.clone = wrap.clone; return c;
+  };
+  return { wrap, roof: sz.y, spec: null, L: sz.z };
+}
 function carProto(type, colour) {
+  if (type === 'taxi' && A.props && A.props.blackCab) return carProtos.cc0_taxi || (carProtos.cc0_taxi = cc0VehicleProto('taxi', A.props.blackCab, 4.68, true));
+  if (type === 'van' && A.props && A.props.deliveryVan) return carProtos.cc0_van || (carProtos.cc0_van = cc0VehicleProto('van', A.props.deliveryVan, 5.85, false));
   if (motors && MODEL[type]) { colour = type === 'police' ? '#e8ebee' : colour || CAR_COLOURS[0]; return carProtos[type + colour] || (carProtos[type + colour] = motors.car(MODEL[type], colour, type === 'police' ? 'police' : '')); }
   const S = SPEC[type]; colour = type === 'taxi' ? '#1f2228' : type === 'police' ? '#d7dade' : S ? colour || CAR_COLOURS[0] : VANS[type][0];
   const key = type + colour; if (carProtos[key]) return carProtos[key];
@@ -4775,7 +4821,7 @@ function applyAtmosphere() {
   facadeUniforms.uNight.value = v ? 1 : r ? 0.22 : 0; lampHeadMat.emissiveIntensity = v ? 6.5 : r ? 2.0 : 0; headlight.intensity = v ? 48 : r ? 16 : 0;
   if (window.__lampHalos) { window.__lampHalos.mesh.visible = v || r; window.__lampHalos.mat.uniforms.uAmt.value = v ? 0.68 : r ? 0.22 : 0; }
   bloom.strength = v ? 0.55 : 0.12; bloom.threshold = v ? 0.75 : 1.0; renderer.toneMappingExposure = v ? 1.08 : r ? 0.90 : 0.82;
-  if (clearDay) { sun.intensity = 6.6; sun.color.set(0xffdcb0); hemi.intensity = 0.46; hemi.color.set(0xd0d9ea); hemi.groundColor.set(0xa8906c); scene.environmentIntensity = 0.9; hemi.intensity = 0.22; renderer.toneMappingExposure = 0.62; scene.fog.color.copy(photoSky.horizon('day')); scene.fog.near = 320; scene.fog.far = VIEW(3100, 4000); }
+  if (clearDay) { sun.intensity = 4.6; sun.color.set(0xf5ead8); hemi.intensity = 0.58; hemi.color.set(0xc6d0de); hemi.groundColor.set(0x7a7064); scene.environmentIntensity = 0.88; renderer.toneMappingExposure = 0.70; scene.fog.color.copy(photoSky.horizon('day')).lerp(new THREE.Color(0x9ea7ad), 0.25); scene.fog.near = 260; scene.fog.far = VIEW(2800, 3600); }
   // Moody nocturnal London: readable cool-blue moonlight balanced against warm streetlamps & lit windows.
   if (photo && v) { scene.environmentIntensity = 0.86; hemi.intensity = 0.96; hemi.color.set(0x6c8cc8); hemi.groundColor.set(0x523c2a); sun.intensity = 0.62; sun.color.set(0x8aa8dc); renderer.toneMappingExposure = 1.26; scene.fog.color.setRGB(0.042, 0.056, 0.088); }
   if (photo && r && !v) { sun.intensity = 0.65; hemi.intensity = 0.38; scene.environmentIntensity = 1.35; scene.fog.color.copy(photoSky.horizon('rain')); }

@@ -234,14 +234,25 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
     // far off there is no inside to see, so the windows are solid
     farGlass: new THREE.MeshPhysicalMaterial({ color: 0x080d12, metalness: 0.25, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.05, reflectivity: 0.95, envMapIntensity: 1.75 })
   };
-  // Warm double-decker interior cabin glow & slight red paint lift at night so buses never crush to black silhouettes
-  busMats.paint.onBeforeCompile = sh => { sh.uniforms.uNight = nightU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.12 * uNight;'); };
+  // Warm double-decker interior cabin glow (ceiling strip + dark seat/passenger band + pillar breaks) & subtle red bounce
+  busMats.paint.onBeforeCompile = sh => { sh.uniforms.uNight = nightU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.10 * uNight;'); };
   for (const gm of [busMats.glass, busMats.farGlass]) {
     gm.onBeforeCompile = sh => {
       sh.uniforms.uNight = nightU;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vBusP;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBusP = position;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uNight;')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.68, 0.28) * 0.28 * uNight;');
+        .replace('#include <common>', '#include <common>\nuniform float uNight; varying vec3 vBusP;')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+{ if (uNight > 0.05) {
+  float deck = fract((vBusP.y - 1.35) / 1.65);
+  float ceilGlow = smoothstep(0.42, 0.92, deck);
+  float seats = smoothstep(0.18, 0.55, fract(vBusP.z * 0.92));
+  float pillars = smoothstep(0.08, 0.16, abs(fract(vBusP.z * 0.65) - 0.5));
+  float cab = (0.14 + 0.52 * ceilGlow) * (0.45 + 0.55 * seats) * pillars;
+  totalEmissiveRadiance += vec3(1.0, 0.72, 0.34) * cab * 0.56 * uNight;
+} }`);
     };
   }
   const sign = (parent, m, w, h, x, y, z, ry) => { const o = mesh(new THREE.PlaneGeometry(w, h), m, parent, false); o.position.set(x, y, z); o.rotation.y = ry; };

@@ -77,8 +77,8 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   { float along = vStone.x * 0.83 + vStone.z * 0.57;
     float patchy = sn_(vec2(along, vStone.y) * 0.23) * 0.65 + sn_(vec2(along, vStone.y) * 0.9) * 0.35;
     float streak = sn_(vec2(along * 3.1, vStone.y * 0.24)) * 0.7 + sn_(vec2(along * 9.0, vStone.y * 0.6)) * 0.3;
-    diffuseColor.rgb *= mix(vec3(0.86, 0.845, 0.82), vec3(1.07, 1.045, 1.0), smoothstep(0.22, 0.74, patchy));
-    diffuseColor.rgb *= 1.0 - 0.22 * smoothstep(0.55, 0.88, streak); }`);
+    diffuseColor.rgb *= mix(vec3(0.80, 0.79, 0.77), vec3(1.03, 1.01, 0.98), smoothstep(0.22, 0.74, patchy));
+    diffuseColor.rgb *= 1.0 - 0.34 * smoothstep(0.50, 0.86, streak); }`);
     injectLamps(sh); };
     m.customProgramCacheKey = () => hasLamps ? 'worldstone-l' : 'worldstone'; return m; }
   const photoStone = want => ({ map: surf.pic('river'), normalMap: surf.pic('river_n'), roughnessMap: surf.rough('river'), color: surf.tint('river', want) });

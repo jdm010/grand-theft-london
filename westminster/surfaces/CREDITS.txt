@@ -1,3 +1,11 @@
 Surface textures from Poly Haven (https://polyhaven.com), CC0: asphalt_02, pavement_01, large_sandstone_blocks, white_sandstone_blocks_02, red_brick, roof_slates_02, leafy_grass, gravel_floor_02, bark_platanus.
 Leaf photos from ambientCG (https://ambientcg.com), CC0: LeafSet004, LeafSet010, LeafSet024.
 Resized; ambient occlusion subtly baked into diffuse; roughness maps included; leaves cut out, regrouped into bunches and recoloured.
+Interior-mapping atlas (interiors.webp, 1024x1024 4x4 grid of 256x256 cells):
+- Poly Haven (https://polyhaven.com), CC0: anniversary_lounge (Greg Zaal), lythwood_room (Greg Zaal), photo_studio_loft_hall (Sergej Majboroda), poly_haven_studio (Greg Zaal), comfy_cafe (Sergej Majboroda), warm_bar (Greg Zaal & Jarod Guest), decor_shop (Sergej Majboroda), small_empty_room_3 (Sergej Majboroda), small_empty_room_2 (Sergej Majboroda), blue_photo_studio (Sergej Majboroda), blinds (Greg Zaal). Rectilinear 256x256 projections from tonemapped indoor panoramas.
+- Wikimedia Commons:
+  - "Bedroom hotel interior with open door window. (51536308276).jpg" by Nenad Stojkovic, CC BY 2.0 (https://commons.wikimedia.org/wiki/File:Bedroom_hotel_interior_with_open_door_window._(51536308276).jpg)
+  - "Empty Office 183306.jpg" by Mark Hillary, CC BY 2.0 (https://commons.wikimedia.org/wiki/File:Empty_Office_183306.jpg)
+  - "Empty Office 182404.jpg" by Mark Hillary, CC BY 2.0 (https://commons.wikimedia.org/wiki/File:Empty_Office_182404.jpg)
+  - "Royal Society of Medicine library (study area).jpg" by Whispyhistory, CC0 (https://commons.wikimedia.org/wiki/File:Royal_Society_of_Medicine_library_(study_area).jpg)
+  - "Vimala's Curryblossom Cafe - interior.jpg" by Mx. Granger, CC0 (https://commons.wikimedia.org/wiki/File:Vimala%27s_Curryblossom_Cafe_-_interior.jpg)

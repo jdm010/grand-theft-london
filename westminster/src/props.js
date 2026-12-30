@@ -10,6 +10,9 @@ const PROP_FILES = {
   manhole: 'water_manhole_cover/water_manhole_cover.gltf',
   planter: 'planter_box_01/planter_box_01.gltf',
   shrub: 'shrub_03/shrub_03.gltf',
+  pillarBox: 'pillar_box.glb',
+  blackCab: 'black_cab.glb',
+  deliveryVan: 'delivery_van.glb',
 };
 
 function normalizeProp(scene, name) {
