@@ -3026,7 +3026,7 @@ float pn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); float a
   vec3 c;
   if (t == tm.z) { c = paint; float pic = step(abs(p.x - 1.0 - k2), 0.4) * step(abs(p.y - 1.9), 0.3); c = mix(c, vec3(0.12, 0.2, 0.3) + k * 0.3, pic); float unit = step(p.y, 1.1) * step(abs(p.x - 2.2 + k), 0.65); c = mix(c, vec3(0.16, 0.09, 0.05), unit);
     if (shop > 0.5) { float shelf = step(fract(p.y / 0.55), 0.12), item = step(0.3, rh(floor(vec2(p.x / 0.22, p.y / 0.55)) + id)); vec3 ic = 0.5 + 0.45 * cos(6.28 * (rh(floor(vec2(p.x / 0.22, p.y / 0.55)) - id) + vec3(0.0, 0.33, 0.67))); ic = mix(ic, paint * (0.7 + 0.9 * rh(floor(vec2(p.x / 0.22, p.y / 0.55)))), step(rh(id * 0.61 + 2.2), 0.6) * 0.85); c = mix(paint * 1.15, ic, item * step(fract(p.y / 0.55), 0.7) * step(p.y, 2.3)); c = mix(c, vec3(0.2, 0.12, 0.07), shelf * step(p.y, 2.35)); } }
-  else if (t == tm.y) { if (d.y > 0.0) { c = vec3(0.50, 0.48, 0.44); float lamp = smoothstep(0.68 + shop * 0.18, 0.08, length(vec2(p.x - 1.65, p.z - 1.7))); c = mix(c, vec3(0.82, 0.65, 0.40), lamp); } else c = vec3(0.24, 0.15, 0.09) * (0.85 + 0.3 * step(0.5, fract(p.x * 4.0))); }
+  else if (t == tm.y) { if (d.y > 0.0) { c = vec3(0.46, 0.43, 0.39) + vec3(0.18, 0.12, 0.05) * (1.0 - clamp(p.z / size.z, 0.0, 1.0)) * shop; } else c = vec3(0.24, 0.15, 0.09) * (0.85 + 0.3 * step(0.5, fract(p.x * 4.0))); }
   else c = paint * 0.72;
   c *= 1.0 - 0.4 * clamp(p.z / size.z, 0.0, 1.0);
   for (int lay = 0; lay < 2; lay++) {
@@ -3215,8 +3215,17 @@ function fullFacades(list) {
         // front doors with their columned hoods, and railings along the area in front
         if (!plan && street && !plain && !civic && y0 < 0.1) for (let k2 = 0; k2 < gnb; k2 += 2) { const u = lo + (k2 + 0.5) * gcw, p = at(u, 0), yy = Math.max(hAt(p[0] + nx, p[2] + nz), b.base) - b.base; if (gcw >= 2.2) put(city.houseDoor(), u, yy + 0.02, 0, Math.min(1, gcw / 2.5));
           if (!modern) for (let r = 1.35; r < gcw * 1.5; r += 1.0) { if (u + r + 0.5 > hi) break; const q = at(u + r, 0, -0.85); if (onRoad(q[0], q[2], 0.05)) break; K.place(city.areaRail(), [q[0], hAt(q[0], q[2]) + 0.02, q[2]], tx, tz, 1, 1, 1, cols); } }
-        // hanging signs only on actual shop/pub bays, with a painted crest stripe instead of a blank box
-        if (shops && L > 6 && b.seed % 2) { const u = lo + 0.16; slab(u + 0.0, 4.45, 0.55, 0.07, 0.07, 1.0, '#1b1d1f'); const p = at(u, 4.02, -0.78); D.box(p[0], p[1], p[2], nx, nz, tx, tz, 0.62, 0.68, 0.07, hung, true); D.box(p[0], p[1], p[2], nx, nz, tx, tz, 0.54, 0.58, 0.085, '#d9b865', true); D.box(p[0], p[1], p[2], nx, nz, tx, tz, 0.44, 0.48, 0.10, hung, true); D.box(p[0], p[1] + 0.08, p[2], nx, nz, tx, tz, 0.34, 0.09, 0.115, '#efe7d2', true); D.box(p[0], p[1] - 0.10, p[2], nx, nz, tx, tz, 0.24, 0.05, 0.115, '#d9b865', true); }
+        // hanging signs only on actual shop/pub bays, varied traditional London crest/banner palettes
+        if (shops && L > 6 && b.seed % 2) {
+          const u = lo + 0.16, sv = Math.abs((b.seed * 7 + pi * 3 + i) % 5), trimC = ['#d9b865', '#e9e2cf', '#c99b42', '#efe7d2', '#d2b462'][sv], bandC = ['#8f1d28', '#d9b865', '#234a39', '#b83c28', '#c8b074'][sv];
+          slab(u + 0.0, 4.45, 0.55, 0.07, 0.07, 1.0, '#1b1d1f');
+          const p = at(u, 4.02, -0.78), sh = sv === 2 ? 0.56 : 0.68, sw = sv === 1 ? 0.72 : 0.62;
+          D.box(p[0], p[1], p[2], nx, nz, tx, tz, sw, sh, 0.07, hung, true);
+          D.box(p[0], p[1], p[2], nx, nz, tx, tz, sw - 0.08, sh - 0.10, 0.085, trimC, true);
+          D.box(p[0], p[1], p[2], nx, nz, tx, tz, sw - 0.18, sh - 0.20, 0.10, hung, true);
+          if (sv % 2 === 0) { D.box(p[0], p[1] + 0.06, p[2], nx, nz, tx, tz, 0.20, 0.20, 0.115, bandC, true); D.box(p[0], p[1] - 0.12, p[2], nx, nz, tx, tz, sw - 0.30, 0.06, 0.115, trimC, true); }
+          else { D.box(p[0], p[1] + 0.02, p[2], nx, nz, tx, tz, sw - 0.26, 0.14, 0.115, bandC, true); D.box(p[0], p[1] + 0.14, p[2], nx, nz, tx, tz, 0.12, 0.06, 0.115, trimC, true); }
+        }
         if (street && L > 8) for (let u = lo + 3.3; u < hi - 2; u += 9.9) put(city.sconce(), lo + Math.round((u - lo) / cw) * cw, 2.85);
       }
     }
@@ -3973,7 +3982,7 @@ const vmat = (k, make) => vm[k] || (vm[k] = make());
 const paint = c => vmat('p' + c, () => new THREE.MeshPhysicalMaterial({ color: c, metalness: 0.45, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.06 }));
 const flat = (c, o = {}) => vmat('f' + c + JSON.stringify(o), () => std(c, o));
 const carGlass = new THREE.MeshPhysicalMaterial({ color: 0x3a4d5c, metalness: 0.75, roughness: 0.05, envMapIntensity: 2.6 });
-const clearGlass = new THREE.MeshPhysicalMaterial({ color: 0x6f8794, metalness: 0.5, roughness: 0.03, envMapIntensity: 3.2, transparent: true, opacity: 0.42, depthWrite: false });
+const clearGlass = new THREE.MeshPhysicalMaterial({ color: 0x26323c, metalness: 0.45, roughness: 0.04, envMapIntensity: 2.2, transparent: true, opacity: 0.62, depthWrite: false });
 const rubber = flat(0x121213, { roughness: 0.92 }), alloy = flat(0xc3c7cb, { metalness: 0.85, roughness: 0.3 }), trimD = flat(0x17181a, { roughness: 0.6 }), chrome = flat(0xe4e6e8, { metalness: 1, roughness: 0.18 });
 const lampF = flat(0xfff6dc, { emissive: 0xffeab0, emissiveIntensity: 0.55, roughness: 0.2 }), lampR = flat(0xb5121b, { emissive: 0xff1c28, emissiveIntensity: 0.5, roughness: 0.25 }), amber = flat(0xff9a1c, { emissive: 0xff8400, emissiveIntensity: 0.45 });
 const plateW = flat(0xf1f1ea, { roughness: 0.5 }), plateY = flat(0xf2c522, { roughness: 0.5 });
@@ -4147,7 +4156,7 @@ const MODEL = { sedan: 'sedan', 'sedan-sports': 'coupe', 'hatchback-sports': 'ha
 const carProtos = {};
 function carProto(type, colour) {
   if (motors && MODEL[type]) { colour = type === 'police' ? '#e8ebee' : colour || CAR_COLOURS[0]; return carProtos[type + colour] || (carProtos[type + colour] = motors.car(MODEL[type], colour, type === 'police' ? 'police' : '')); }
-  const S = SPEC[type]; colour = type === 'taxi' ? '#0c0d0f' : type === 'police' ? '#d7dade' : S ? colour || CAR_COLOURS[0] : VANS[type][0];
+  const S = SPEC[type]; colour = type === 'taxi' ? '#1f2228' : type === 'police' ? '#d7dade' : S ? colour || CAR_COLOURS[0] : VANS[type][0];
   const key = type + colour; if (carProtos[key]) return carProtos[key];
   const wrap = new THREE.Group(), body = new THREE.Group(); wrap.add(body);
   const spec = S ? saloon(body, type, colour) : lorry(body, type);
@@ -4570,7 +4579,7 @@ SPAWN.x += Math.cos(SPAWN.h) * (SPAWN.w / 2 + 1.5); SPAWN.z -= Math.sin(SPAWN.h)
 player.x = SPAWN.x + Math.sin(SPAWN.h) * 9; player.z = SPAWN.z + Math.cos(SPAWN.h) * 9; collide(player, 0.4); SPAWN.x = player.x; SPAWN.z = player.z;
 player.m.position.set(player.x, settle(player), player.z);
 let camYaw = LM['Big Ben'] ? Math.atan2(LM['Big Ben'].x - player.x, LM['Big Ben'].z - player.z) : 0, camPitch = 0.18, lastLook = -10;
-const TRAFFIC = PHONE ? 18 : 76;
+const TRAFFIC = PHONE ? 16 : 64;
 for (let i = 0; i < TRAFFIC; i++) { const c = newCar('civ'); if (!placeAiCar(c)) removeCar(c); }
 for (let i = 0; i < (PHONE ? 50 : 140); i++) { const p = newPed(); if (!placePed(p, 4)) p.m.visible = false; }
 
@@ -4761,7 +4770,7 @@ function applyAtmosphere() {
   if (styleU.value && !v && !r) { sun.intensity = 3.3; sun.color.set(0xffe6bd); hemi.intensity = 0.98; hemi.groundColor.set(0xbc9f78); renderer.toneMappingExposure = 0.84; }
   const clearDay = !v && !r && !styleU.value;
   const photo = styleU.value ? null : v ? 'night' : r ? 'rain' : 'day';
-  photoSky.mesh.visible = !!photo; sky.visible = !photo; if (photo) photoSky.use(photo); scene.environment = photo ? photoSky.env[photo] : paintedEnv;
+  photoSky.mesh.visible = !!photo; sky.visible = !photo; if (photo) photoSky.use(photo); photoSky.uniforms.uRain.value = r ? 1 : 0; photoSky.uniforms.uNight.value = v ? 1 : 0; scene.environment = photo ? photoSky.env[photo] : paintedEnv;
   tilt.uniforms.uSoft.value = styleU.value;
   facadeUniforms.uNight.value = v ? 1 : r ? 0.22 : 0; lampHeadMat.emissiveIntensity = v ? 6.5 : r ? 2.0 : 0; headlight.intensity = v ? 48 : r ? 16 : 0;
   if (window.__lampHalos) { window.__lampHalos.mesh.visible = v || r; window.__lampHalos.mat.uniforms.uAmt.value = v ? 0.68 : r ? 0.22 : 0; }
@@ -4784,7 +4793,7 @@ function setStyle(v) { styleU.value = v ? 1 : 0; for (const m of softNormals) if
 // Detail reach scales with the mode too: full builds slightly further, low pulls detail in for weaker GPUs. Existing
 // lazy/cull entries keep their original range so switching back restores it; the streamer re-evaluates on the next frame.
 let GFX = PHONE ? 'full' : 'smart';
-const SHARE = 0.75, count = { sum: 0, n: 0 };
+const SHARE = 0.85, count = { sum: 0, n: 0 };
 let reducedMotion = false, savedMeta = null;
 try { savedMeta = JSON.parse(localStorage.getItem('gtl.settings.v1') || 'null'); } catch (e) {}
 if (savedMeta && savedMeta.gfx) GFX = savedMeta.gfx;
@@ -4826,7 +4835,7 @@ function showRate(ms) {
 function cycleGraphics() { if (!HIGH) { GFX = PHONE ? 'full' : 'smart'; setQuality(true); } else if (GFX === 'smart') { GFX = 'full'; setQuality(true); } else setQuality(false); }
 function setQuality(h) {
   HIGH = h; const smart = h && GFX === 'smart' && !PHONE; $('q').textContent = h ? GFX : 'low';
-  ao.enabled = h; plainPass.enabled = !h; smooth.enabled = h && !PHONE && !smart && !reducedMotion; tilt.enabled = smaa.enabled = !smart; upscale.enabled = smart; levels.on = !PHONE && (smart || !h);
+  ao.enabled = h; plainPass.enabled = !h; smooth.enabled = h && !PHONE && !smart && !reducedMotion; tilt.enabled = !smart; smaa.enabled = h; upscale.enabled = smart; levels.on = !PHONE && (smart || !h);
   applyDetailScale(PHONE ? (h ? 1 : 0.78) : (!h ? 0.68 : GFX === 'full' ? 1.08 : 1));
   resolutionScale = SHARE; perfEma = 16.7; perfAge = 0; perfHold = 1200;   // reset the smart-mode resolution governor
   const screen = h || PHONE ? PR : 1; renderer.setPixelRatio(screen); composer.setPixelRatio(smart ? screen * resolutionScale : screen); resize();

@@ -34,8 +34,8 @@
    "instances": 325409,
    "meshes": 80,
    "vertices": 13675608,
-   "bytes": 9455740,
-   "gzipBytes": 9455740,
+   "bytes": 9456925,
+   "gzipBytes": 9456925,
    "rawBytes": 135060911
   },
   {
@@ -62,6 +62,6 @@
   "soho-facades.json.gz",
   "city-facades.json.gz"
  ],
- "totalGzipBytes": 22738726,
+ "totalGzipBytes": 22739911,
  "totalCells": 64
 }

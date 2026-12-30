@@ -17,15 +17,25 @@ export function createSkyKit(renderer, { meta, images }, sunDir) {
     const t = new THREE.Texture(images[k]); t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
     maps[k] = t;
   }
-  const uniforms = { uMap: { value: maps.day }, uOffset: { value: 0 }, uHorizon: { value: new THREE.Color() }, uGlow: { value: new THREE.Color(0, 0, 0) }, uCap: { value: 60 } };
+  const uniforms = { uMap: { value: maps.day }, uOffset: { value: 0 }, uHorizon: { value: new THREE.Color() }, uGlow: { value: new THREE.Color(0, 0, 0) }, uCap: { value: 60 }, uRain: { value: 0 }, uNight: { value: 0 } };
   const material = new THREE.ShaderMaterial({ uniforms, side: THREE.BackSide, depthWrite: false, fog: false,
     vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform sampler2D uMap; uniform float uOffset, uCap; uniform vec3 uHorizon, uGlow; varying vec3 vD;
+    fragmentShader: `uniform sampler2D uMap; uniform float uOffset, uCap, uRain, uNight; uniform vec3 uHorizon, uGlow; varying vec3 vD;
+      float nh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float nn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(nh(i), nh(i + vec2(1.0, 0.0)), f.x), mix(nh(i + vec2(0.0, 1.0)), nh(i + vec2(1.0, 1.0)), f.x), f.y); }
       void main(){ vec3 d = normalize(vD); float y = max(d.y, 0.006);
         vec2 uv = vec2(atan(d.z, d.x) / 6.2831853 + uOffset, asin(y) / 3.1415927 + 0.5);
         vec3 e = pow(texture2D(uMap, uv).rgb, vec3(2.2)); vec3 c = min(e / max(1.0 - e, vec3(0.0163)), vec3(uCap));
         c = mix(uHorizon, c, smoothstep(-0.01, 0.05, d.y));
         c += uGlow * exp(-max(d.y, 0.0) * 9.0);
+        // Hide starry clear-night photo behind warm London urban overcast cloud deck during heavy rain
+        if (uNight > 0.5 && uRain > 0.05) {
+          vec2 cp = d.xz / (y + 0.22) * 1.4;
+          float cl = nn(cp) * 0.6 + nn(cp * 2.3 + 4.1) * 0.4;
+          vec3 deck = mix(vec3(0.032, 0.042, 0.068), vec3(0.065, 0.072, 0.095), cl);
+          deck += vec3(0.14, 0.075, 0.032) * exp(-max(d.y, 0.0) * 5.2) * (0.75 + 0.5 * cl);
+          c = mix(c, deck, uRain * 0.96);
+        }
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
