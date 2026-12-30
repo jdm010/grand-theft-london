@@ -90,7 +90,7 @@ try {
     ok(picks.every(p => /^(?:[A-Z]{1,3}\d+[A-Z]?|\d+[A-Z]?)$/.test(p)) && picks.some(p => ['3', '11', '12', '24', '53', '87', '88', '148', '159', '176', '453'].includes(p)), `bus blinds pick routes serving nearby stops (${[...new Set(picks)].slice(0, 8).join(', ')})`);
     const modes = [];
     for (let i = 0; i < 3; i++) { await page.keyboard.press('g'); await page.waitForTimeout(250); modes.push(await page.evaluate(() => ({ q: document.getElementById('q').textContent, ds: __game.dbg.detailScale }))); }
-    ok(modes[0].q === 'full' && modes[0].ds > 1 && modes[1].q === 'low' && modes[1].ds < 1 && modes[2].q === 'smart' && modes[2].ds === 1, `G cycles quality and detail reach (${modes.map(m => m.q + ' ' + m.ds).join(' → ')})`);
+    ok(modes[0].q === 'low' && modes[0].ds < 1 && modes[1].q === 'smart' && modes[1].ds === 1 && modes[2].q === 'full' && modes[2].ds > 1, `G cycles quality and detail reach (${modes.map(m => m.q + ' ' + m.ds).join(' → ')})`);
     await page.keyboard.press('r'); await page.waitForTimeout(250);
     const rainFar = await page.evaluate(() => __game.camera.far);
     await page.keyboard.press('r'); await page.waitForTimeout(250);

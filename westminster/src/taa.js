@@ -24,7 +24,7 @@ const BLEND = `uniform sampler2D tNow, tOld, tDepth; uniform mat4 uInv, uCur, uP
     vec3 mean = sum / 9.0, dev = sqrt(max(sq / 9.0 - mean * mean, 0.0)) * 1.25 + 0.002, h = ycc(old(was)), off = (h - mean) / dev;
     float far_ = max(abs(off.x), max(abs(off.y), abs(off.z))), speed = length(move * uSize);
     if (far_ > 1.0) h = mean + (h - mean) / far_;
-    float k = clamp(0.09 + 0.012 * speed + 0.12 * smoothstep(1.5, 4.0, far_), 0.09, 0.45);
+    float k = clamp(0.32 + 0.03 * speed + 0.25 * smoothstep(1.2, 3.0, far_), 0.32, 0.85);
     gl_FragColor = vec4(max(rgb(mix(h, n, k)), 0.0), 1.0); }`;
 
 export class SmoothPass extends Pass {
@@ -87,7 +87,7 @@ const REBUILD = `uniform sampler2D tNow, tOld, tDepth; uniform vec2 uLow, uOut, 
     vec3 mean = sum / 9.0, dev = sqrt(max(sq / 9.0 - mean * mean, 0.0)) * 1.5 + 0.003, h = ycc(old(was)), out_ = (h - mean) / dev;
     float far_ = max(abs(out_.x), max(abs(out_.y), abs(out_.z))), speed = length(move * uOut);
     if (far_ > 1.0) h = mean + (h - mean) / far_;
-    float k = clamp(0.012 + 0.14 * w + 0.012 * min(speed, 12.0) + 0.12 * smoothstep(1.5, 4.0, far_), 0.012, 0.5);
+    float k = clamp(0.28 + 0.22 * w + 0.04 * min(speed, 10.0) + 0.25 * smoothstep(1.0, 2.5, far_), 0.28, 0.85);
     vec3 target = mix(ycc(soft), n, clamp(w * 1.5, 0.0, 1.0));
     gl_FragColor = vec4(max(rgb(mix(h, target, k)), 0.0), 1.0); }`;
 

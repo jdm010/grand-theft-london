@@ -172,7 +172,7 @@ if (A.layers && A.layers.cycles && A.layers.cycles.length) {
 // ---------- renderer / post ----------
 const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
-const PR = PHONE ? Math.min(devicePixelRatio, 1.35) : Math.min(devicePixelRatio, 1.5);   // sharp without crushing frame rate
+const PR = PHONE ? Math.min(devicePixelRatio, 1.5) : Math.min(devicePixelRatio, 2.0);   // native Retina sharpness without upscaled smear
 renderer.setPixelRatio(PR);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 let frameNo = 0;
@@ -187,10 +187,10 @@ ao.autoDetectTransparency = false; ao.configuration.transparencyAware = false;  
 // T switches between the original look and a softer model-village one, so the two can be compared
 const styleU = { value: 0 }, softNormals = [];
 const plainPass = new RenderPass(scene, camera); plainPass.enabled = false;
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.08, 0.5, 0.97);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.04, 0.25, 0.98);
 const smaa = new SMAAPass(innerWidth * PR, innerHeight * PR);
 composer.addPass(ao); composer.addPass(plainPass); composer.addPass(bloom); composer.addPass(new OutputPass());
-const smooth = new SmoothPass(camera, () => ao.beautyRenderTarget.depthTexture); smooth.enabled = !PHONE; composer.addPass(smooth);
+const smooth = new SmoothPass(camera, () => ao.beautyRenderTarget.depthTexture); smooth.enabled = false; composer.addPass(smooth);
 // miniature look: tilt-shift blur toward the top and bottom of the frame, plus a punchier, warmer grade
 const tilt = new ShaderPass({ uniforms: { uTrue: { value: 0 }, uSoft: { value: 0 }, tDiffuse: { value: null }, uAmt: { value: 1 }, uPx: { value: new THREE.Vector2(1 / innerWidth, 1 / innerHeight) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
@@ -201,8 +201,8 @@ const tilt = new ShaderPass({ uniforms: { uTrue: { value: 0 }, uSoft: { value: 0
         c += (texture2D(tDiffuse, vUv + vec2(0.0, o) * uPx).rgb + texture2D(tDiffuse, vUv - vec2(0.0, o) * uPx).rgb + texture2D(tDiffuse, vUv + vec2(o, 0.0) * uPx).rgb * 0.6 + texture2D(tDiffuse, vUv - vec2(o, 0.0) * uPx).rgb * 0.6) * w * 0.5; wsum += w * 1.6; }
       c /= wsum;
       if (r < 0.6) { vec3 n4 = texture2D(tDiffuse, vUv + vec2(uPx.x, 0.0) * 0.8).rgb + texture2D(tDiffuse, vUv - vec2(uPx.x, 0.0) * 0.8).rgb + texture2D(tDiffuse, vUv + vec2(0.0, uPx.y) * 0.8).rgb + texture2D(tDiffuse, vUv - vec2(0.0, uPx.y) * 0.8).rgb;
-        c = max(c + clamp(c - n4 * 0.25, -0.12, 0.12) * 0.42 * (1.0 - r / 0.6), 0.0); }
-      c += (fract(sin(dot(vUv, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * mix(1.0, 4.5, uTrue * (1.0 - uSoft)) / 255.0;   // subtle film grain
+        c = max(c + clamp(c - n4 * 0.25, -0.15, 0.15) * 0.55 * (1.0 - r / 0.6), 0.0); }
+      c += (fract(sin(dot(vUv, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * mix(0.8, 1.8, uTrue * (1.0 - uSoft)) / 255.0;   // light clean film grain
       float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, mix(mix(1.12, 1.05, uSoft), 0.80, uTrue));  // filmic desaturated London palette (kills SimCity saturation)
       c = clamp(c, 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), mix(mix(0.28, 0.14, uSoft), 0.24, uTrue));          // richer filmic S curve
       c = mix(c, c * 0.955 + vec3(0.024, 0.021, 0.022), uSoft);                  // gently lifted shadows
@@ -4892,7 +4892,7 @@ function applyAtmosphere() {
   tilt.uniforms.uSoft.value = styleU.value;
   facadeUniforms.uNight.value = v ? 1 : r ? 0.22 : 0; lampHeadMat.emissiveIntensity = v ? 6.5 : r ? 2.0 : 0; headlight.intensity = v ? 48 : r ? 16 : 0;
   if (window.__lampHalos) { window.__lampHalos.mesh.visible = v || r; window.__lampHalos.mat.uniforms.uAmt.value = v ? 0.68 : r ? 0.22 : 0; }
-  bloom.strength = v ? 0.55 : 0.12; bloom.threshold = v ? 0.75 : 1.0; renderer.toneMappingExposure = v ? 1.08 : r ? 0.90 : 0.82;
+  bloom.strength = v ? 0.28 : 0.04; bloom.threshold = v ? 0.85 : 1.05; renderer.toneMappingExposure = v ? 1.08 : r ? 0.90 : 0.82;
   if (clearDay) { sun.intensity = 4.6; sun.color.set(0xf5ead8); hemi.intensity = 0.58; hemi.color.set(0xc6d0de); hemi.groundColor.set(0x7a7064); scene.environmentIntensity = 0.88; renderer.toneMappingExposure = 0.70; scene.fog.color.copy(photoSky.horizon('day')).lerp(new THREE.Color(0x9ea7ad), 0.25); scene.fog.near = 260; scene.fog.far = VIEW(2800, 3600); }
   // Moody nocturnal London: readable cool-blue moonlight balanced against warm streetlamps & lit windows.
   if (photo && v) { scene.environmentIntensity = 0.86; hemi.intensity = 0.96; hemi.color.set(0x6c8cc8); hemi.groundColor.set(0x523c2a); sun.intensity = 0.62; sun.color.set(0x8aa8dc); renderer.toneMappingExposure = 1.26; scene.fog.color.setRGB(0.042, 0.056, 0.088); }
@@ -4910,7 +4910,7 @@ function setStyle(v) { styleU.value = v ? 1 : 0; for (const m of softNormals) if
 // successive frames (taa.js) and thins small pieces far away (lod.js). G steps through: smart, full, low.
 // Detail reach scales with the mode too: full builds slightly further, low pulls detail in for weaker GPUs. Existing
 // lazy/cull entries keep their original range so switching back restores it; the streamer re-evaluates on the next frame.
-let GFX = PHONE ? 'full' : 'smart';
+let GFX = 'full';
 const SHARE = 0.85, count = { sum: 0, n: 0 };
 let reducedMotion = false, savedMeta = null;
 try { savedMeta = JSON.parse(localStorage.getItem('gtl.settings.v1') || 'null'); } catch (e) {}
@@ -4953,7 +4953,7 @@ function showRate(ms) {
 function cycleGraphics() { if (!HIGH) { GFX = PHONE ? 'full' : 'smart'; setQuality(true); } else if (GFX === 'smart') { GFX = 'full'; setQuality(true); } else setQuality(false); }
 function setQuality(h) {
   HIGH = h; const smart = h && GFX === 'smart' && !PHONE; $('q').textContent = h ? GFX : 'low';
-  ao.enabled = h; plainPass.enabled = !h; smooth.enabled = h && !PHONE && !smart && !reducedMotion; tilt.enabled = !smart; smaa.enabled = h; upscale.enabled = smart; levels.on = !PHONE && (smart || !h);
+  ao.enabled = h; plainPass.enabled = !h; smooth.enabled = false; tilt.enabled = !smart; smaa.enabled = h; upscale.enabled = smart; levels.on = !PHONE && (smart || !h);
   applyDetailScale(PHONE ? (h ? 1 : 0.78) : (!h ? 0.68 : GFX === 'full' ? 1.08 : 1));
   resolutionScale = SHARE; perfEma = 16.7; perfAge = 0; perfHold = 1200;   // reset the smart-mode resolution governor
   const screen = h || PHONE ? PR : 1; renderer.setPixelRatio(screen); composer.setPixelRatio(smart ? screen * resolutionScale : screen); resize();
