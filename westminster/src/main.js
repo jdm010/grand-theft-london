@@ -1947,7 +1947,7 @@ await (async function buildStreet() {
     { lobes: [[0, 6.5, 0, 2.5], [1.1, 4.9, 0.6, 1.8], [-1.2, 5.2, -0.7, 1.9], [0.2, 8.4, 0.1, 2.1], [0.7, 6.9, -1.2, 1.6], [-0.2, 10.0, 0.2, 1.3]], cy: 6.0, ty: 1.08, card: 1, leaf: 1, bark: [0.13, 0.105, 0.075], hue: [0.235, 0.06, 0.52, 0.26] },
     { lobes: [[0, 4.5, 0, 2.3], [1.8, 4.0, 0.6, 1.7], [-1.7, 4.1, -0.8, 1.8], [0.3, 3.9, -1.8, 1.4], [-0.5, 3.9, 1.7, 1.4], [0.2, 5.8, 0.1, 1.6]], cy: 3.6, ty: 0.66, card: 0.9, leaf: 2, bark: [0.13, 0.075, 0.055], hue: [0.2, 0.08, 0.48, 0.28] },
     { lobes: [[0, 6.2, 0, 1.7], [0.5, 4.7, 0.3, 1.25], [-0.4, 7.7, -0.2, 1.45], [0.2, 9.2, 0.1, 1.1], [-0.6, 5.4, -0.5, 1.15], [0.2, 10.4, 0, 0.75]], cy: 5.8, ty: 1.15, girth: 0.62, card: 0.8, leaf: 2, bark: [0.34, 0.33, 0.29], hue: [0.2, 0.06, 0.55, 0.36] }];
-  const LEAF_SHADER = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.1;'); };
+  const LEAF_SHADER = sh => { Object.assign(sh.uniforms, { uNight: facadeUniforms.uNight }); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.08 * (1.0 - uNight * 0.95);'); };
   const KINDS = SHAPES.map(({ lobes: LOBES, cy, ty, girth = 1, card, leaf, bark, hue }) => {
     const leafTex = surf.leaf(leaf);
     const leafMat = new THREE.MeshStandardMaterial({ map: leafTex, alphaTest: 0.46, side: THREE.DoubleSide, roughness: 0.85, emissive: 0x000000 });
@@ -4506,8 +4506,8 @@ function aiSpawnSpot() {
 }
 function placeAiCar(c) { c.held = null; const spot = aiSpawnSpot(); if (!spot) return false; const { st, o } = spot; c.rail = st; c.mode = 'ai'; c.driver = true; c.ox = c.oz = c.dodge = c.dodging = 0; c.pass = c.who = null; c.spd = c.tSpeed; c.px = c.sy = c.q = c.pitch = undefined; c.dmg = 0; c.over = c.air = false; c.busWait = 0; c.busScan = 0; c.lastStop = null; c.spawnGrace = 3;
   c.gy = carNet.lines[st.li].br ? undefined : hAt(o.x, o.z) + 0.1; c.x = o.x; c.z = o.z; c.h = Math.atan2(o.dx, o.dz); c.vx = c.vz = 0; return true; }
-function newPed() { const p = { m: makePerson(1 + ((rand() * (CIVILIANS - 1)) | 0)), x: 0, z: 0, y: 0, h: 0, mode: 'rail', rail: null, off: 0, spd: 1.2 + rand() * .5, vx: 0, vy: 0, vz: 0, t: 0, cur: 0 }; if (rand() < 0.72) { p.brolly = new THREE.Mesh(brollyGeo, brollyMats[(rand() * brollyMats.length) | 0]); p.brolly.castShadow = true; p.brolly.visible = wetU.value > 0; p.m.add(p.brolly); p.m.userData.brolly = p.brolly; } peds.push(p); return p; }
-function placePed(p, minD) { const st = spawnOnNet(pedNet, player.x, player.z, minD, 140); if (!st) return false; p.hp = undefined; p.struck = p.angry = false; p.m.userData.act = null; p.rail = st; p.mode = 'rail'; p.gy = p.px = p.sy = p.q = undefined; p.ox = p.oz = 0; p.off = (rand() < .5 ? -1 : 1) * (pedNet.lines[st.li].w / 2 + 1.4); p.y = 0; p.m.rotation.set(0, 0, 0); const o = railPos(pedNet, st, p.off, {}); p.x = o.x; p.z = o.z; p.m.position.set(p.x, settle(p), p.z); return true; }
+function newPed() { const p = { m: makePerson(1 + ((rand() * (CIVILIANS - 1)) | 0)), x: 0, z: 0, y: 0, h: 0, mode: 'rail', rail: null, off: 0, spd: 1.2 + rand() * .5, vx: 0, vy: 0, vz: 0, t: 0, cur: 0 }; if (rand() < 0.88) { p.brolly = new THREE.Mesh(brollyGeo, brollyMats[(rand() * brollyMats.length) | 0]); p.brolly.castShadow = true; p.brolly.visible = wetU.value > 0; p.m.add(p.brolly); p.m.userData.brolly = p.brolly; } peds.push(p); return p; }
+function placePed(p, minD) { const st = spawnOnNet(pedNet, player.x, player.z, minD, 92); if (!st) return false; p.hp = undefined; p.struck = p.angry = false; p.m.userData.act = null; p.rail = st; p.mode = 'rail'; p.gy = p.px = p.sy = p.q = undefined; p.ox = p.oz = 0; p.off = (rand() < .5 ? -1 : 1) * (pedNet.lines[st.li].w / 2 + 1.4); p.y = 0; p.m.rotation.set(0, 0, 0); const o = railPos(pedNet, st, p.off, {}); p.x = o.x; p.z = o.z; p.m.position.set(p.x, settle(p), p.z); return true; }
 
 const FOCUS = LM['Big Ben'] ? { x: LM['Big Ben'].x - 140, z: LM['Big Ben'].z + 8 } : null; // Parliament Square green (the OSM node of that name sits on Millbank)
 const ocs = FOCUS ? { cx: FOCUS.x, cz: FOCUS.z } : null;
@@ -4523,7 +4523,7 @@ player.m.position.set(player.x, settle(player), player.z);
 let camYaw = LM['Big Ben'] ? Math.atan2(LM['Big Ben'].x - player.x, LM['Big Ben'].z - player.z) : 0, camPitch = 0.18, lastLook = -10;
 const TRAFFIC = PHONE ? 14 : 44;
 for (let i = 0; i < TRAFFIC; i++) { const c = newCar('civ'); if (!placeAiCar(c)) removeCar(c); }
-for (let i = 0; i < (PHONE ? 32 : 78); i++) { const p = newPed(); if (!placePed(p, 4)) p.m.visible = false; }
+for (let i = 0; i < (PHONE ? 50 : 140); i++) { const p = newPed(); if (!placePed(p, 4)) p.m.visible = false; }
 
 // ---------- named places for the location display ----------
 const named = buildings.filter(b => b.n && b.h > 8 && b.p.length).map(b => { let x = 0, z = 0; for (const q of b.p) { x += q[0]; z += q[1]; } return { n: b.n, x: x / b.p.length, z: z / b.p.length }; }); if (EYE) named.push({ n: 'London Eye', x: EYE.x, z: EYE.z });
@@ -4715,7 +4715,7 @@ function applyAtmosphere() {
   photoSky.mesh.visible = !!photo; sky.visible = !photo; if (photo) photoSky.use(photo); scene.environment = photo ? photoSky.env[photo] : paintedEnv;
   tilt.uniforms.uSoft.value = styleU.value;
   facadeUniforms.uNight.value = v ? 1 : r ? 0.22 : 0; lampHeadMat.emissiveIntensity = v ? 6.5 : r ? 2.0 : 0; headlight.intensity = v ? 48 : r ? 16 : 0;
-  if (window.__lampHalos) { window.__lampHalos.mesh.visible = v || r; window.__lampHalos.mat.uniforms.uAmt.value = v ? 0.72 : r ? 0.22 : 0; }
+  if (window.__lampHalos) { window.__lampHalos.mesh.visible = v || r; window.__lampHalos.mat.uniforms.uAmt.value = v ? 0.92 : r ? 0.25 : 0; }
   bloom.strength = v ? 0.55 : 0.12; bloom.threshold = v ? 0.75 : 1.0; renderer.toneMappingExposure = v ? 1.08 : r ? 0.90 : 0.82;
   if (clearDay) { sun.intensity = 6.6; sun.color.set(0xffdcb0); hemi.intensity = 0.46; hemi.color.set(0xd0d9ea); hemi.groundColor.set(0xa8906c); scene.environmentIntensity = 0.9; hemi.intensity = 0.22; renderer.toneMappingExposure = 0.62; scene.fog.color.copy(photoSky.horizon('day')); scene.fog.near = 320; scene.fog.far = VIEW(3100, 4000); }
   // Moody nocturnal London: deep cool-blue moonlight balanced against warm streetlamps & lit windows so stone facades stay readable.
@@ -5373,7 +5373,7 @@ function update(dt) {
       if (c.mode === 'ai' && f < reach(c) - 0.2) { offCar(p, c, 1.25); continue; }   // walked into its side, or the tail swung round
       if (Math.abs(f) < reach(c) + 1.35 && Math.abs(lat) < (c.mode === 'ai' ? 1.05 : 1.3)) { if (c.mode === 'ai') c.spd *= 0.5; const side = lat >= 0 ? 1 : -1; p.x += ch * side * 0.9; p.z -= sh * side * 0.9; p.mode = 'flee'; p.t = 2.5; p.h = Math.atan2(Math.sin(p.h) + ch * side, Math.cos(p.h) - sh * side); if (c === pc) { c.vx *= 0.9; c.vz *= 0.9; } break; } }
     const dist = Math.hypot(p.x - player.x, p.z - player.z);
-    if (dist > 160) p.m.visible = placePed(p, 70);
+    if (dist > 105) p.m.visible = placePed(p, 45);
     const base = ride(p, dt); p.m.position.set(p.x, base, p.z); p.m.rotation.y = p.h; p.m.children[0].visible = dist < 90; animPerson(p.m, sp, dt, dist > 90);
   }
   if (cars.filter(c => c.kind === 'civ').length < TRAFFIC && rand() < 0.05) { const c = newCar('civ'); if (!placeAiCar(c)) removeCar(c); }
