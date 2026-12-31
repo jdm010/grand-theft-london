@@ -746,15 +746,15 @@ if (texture2D(uHide, (vec2(mod(floor(vId + 0.5), 256.0), floor(floor(vId + 0.5) 
     vec3 farGlass = mix(vec3(0.28, 0.31, 0.34), gInt * mix(0.58, 0.74, ground), 1.0 - aa * 0.72);
     c = mix(c, farGlass, win * (1.0 - uSoft * 0.75));
   }
-  c = mix(c, mix(vec3(0.24, 0.30, 0.38), vec3(0.32, 0.38, 0.46), r), win * uSoft * 0.62 * (1.0 - uNight * 0.85));
-  c += vec3(0.10, 0.13, 0.15) * win * (1.0 - aa) * step(fract((u + y * 1.3) * 0.21), 0.16);
+  c = mix(c, mix(vec3(0.20, 0.26, 0.35), vec3(0.34, 0.42, 0.52), clamp(f.y * 0.75 + 0.15, 0.0, 1.0)), win * uSoft * 0.68 * (1.0 - uNight * 0.85));
+  c += vec3(0.10, 0.13, 0.16) * win * (1.0 - aa) * smoothstep(0.06, 0.0, abs(fract((u + y * 1.1) * 0.20) - 0.15));
   if (ground > 0.5 && h21(vec2(id.x, vSeed + 11.0)) < 0.22 && abs(f.x - 0.5) < 0.17 && y < 2.9) c = mix(c, fasciaC * 0.8 + 0.02, wall * (1.0 - aa));
-  c *= 1.0 - wall * 0.2 * smoothstep(2.2, 0.0, y) * (1.0 - win);
+  c *= 1.0 - wall * 0.2 * smoothstep(2.2, 0.0, y) * (1.0 - win) * (1.0 - uSoft * 0.5);
   // weather: rain streaks running down from the roofline, soot patches, and a slightly different tone for every building
   { float col2 = floor(u / 0.34), st = smoothstep(0.55, 1.0, h21(vec2(col2, vSeed + 5.0))) * exp(-max(dTop - 1.0, 0.0) / (1.5 + 4.0 * h21(vec2(col2, 2.0))));
     vec2 bp = vec2(u, y) / 3.7, bi = floor(bp), bq = fract(bp); bq = bq * bq * (3.0 - 2.0 * bq);
     float blot = mix(mix(h21(bi + vSeed), h21(bi + vec2(1, 0) + vSeed), bq.x), mix(h21(bi + vec2(0, 1) + vSeed), h21(bi + 1.0 + vSeed), bq.x), bq.y);
-    c *= 1.0 - wall * (1.0 - win) * (st * 0.2 * (1.0 - aa) + (blot - 0.5) * 0.13);
+    c *= 1.0 - wall * (1.0 - win) * (st * 0.2 * (1.0 - aa) + (blot - 0.5) * 0.13) * (1.0 - uSoft * 0.72);
     c *= 0.95 + 0.1 * h21(vec2(vSeed, 8.0)); }
   float ochre = smoothstep(0.32, 0.58, wallC.r - wallC.b * 1.65) * smoothstep(0.20, 0.42, wallC.g - wallC.b * 1.15);
   vec3 softWallC = mix(wallC, vec3(0.74, 0.69, 0.59) * clamp(dot(wallC, vec3(0.3, 0.59, 0.11)) / 0.55, 0.72, 1.12), ochre * 0.52 * uSoft);
@@ -1400,10 +1400,10 @@ const PUDDLE = (xz, mask) => `#include <emissivemap_fragment>
     vec3 skyE = pow(texture2D(uSky, skyUv).rgb, vec3(2.2));
     vec3 skyRef = min(skyE / max(1.0 - skyE, vec3(0.0163)), vec3(1.15));
     skyRef = mix(skyRef, vec3(0.055, 0.088, 0.165), uLampNight * 0.88);
-    float dayClamp = mix(0.54, 1.0, uLampNight);
-    diffuseColor.rgb *= 1.0 - (0.34 * ${mask} + pud * 0.34);
-    roughnessFactor = mix(roughnessFactor, mix(0.28, 0.08, pud), ${mask});
-    totalEmissiveRadiance += skyRef * (graze * (0.05 + pud * 0.16) + pud * 0.035 + max(0.0, ring) * pud * 0.035) * dayClamp;
+  float dayClamp = mix(0.26, 1.0, uLampNight);
+  diffuseColor.rgb *= 1.0 - (0.34 * ${mask} + pud * 0.36);
+  roughnessFactor = mix(roughnessFactor, mix(0.50, 0.09, pud), ${mask});
+  totalEmissiveRadiance += skyRef * (graze * (0.04 + pud * 0.14) + pud * 0.03 + max(0.0, ring) * pud * 0.03) * dayClamp;
   }`;
 let terrainMask = null, terrainSpan = 0;
 (function terrain() {
@@ -1439,8 +1439,8 @@ let terrainMask = null, terrainSpan = 0;
       { vec2 s = mat2(0.981, 0.193, -0.193, 0.981) * vXZ; s = s.yx;
         vec3 york = vec3(0.34, 0.305, 0.25) * (texture2D(uPave, s / ${surf.size('pave').toFixed(1)}).rgb / ${surf.mean('pave')});
         york *= 0.82 + 0.2 * (pn(vXZ * 1.3) * 0.5 + pn(vXZ * 0.23) * 0.5) * 1.8;
-        york *= 1.0 - 0.24 * smoothstep(0.62, 0.86, pn(vXZ * 0.55) * 0.6 + pn(vXZ * 2.3) * 0.4);
-        vec2 gc = floor(vXZ * 3.2), gp = fract(vXZ * 3.2) - 0.5 - (vec2(ph(gc), ph(gc + 7.0)) - 0.5) * 0.6; york *= 1.0 - 0.45 * step(0.9, ph(gc + 3.0)) * (1.0 - smoothstep(0.07, 0.1, length(gp)));
+        york *= 1.0 - 0.24 * smoothstep(0.62, 0.86, pn(vXZ * 0.55) * 0.6 + pn(vXZ * 2.3) * 0.4) * (1.0 - uSoft * 0.72);
+        vec2 gc = floor(vXZ * 3.2), gp = fract(vXZ * 3.2) - 0.5 - (vec2(ph(gc), ph(gc + 7.0)) - 0.5) * 0.6; york *= 1.0 - 0.45 * step(0.9, ph(gc + 3.0)) * (1.0 - smoothstep(0.07, 0.1, length(gp))) * (1.0 - uSoft);
         york *= mix(vec3(1.0), vec3(0.8, 0.74, 0.65), smoothstep(0.5, 0.8, pn(vXZ * 0.11 + 7.0) * 0.7 + pn(vXZ * 0.75) * 0.3) * (1.0 - uSoft));
         york *= 1.0 - 0.22 * smoothstep(0.66, 0.9, pn(vXZ * 4.6 + 3.0)) * (1.0 - uSoft);
         { vec2 fl = s / vec2(1.2, 0.9); float row = floor(fl.y); vec2 fg = vec2(fl.x + mod(row, 2.0) * 0.5, fl.y); vec2 fc = floor(fg), ff = fract(fg);
@@ -1448,8 +1448,10 @@ let terrainMask = null, terrainSpan = 0;
           float tone = (ph(fc + 13.7) - 0.5) * 0.14;
           float damp = smoothstep(0.58, 0.82, pn(vXZ * 0.38 + 11.0)) * 0.14;
           york *= (1.0 + tone - damp) * (1.0 - seam * 0.18 * (1.0 - uSoft)); }
+        york = mix(york, mix(vec3(0.32, 0.295, 0.25), vec3(0.38, 0.35, 0.30), pn(vXZ * 0.25)), uSoft * 0.52);
         diffuseColor.rgb = mix(diffuseColor.rgb, york, zone); } }
-    vec3 grass = texture2D(uLawn, vXZ / 14.0).rgb * mix(vec3(1.0), vec3(1.08, 1.03, 0.92), uSoft);
+    vec3 grassRaw = texture2D(uLawn, vXZ / 14.0).rgb;
+    vec3 grass = mix(grassRaw, mix(vec3(0.16, 0.25, 0.12), vec3(0.22, 0.31, 0.15), pn(vXZ * 0.18)) * (0.94 + 0.12 * dot(grassRaw, vec3(0.3, 0.59, 0.11)) / 0.2), uSoft * 0.72);
     { vec3 blades = texture2D(uGrass, vXZ / ${surf.size('grass').toFixed(1)}).rgb / ${surf.mean('grass')}, broad = texture2D(uGrass, vec2(-vXZ.y, vXZ.x) / 13.0).rgb / ${surf.mean('grass')};
       grass *= mix(vec3(1.0), clamp(blades, 0.68, 1.24), 0.32) * mix(1.0, dot(broad, vec3(0.333)), 0.38); }
     diffuseColor.rgb = mix(diffuseColor.rgb, grass * 0.86, smoothstep(0.35, 0.65, mk.r));
@@ -2667,10 +2669,9 @@ await breathe(78, 'Carving stonework');
     const obsMap = surf.pic('river').clone(); obsMap.needsUpdate = true; obsMap.wrapS = obsMap.wrapT = THREE.RepeatWrapping; obsMap.repeat.set(3, 1);
     const obsN = surf.pic('river_n').clone(); obsN.needsUpdate = true; obsN.wrapS = obsN.wrapT = THREE.RepeatWrapping; obsN.repeat.set(3, 1);
     const obsR = surf.rough('river').clone(); obsR.needsUpdate = true; obsR.wrapS = obsR.wrapT = THREE.RepeatWrapping; obsR.repeat.set(3, 1);
-    const obsStone = std(0xd2cbb8, { map: obsMap, normalMap: obsN, roughnessMap: obsR, roughness: 0.92, normalScale: new THREE.Vector2(0.14, 0.14) });
-    const obsPlinth = std(0x8c8476, { map: obsMap, normalMap: obsN, roughness: 0.94, normalScale: new THREE.Vector2(0.14, 0.14) });
-    softNormals.push(obsStone, obsPlinth);
-    const obsCopper = std(0x3b5c52, { roughness: 0.62, metalness: 0.28 });
+    const obsStone = std(0xd8d0be, { roughness: 0.88, metalness: 0.02 });
+    const obsPlinth = std(0x9a9282, { roughness: 0.90, metalness: 0.02 });
+    const obsCopper = std(0x4b6a61, { roughness: 0.58, metalness: 0.22 });
     for (const nm of ['North Observatory', 'South Observatory']) {
       const o = find(nm); if (!o) continue;
       let cx = 0, cz = 0; for (const q of o.p) { cx += q[0]; cz += q[1]; } cx /= o.p.length; cz /= o.p.length;
@@ -3181,7 +3182,7 @@ float rh(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); retur
   // Subtle depth AO darkening back into the room
   c *= mix(1.0, 0.56, clamp(p.z / size.z, 0.0, 1.0));
   // Daytime privacy darkening on upper panes; warm glowing shops & inviting amber flats at night (never dead black voids)
-  float lit = max(step(0.38, k3), shop);
+  float lit = max(step(0.28, k3), shop);
   float amb = mix(0.32 + shop * 0.34, lit * mix(1.05, 0.72, shop) + 0.055, uNight);
   vec3 tint = mix(vec3(0.92, 0.96, 1.02), rh(id + 2.7) < 0.84 ? vec3(1.20, 0.90, 0.56) : vec3(0.84, 0.94, 1.12), uNight * lit);
   vec3 R = reflect(V, N); float fres = 0.08 + 0.52 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 3.4);
@@ -4342,14 +4343,14 @@ function cc0VehicleProto(type, srcObj, targetLen, taxiSign) {
   const box = new THREE.Box3().setFromObject(clone), sz = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
   // Add dual emissive headlights + flush taillights + optional glowing amber TAXI roof sign
   const hy = type === 'taxi' ? 0.39 : type === 'sedan-sports' ? 0.42 : type === 'delivery' ? 0.36 : 0.33;
-  const ty = type === 'taxi' ? 0.39 : type === 'sedan-sports' ? 0.46 : type === 'delivery' ? 0.50 : 0.29;
-  const th = type === 'van' ? 0.105 : type === 'delivery' ? 0.095 : 0.042;
-  const tw = type === 'van' ? 0.052 : type === 'delivery' ? 0.038 : 0.056;
-  const tx = type === 'van' ? 0.355 : type === 'delivery' ? 0.38 : 0.32;
-  const tz = type === 'delivery' ? 0.16 : 0.065;
+  const ty = type === 'taxi' ? 0.39 : type === 'sedan-sports' ? 0.46 : type === 'delivery' ? 0.50 : 0.44;
+  const th = type === 'van' ? 0.095 : type === 'delivery' ? 0.095 : 0.042;
+  const tw = type === 'van' ? 0.044 : type === 'delivery' ? 0.038 : 0.056;
+  const tx = type === 'van' ? 0.41 : type === 'delivery' ? 0.38 : 0.32;
+  const tz = type === 'delivery' ? 0.16 : type === 'van' ? 0.14 : 0.065;
   for (const s of [-1, 1]) {
     const h = new THREE.Mesh(new THREE.BoxGeometry(sz.x * (type === 'taxi' ? 0.09 : 0.105), sz.y * (type === 'taxi' ? 0.065 : 0.048), 0.03), cc0HeadMat); h.position.set(ctr.x + s * sz.x * (type === 'taxi' ? 0.33 : 0.30), box.min.y + sz.y * hy, box.max.z - 0.06); h.userData.isHeadLight = true; body.add(h);
-    const t = new THREE.Mesh(new THREE.BoxGeometry(sz.x * tw, sz.y * th, 0.028), cc0TailMat); t.position.set(ctr.x + s * sz.x * tx, box.min.y + sz.y * ty, box.min.z + tz); t.userData.isBrakeLight = true; body.add(t);
+    if (type !== 'van') { const t = new THREE.Mesh(new THREE.BoxGeometry(sz.x * tw, sz.y * th, 0.028), cc0TailMat); t.position.set(ctr.x + s * sz.x * tx, box.min.y + sz.y * ty, box.min.z + tz); t.userData.isBrakeLight = true; body.add(t); }
   }
   if (taxiSign) {
     const sg = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.16, 0.2, 2, 0.03), cc0TaxiSignMat); sg.position.set(ctr.x, box.max.y + 0.02, ctr.z + sz.z * 0.14); body.add(sg);
