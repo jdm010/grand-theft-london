@@ -293,7 +293,13 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
   float who = fract(sin(si * 12.9 + upd * 41.7 + sign(vBusP.x) * 7.3) * 4375.85), side_ = (1.0 - smoothstep(4.2, 4.6, abs(vBusP.z))) * step(1.0, abs(vBusP.x)) * (1.0 - smoothstep(0.15, 0.5, wp));
   float seat = 1.0 - smoothstep(-wp, wp, max(abs(dx) - 0.25, hy - 0.24)), lean = 0.03 + 0.10 * (fract(who * 17.3) - 0.5), tall = 0.05 * (fract(who * 31.7) - 0.6), body_ = 1.0 - smoothstep(1.0 - wp * 5.0, 1.0 + wp * 5.0, length(vec2((dx - lean) / 0.205, max(0.0, hy - 0.12) / (0.24 + tall)))), head = 1.0 - smoothstep(1.0 - wp * 9.0, 1.0 + wp * 9.0, length(vec2((dx - lean - 0.02) / 0.078, (hy - 0.425 - tall) / 0.105))), hair = smoothstep(-0.01 - wp, 0.03 + wp, hy - 0.44 - tall + (dx - lean) * 0.35 * sign(vBusP.x));
   float on = step(0.42, who); vec3 coat = who < 0.6 ? vec3(0.035, 0.045, 0.075) : who < 0.75 ? vec3(0.095, 0.045, 0.040) : who < 0.9 ? vec3(0.110, 0.092, 0.066) : vec3(0.040, 0.066, 0.052);
-  inBus = side_ * max(seat, on * max(body_, head)); vec3 tone = mix(vec3(0.028, 0.050, 0.095), coat, on * body_); tone = mix(tone, mix(who < 0.7 ? vec3(0.17, 0.115, 0.085) : vec3(0.075, 0.048, 0.036), vec3(0.030, 0.024, 0.020), hair), on * head); diffuseColor.rgb = mix(diffuseColor.rgb, tone, inBus); }
+  float front = smoothstep(4.3, 4.7, vBusP.z), fx = vBusP.x, fy = vBusP.y, wq = fwidth(fx) + fwidth(fy) + 0.004;
+  float cabDim = 0.0; if (front > 0.0) {   // looking in through the windscreen: dashboard, the driver on the right, a wheel and the wipers; seat backs upstairs
+    float low = 1.0 - upd, drv = max(1.0 - smoothstep(1.0 - wq * 5.0, 1.0 + wq * 5.0, length(vec2((fx + 0.62) / 0.27, max(0.0, fy - 1.62) / 0.26))), 1.0 - smoothstep(1.0 - wq * 8.0, 1.0 + wq * 8.0, length(vec2((fx + 0.62) / 0.10, (fy - 2.02) / 0.13)))) * low;
+    float dash = (1.0 - smoothstep(1.42 - wq, 1.42 + wq, fy)) * low, wheel = (1.0 - smoothstep(0.02, 0.02 + wq, abs(length(vec2(fx + 0.62, (fy - 1.52) * 1.5)) - 0.23))) * low;
+    float wip = (1.0 - smoothstep(0.012, 0.012 + wq, abs(fy - 1.34 - abs(fract(fx * 0.9 + 0.5) - 0.1) * 0.42))) * low * step(fy, 1.75), backs = upd * (1.0 - smoothstep(3.42 - wq, 3.42 + wq, fy)) * smoothstep(0.06, 0.06 + wq, abs(fract(fx * 1.05 + 0.25) - 0.5) - 0.02);
+    cabDim = front * max(max(dash, drv), max(max(wheel, wip), backs * 0.8)); }
+  inBus = side_ * max(seat, on * max(body_, head)); vec3 tone = mix(vec3(0.028, 0.050, 0.095), coat, on * body_); tone = mix(tone, mix(who < 0.7 ? vec3(0.17, 0.115, 0.085) : vec3(0.075, 0.048, 0.036), vec3(0.030, 0.024, 0.020), hair), on * head); diffuseColor.rgb = mix(diffuseColor.rgb, tone, inBus); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.022, 0.026, 0.034), cabDim); inBus = max(inBus, cabDim); }
 { if (uNight > 0.05) {
   float deck = fract((vBusP.y - 1.35) / 1.65);
   float w = fwidth(vBusP.z) + 0.002, wy = fwidth(vBusP.y) + 0.002;
@@ -302,7 +308,7 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
   float seats = smoothstep(0.24 - w, 0.24 + w, abs(fract(vBusP.z * 0.92) - 0.5));
   float pillars = smoothstep(0.05 - w, 0.05 + w, abs(fract(vBusP.z * 0.65) - 0.5));
   float sideCab = (0.30 + 0.46 * ceilGlow) * (0.45 + 0.55 * seats) * pillars;
-  float cab = vBusP.z < 0.0 ? mix(0.05, sideCab, isSide) : mix(0.22, sideCab, isSide);
+  float cab = vBusP.z < 0.0 ? mix(0.05, sideCab, isSide) : mix(0.06 + 0.34 * smoothstep(0.55, 0.80, deck), sideCab, isSide);
   totalEmissiveRadiance += vec3(1.0, 0.74, 0.36) * cab * (1.0 - 0.75 * inBus) * ${gm === busMats.farGlass ? '0.62' : '0.96'} * uNight;
 }
   // by day the glass holds a pale band of sky and a slanting glint
