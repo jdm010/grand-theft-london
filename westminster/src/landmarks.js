@@ -240,8 +240,8 @@ export function createLandmarkDetail({ kit, sites, bridges, bridgeLamps }) {
   if (ct) site(ct.x, ct.z, 300, 12, K => { const F = frame(K, ct.x, ct.y, ct.z, 0, tone(0xd9c495));
     for (let i = 0; i < 8; i++) { const a = (i + 0.5) / 8 * TAU, put = F.face(a); for (const u of [-2.45, 2.45]) { put(gothic.window(), u, 30.4, 10.02, 1, 1.12, 1); put(gothic.window(), u, 38.6, 9.62, 1, 1.12, 1); put(gothic.gablet(), u, 46.8, 9.4, 1.8); }
       for (let u = -3; u <= 3.01; u += 0.86) put(gothic.merlon(), u, 47.6, 9.35); put(gothic.window(), 0, 48.2, 5.92, 1.35, 1.65, 1); put(gothic.gablet(), 0, 59.2, 6.0, 3.0, 2.4, 1); }
-    for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; F.P(gothic.pinnacle(), Math.sin(a) * 6.4, 59.6, Math.cos(a) * 6.4, a, 1.1, 2.0, 1.1); F.span(M.trim, [Math.sin(a) * 6.62, 60, Math.cos(a) * 6.62], [0, 91.2, 0], 0.18); for (let k = 1; k < 18; k++) { const t = k / 19; F.P(crocket(M.trim), Math.sin(a) * 6.85 * (1 - t), 60 + 31 * t, Math.cos(a) * 6.85 * (1 - t), a, 0.26 * (1 - t * 0.55)); } }
-    for (const t of [0.24, 0.48, 0.7]) F.lie(hoop(M.trim, 0.04), 0, 60 + 31 * t, 0, 6.5 * (1 - t));
+    for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; F.P(gothic.pinnacle(), Math.sin(a) * 6.4, 59.6, Math.cos(a) * 6.4, a, 1.1, 2.0, 1.1); F.span(M.trim, [Math.sin(a) * 6.32, 60, Math.cos(a) * 6.32], [0, 90.8, 0], 0.24); for (let k = 2; k < 15; k += 4) { const t = k / 16; F.P(crocket(M.trim), Math.sin(a) * 6.42 * (1 - t), 60 + 30.8 * t, Math.cos(a) * 6.42 * (1 - t), a, 0.24 * (1 - t * 0.45)); } }
+    for (const t of [0.24, 0.48, 0.72]) F.lie(hoop(M.trim, 0.06), 0, 60 + 30.8 * t, 0, 6.26 * (1 - t));
   });
   for (const q of sites.abbey) site(q.x, q.z, 280, 8, K => { const F = frame(K, q.x, q.y, q.z, q.ry, tone(0xe6dcc4));
     for (let i = 0; i < 4; i++) { const put = F.face(i * PI / 2);
@@ -341,7 +341,7 @@ export function createLandmarkDetail({ kit, sites, bridges, bridgeLamps }) {
         line(-d0 + 0.14, -d1 + 0.14, 0.14, 0.3, 0.28); line(-d0 + 0.5, -d1 + 0.5, 0.07, 0.12, 0.14, deep);
         for (let k = 0; k < 3; k++) { const s = (k + 0.5) / 3, deepAt = d0 + (d1 - d0) * s; if (deepAt < 1.35) continue; const a = at(s, -0.18, 0.09), b = at(s, -deepAt + 0.55, 0.09); bar(block, a[0] - tx * 0.065, (a[1] + b[1]) / 2, a[2] - tz * 0.065, a[0] + tx * 0.065, (a[1] + b[1]) / 2, a[2] + tz * 0.065, a[1] - b[1], 0.14, nx, nz, light);
           if (deepAt > 2.1) { const r = Math.min(0.42, (deepAt - 1.3) * 0.3), m = at(s + 0.5 / 3, -0.32 - r, 0.09); m4.makeBasis(V3(tx * r, 0, tz * r), V3(0, r, 0), V3(nx * r, 0, nz * r)).setPosition(m[0], m[1], m[2]); K.matrix(quatre(M.trim), m4, light); } } }
-      if (e.pier) { const a = at(0.5, 0, 0.35); m4.makeBasis(V3(tx, 0, tz), V3(0, 1, 0), V3(nx, 0, nz)).setPosition(a[0], a[1], a[2]); K.matrix(turretCap(), m4, light); m4.makeBasis(V3(tx * 0.45, 0, tz * 0.45), V3(0, 0.45, 0), V3(nx * 0.45, 0, nz * 0.45)).setPosition(a[0] + nx * 0.72, a[1] - 1.05, a[2] + nz * 0.72); K.matrix(shield(), m4, light); } }
+      if (e.pier) { const pierTone = toned(0xd4cec0, 1.0), a = at(0.5, 0, 0.58); m4.makeBasis(V3(tx, 0, tz), V3(0, 1, 0), V3(nx, 0, nz)).setPosition(a[0], a[1], a[2]); K.matrix(turretCap(), m4, pierTone); m4.makeBasis(V3(tx * 0.45, 0, tz * 0.45), V3(0, 0.45, 0), V3(nx * 0.45, 0, nz * 0.45)).setPosition(a[0] + nx * 0.72, a[1] - 1.05, a[2] + nz * 0.72); K.matrix(shield(), m4, pierTone); } }
     for (const [x, y, z, tx, tz] of c.lamps) { m4.makeBasis(V3(tz, 0, -tx), V3(0, 1, 0), V3(tx, 0, tz)).setPosition(x, y, z); K.matrix(lampHead(), m4, {}); }
   });
 

@@ -659,19 +659,21 @@ if (texture2D(uHide, (vec2(mod(floor(vId + 0.5), 256.0), floor(floor(vId + 0.5) 
     win = band * (1.0 - mull); frame = band * mull;
   } else {                      // gothic: tall pointed windows between buttress ribs (anti-aliased for clean riverfront reads)
     float px = abs(f.x - 0.5);
-    float tipW = 0.16 * clamp(1.0 - (f.y - 0.78) / 0.14, 0.0, 1.0);
-    float halfW = mix(0.16, tipW, step(0.78, f.y));
-    float fwX = max(fw.x * 0.8, 0.012), fwY = max(fw.y * 0.8, 0.012);
-    win = (1.0 - smoothstep(halfW - fwX, halfW + fwX, px)) * smoothstep(0.12 - fwY, 0.12 + fwY, f.y) * (1.0 - smoothstep(0.92 - fwY, 0.92 + fwY, f.y));
-    float rib = smoothstep(0.90, 0.98, f.x) + (1.0 - smoothstep(0.02, 0.10, f.x));
-    wallC *= 1.0 - rib * 0.065;
-    wallC *= 0.97 + 0.04 * smoothstep(0.42, 0.58, fract(y * 0.5));   // subtle stone courses
+    float tipW = 0.22 * clamp(1.0 - (f.y - 0.76) / 0.16, 0.0, 1.0);
+    float halfW = mix(0.22, tipW, step(0.76, f.y));
+    float fwX = max(fw.x * 1.15, 0.018), fwY = max(fw.y * 1.15, 0.018);
+    win = (1.0 - smoothstep(halfW - fwX, halfW + fwX, px)) * smoothstep(0.11 - fwY, 0.11 + fwY, f.y) * (1.0 - smoothstep(0.92 - fwY, 0.92 + fwY, f.y));
+    float rib = smoothstep(0.88, 0.98, f.x) + (1.0 - smoothstep(0.02, 0.12, f.x));
+    wallC *= 1.0 - rib * 0.055;
+    wallC *= 0.975 + 0.03 * smoothstep(0.40, 0.60, fract(y * 0.5));   // clean ashlar stone courses
   }
-  // Soften exposed blank party walls (e.g. Soho side gables) with subtle brick/ashlar courses so they never read as flat slabs
+  // Exposed blank party walls (e.g. Soho side gables): subtle brick string courses & recessed blind arches so they never read as flat slabs
   if (blank > 0.5 && wall > 0.5) {
-    float course = step(0.92, fract(y / 3.5)) * 0.08;
-    float band = 0.96 + 0.06 * sin(y * 1.8) * (1.0 - aa);
-    wallC *= (1.0 - course) * band;
+    float course = step(0.92, fract(y / 3.5)) * 0.09;
+    float band = 0.96 + 0.05 * sin(y * 1.8) * (1.0 - aa);
+    float bx = abs(fract(u / 3.6) - 0.5), by = fract(y / 3.5);
+    float blindArch = (1.0 - smoothstep(0.24, 0.27, bx)) * step(0.20, by) * (1.0 - smoothstep(0.72, 0.78, by)) * step(0.95, step(uStyle, 0.5));
+    wallC *= (1.0 - course) * band * (1.0 - blindArch * 0.10 * (1.0 - aa * 0.5));
   }
   win *= wall * (1.0 - blank); frame *= wall * (1.0 - blank);
   // cornice: a pale band and a dark shadow line just under each roofline
@@ -1073,12 +1075,15 @@ await (async function buildCity() {
           from = ok ? to + 3 : null; } } }
   }
   const slateMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughnessMap: surf.rough('slate'), roughness: 1.0, side: THREE.DoubleSide });
-  slateMat.onBeforeCompile = sh => { sh.uniforms.uSlate = { value: surf.pic('slate') }; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSl;').replace('#include <project_vertex>', '#include <project_vertex>\nvSl = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSl; uniform sampler2D uSlate;').replace('#include <color_fragment>', `#include <color_fragment>
+  slateMat.onBeforeCompile = sh => { sh.uniforms.uSlate = { value: surf.pic('slate') }; sh.uniforms.uSoft = styleU; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSl;').replace('#include <project_vertex>', '#include <project_vertex>\nvSl = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSl; uniform sampler2D uSlate; uniform float uSoft;').replace('#include <color_fragment>', `#include <color_fragment>
 { vec3 fn = normalize(cross(dFdx(vSl), dFdy(vSl))); vec2 al = normalize(vec2(fn.z, -fn.x) + vec2(1e-5));
-  vec2 ruv = vec2(dot(vSl.xz, al), vSl.y / max(length(fn.xz), 0.35)) / ${surf.size('slate').toFixed(1)};
-  diffuseColor.rgb *= texture2D(uSlate, ruv).rgb / ${surf.mean('slate')};
-  float blot = fract(sin(dot(floor(vSl.xz * 0.7), vec2(41.3, 17.7))) * 9631.7); diffuseColor.rgb *= 0.96 + 0.08 * blot; }`); };
+  float sAlong = dot(vSl.xz, al);
+  vec2 ruv = vec2(sAlong, vSl.y / max(length(fn.xz), 0.35)) / ${surf.size('slate').toFixed(1)};
+  vec3 photoSl = diffuseColor.rgb * texture2D(uSlate, ruv).rgb / ${surf.mean('slate')};
+  float seam = smoothstep(0.90, 0.98, fract(sAlong * 0.55));
+  vec3 gouacheSl = mix(vec3(0.32, 0.38, 0.46), vec3(0.42, 0.49, 0.57), smoothstep(0.15, 0.85, fract(vSl.y * 0.35)) * 0.45 + 0.35) * (1.0 - seam * 0.08);
+  diffuseColor.rgb = mix(photoSl * (0.96 + 0.08 * fract(sin(dot(floor(vSl.xz * 0.7), vec2(41.3, 17.7))) * 9631.7)), gouacheSl, uSoft * 0.92); }`); };
   const mats = [0, 1, 2].map(s => facadeMaterial(s));
   const roofMats = [new THREE.MeshStandardMaterial({ color: 0x77746d, roughness: 0.95 }), new THREE.MeshStandardMaterial({ color: 0xb4b2a9, roughness: 0.95 }), new THREE.MeshStandardMaterial({ color: 0x74767a, roughness: 0.9 })];
   // flat roofs: sheets of lead and felt with raised seams, patches and standing-water stains
@@ -1212,7 +1217,7 @@ const applyWorldUV = (mat, scale = 3.2, softenStone = false) => {
       .replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 wpM = modelMatrix * vec4(transformed, 1.0); vWPosM = wpM.xyz; vWNrmM = normalize(mat3(modelMatrix) * objectNormal); }');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + LAMP_DECL + 'varying vec3 vWPosM; varying vec3 vWNrmM;')
-      .replace('#include <map_fragment>', '#include <map_fragment>' + (softenStone ? '\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.72, 0.64), 0.56);' : ''))
+      .replace('#include <map_fragment>', '#include <map_fragment>' + (softenStone ? '\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.79, 0.75, 0.67), 0.80);' : ''))
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + LAMP_EVAL('vWPosM', 'vWNrmM'));
   };
   wetMats.push(mat);
@@ -1220,7 +1225,8 @@ const applyWorldUV = (mat, scale = 3.2, softenStone = false) => {
 };
 const M_STONE = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('ashlar'), normalMap: surf.pic('ashlar_n'), roughnessMap: surf.rough('ashlar'), color: surf.tint('ashlar', new THREE.Color(0xeae0cc)), roughness: 1.0, normalScale: new THREE.Vector2(0.24, 0.24) }), 3.6, true);
 const M_STONE2 = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('ashlar'), normalMap: surf.pic('ashlar_n'), roughnessMap: surf.rough('ashlar'), color: surf.tint('ashlar', new THREE.Color(0xddd0b8)), roughness: 1.0, normalScale: new THREE.Vector2(0.26, 0.26) }), 3.6, true);
-const M_SLATE = new THREE.MeshStandardMaterial({ map: surf.pic('slate', 0.3, 0.3), normalMap: surf.pic('slate_n', 0.3, 0.3), roughnessMap: surf.rough('slate', 0.3, 0.3), color: 0x647482, roughness: 1.0, normalScale: new THREE.Vector2(0.55, 0.55) }); softNormals.push(M_SLATE);
+const M_SLATE = new THREE.MeshStandardMaterial({ map: surf.pic('slate', 0.3, 0.3), normalMap: surf.pic('slate_n', 0.3, 0.3), roughnessMap: surf.rough('slate', 0.3, 0.3), color: 0x627384, roughness: 1.0, normalScale: new THREE.Vector2(0.55, 0.55) }); softNormals.push(M_SLATE);
+M_SLATE.onBeforeCompile = sh => { sh.uniforms.uSoft = styleU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSoft;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.24, 0.31), uSoft * 0.90);'); };
 const M_GOLD = std(0xd8b04a, { metalness: 0.9, roughness: 0.3 }), M_WHITE = std(0xf4f2ec), M_BRONZE = std(0x3a3b33, { metalness: 0.5, roughness: 0.5 });
 const M_GRANITE = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('pave'), normalMap: surf.pic('pave_n'), roughnessMap: surf.rough('pave'), color: surf.tint('pave', new THREE.Color(0xa7a49c)), roughness: 1.0, normalScale: new THREE.Vector2(0.45, 0.45) }), 2.8);
 function add(parent, geo, mat, x, y, z, sh = true) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = sh; m.receiveShadow = true; parent.add(m); return m; }
@@ -1723,7 +1729,7 @@ waters.forEach(w => { if (w.y === data.th) return; const m = new THREE.Mesh(shap
   for (let i = scene.children.length - 1; i >= 0; i--) { const o = scene.children[i]; if (!o.isMesh || o.material !== waterMat || o === water || o === mesh) continue; scene.remove(o); o.geometry.dispose(); }
 } }
 // stone river walls from below the waterline up to the street, with a parapet along the Thames
-const riverStone = () => new THREE.MeshStandardMaterial({ map: surf.pic('river', 2, 1), normalMap: surf.pic('river_n', 2, 1), color: surf.tint('river', new THREE.Color().setRGB(0.4, 0.35, 0.28)), vertexColors: true, roughness: 0.92, side: THREE.DoubleSide });
+const riverStone = () => { const m = new THREE.MeshStandardMaterial({ map: surf.pic('river', 2, 1), normalMap: surf.pic('river_n', 2, 1), color: surf.tint('river', new THREE.Color().setRGB(0.46, 0.42, 0.36)), vertexColors: true, roughness: 0.90, side: THREE.DoubleSide }); softNormals.push(m); m.onBeforeCompile = sh => { sh.uniforms.uSoft = styleU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSoft;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.52, 0.49, 0.43), uSoft * 0.78);'); }; return m; };
 const quadPush = (O, a, b, c, d, ua, ub, uc, ud, col) => { for (const [v, u] of [[a, ua], [b, ub], [c, uc], [c, uc], [b, ub], [d, ud]]) { O.p.push(...v); O.u.push(...u); O.c.push(col, col, col); } };
 const soup = (O, mat, noSplit = true) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(O.p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(O.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(O.c, 3)); g.computeVertexNormals(); g.userData.noSplit = noSplit; const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; scene.add(m); return m; };
 (function riverWalls() {
@@ -1762,7 +1768,7 @@ const soup = (O, mat, noSplit = true) => { const g = new THREE.BufferGeometry();
     const SPAN = 34;
     for (let i = first; i <= last; i++) { const { p, q, cx, cz, over, g, clear, r0, r1, tx, tz, nx, nz } = subs[i];
       if (clear < 0.3 && i !== first && i !== last && Math.floor(r0 / SPAN) === Math.floor(r1 / SPAN)) continue;
-      const col = B.rail ? 0x6d6f72 : over && Math.abs(cz - 49) < 90 && cx > 430 ? 0x5e8e6c : over && cz > 600 ? 0xa4463c : over ? 0xb6b2a6 : 0xa9a291;
+      const col = B.rail ? 0x6d6f72 : over && Math.abs(cz - 49) < 90 && cx > 430 ? 0x456e56 : over && cz > 600 ? 0xa4463c : over ? 0xb6b2a6 : 0xa9a291;
       const O = groups.get(col) || (groups.set(col, { p: [], u: [], c: [] }), groups.get(col));
       const depth = r => Math.max(0.35, !over ? clear + 0.5 : Math.min(Math.max(clear - 0.35, 0.4), 0.8 + (Math.max(clear, 1.1) - 1.1) * Math.pow(Math.abs(((r / SPAN) % 1) * 2 - 1), 4)));
       const V = (v, off, dy) => [v[0] + nx * off, v[1] + dy, v[2] + nz * off];
@@ -1775,8 +1781,8 @@ const soup = (O, mat, noSplit = true) => { const g = new THREE.BufferGeometry();
         if (rail) { quadPush(O, V(p, side * hw, 0.85), V(q, side * hw, 0.85), V(p, side * hw, rail + 0.12), V(q, side * hw, rail + 0.12), [0, 0], [1, 0], [0, 1], [1, 1], 1.15);
           quadPush(O, V(p, side * hw, 0.15), V([p[0] + tx * 0.22, p[1], p[2] + tz * 0.22], side * hw, 0.15), V(p, side * hw, 0.9), V([p[0] + tx * 0.22, p[1], p[2] + tz * 0.22], side * hw, 0.9), [0, 0], [1, 0], [0, 1], [1, 1], 0.9);
           quadPush(O, V([p[0] + tx * 1.5, p[1], p[2] + tz * 1.5], side * hw, 0.15), V([p[0] + tx * 1.72, p[1], p[2] + tz * 1.72], side * hw, 0.15), V([p[0] + tx * 1.5, p[1], p[2] + tz * 1.5], side * hw, 0.9), V([p[0] + tx * 1.72, p[1], p[2] + tz * 1.72], side * hw, 0.9), [0, 0], [1, 0], [0, 1], [1, 1], 0.9); } }
-      if (over && Math.floor(r0 / SPAN) !== Math.floor(r1 / SPAN)) {       // pier with a pointed cutwater
-        const y0 = g - 2, y1 = p[1] - 0.9, w2 = hw + 0.3, T = 1.9, c4 = (o, f) => [p[0] + nx * o + tx * f, p[2] + nz * o + tz * f];
+      if (over && Math.floor(r0 / SPAN) !== Math.floor(r1 / SPAN)) {       // pier with a pointed cutwater proud of the iron arch
+        const y0 = g - 2, y1 = p[1] + 0.12, w2 = hw + 0.58, T = 2.0, c4 = (o, f) => [p[0] + nx * o + tx * f, p[2] + nz * o + tz * f];
         const ring = [c4(-w2, -T), c4(w2, -T), c4(w2 + 2.2, 0), c4(w2, T), c4(-w2, T), c4(-w2 - 2.2, 0)];
         ring.forEach((c, j) => { const d = ring[(j + 1) % 6]; quadPush(stone, [c[0], y0, c[1]], [d[0], y0, d[1]], [c[0], y1, c[1]], [d[0], y1, d[1]], [0, y0 / 2], [1, y0 / 2], [0, y1 / 2], [1, y1 / 2], 0.85); }); }
     }
@@ -2033,20 +2039,19 @@ await (async function buildStreet() {
     { lobes: [[0, 6.2, 0, 1.7], [0.5, 4.7, 0.3, 1.25], [-0.4, 7.7, -0.2, 1.45], [0.2, 9.2, 0.1, 1.1], [-0.6, 5.4, -0.5, 1.15], [0.2, 10.4, 0, 0.75]], cy: 5.8, ty: 1.15, girth: 0.62, card: 0.8, leaf: 2, bark: [0.32, 0.31, 0.27], hue: [0.21, 0.05, 0.34, 0.28] }];
   const LEAF_SHADER = sh => { Object.assign(sh.uniforms, { uNight: facadeUniforms.uNight });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTreeP; varying vec3 vTreeN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTreeP = position; vTreeN = normal;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight; varying vec3 vTreeP; varying vec3 vTreeN; float th_(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight; varying vec3 vTreeP; varying vec3 vTreeN;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-{ // Stylized 3-step Illustrated London gouache foliage shading (zero blobs, zero alpha-cutout fringe)
-  vec3 qp = vTreeP * 1.55;
-  float dab = th_(floor(qp)) * 0.55 + th_(floor(qp * 2.1 + 3.7)) * 0.45;
-  float v = clamp(smoothstep(-0.35, 0.85, vTreeN.y) * 0.55 + dab * 0.45, 0.0, 1.0);
-  vec3 band = v < 0.36 ? vec3(0.72, 0.80, 0.78) : v < 0.68 ? vec3(0.98, 1.00, 0.94) : vec3(1.20, 1.18, 0.96);
+{ // Smooth 3-step Illustrated London gouache foliage shading (curved brush dappling, zero blocky facets)
+  float dab = 0.5 + 0.28 * sin(vTreeP.x * 1.4 + vTreeP.z * 1.2) + 0.22 * cos(vTreeP.y * 1.7 - vTreeP.x * 0.9);
+  float v = clamp(smoothstep(-0.42, 0.88, vTreeN.y) * 0.78 + dab * 0.22, 0.0, 1.0);
+  vec3 band = v < 0.34 ? vec3(0.74, 0.82, 0.80) : v < 0.68 ? vec3(0.98, 1.01, 0.95) : vec3(1.18, 1.16, 0.96);
   diffuseColor.rgb *= band; }`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += mix(diffuseColor.rgb * 0.08, vec3(0.018, 0.028, 0.036), uNight);'); };
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += mix(diffuseColor.rgb * 0.10, vec3(0.022, 0.032, 0.042), uNight);'); };
   // Mottled London plane-tree gouache camouflage bark (cream, taupe & soft olive patches)
   const planeBarkTex = canvasTex(128, (g, S) => {
-    g.fillStyle = '#736a5e'; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#807668'; g.fillRect(0, 0, S, S);
     for (let i = 0; i < 48; i++) {
-      g.fillStyle = ['#9f9684', '#5c554b', '#878172', '#646658'][i % 4];
+      g.fillStyle = ['#aba290', '#686055', '#968f7f', '#727465'][i % 4];
       g.beginPath(); g.ellipse(rand() * S, rand() * S, 6 + rand() * 14, 10 + rand() * 26, (rand() - 0.5) * 0.4, 0, TAU); g.fill();
     }
   }, 1);
@@ -2054,25 +2059,27 @@ await (async function buildStreet() {
   const KINDS = SHAPES.map(({ lobes: LOBES, cy, ty, girth = 1, card, leaf, bark, hue }) => {
     const leafMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.20 });
     leafMat.onBeforeCompile = LEAF_SHADER;
-    const barkMat = new THREE.MeshStandardMaterial({ map: planeBarkTex, color: new THREE.Color().setRGB(...bark).lerp(new THREE.Color(0xc2baa8), 0.35), roughness: 0.94, metalness: 0.0 });
-    // Efficient sculpted gouache foliage crowns: detail=1 near / detail=0 far (cuts ~4M triangles while staying crisp & smooth).
+    const barkMat = new THREE.MeshStandardMaterial({ map: planeBarkTex, color: new THREE.Color().setRGB(...bark).lerp(new THREE.Color(0xc8c0b0), 0.45), roughness: 0.94, metalness: 0.0 });
+    // Gently lift bark ambient floor at night so London plane trunks read as mottled taupe bark instead of black cutouts
+    barkMat.onBeforeCompile = sh => { sh.uniforms.uNight = facadeUniforms.uNight; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * mix(0.06, 0.22, uNight);'); };
+    // Smooth rounded gouache foliage crowns using indexed SphereGeometry lobes (actually FEWER triangles than 5x Ico(1)!)
     const buildCrown = (detail) => {
       const P = [], N = [], C = [], v = new THREE.Vector3(), n = new THREE.Vector3();
-      const baseTop = new THREE.Color(0xf8fae9), baseBot = new THREE.Color(0x6c7c6a), colTmp = new THREE.Color();
+      const baseTop = new THREE.Color(0xf8fae9), baseBot = new THREE.Color(0x6e7f6d), colTmp = new THREE.Color();
       for (const [lx, ly, lz, R] of LOBES) {
         const sub = detail > 0
-          ? [[0, 0, 0, 0.72], [R * 0.40, R * 0.16, R * 0.14, 0.48], [-R * 0.38, R * 0.06, -R * 0.20, 0.46], [R * 0.12, R * 0.34, -R * 0.22, 0.42], [-R * 0.14, -R * 0.16, R * 0.34, 0.44]]
-          : [[0, 0, 0, 0.84], [R * 0.34, R * 0.10, R * 0.12, 0.50]];
+          ? [[0, 0, 0, 0.80], [R * 0.36, R * 0.14, R * 0.16, 0.56]]
+          : [[0, 0, 0, 0.88]];
         for (const [ox, oy, oz, sc] of sub) {
-          const g0 = new THREE.IcosahedronGeometry(R * sc, detail > 0 ? 1 : 0);
+          const g0 = detail > 0 ? new THREE.SphereGeometry(R * sc, 12, 8) : new THREE.IcosahedronGeometry(R * sc, 0);
           const nn = g0.toNonIndexed(), np = nn.attributes.position;
           for (let i = 0; i < np.count; i++) {
             v.fromBufferAttribute(np, i);
-            const lump = 1.0 + 0.09 * Math.sin(v.x * 2.5 + lx + ox) * Math.cos(v.z * 2.8 + lz + oz) + 0.06 * Math.sin(v.y * 3.1 + ly + oy);
-            v.multiplyScalar(lump); v.y *= 0.85;
+            const lump = 1.0 + 0.06 * Math.sin(v.x * 2.1 + lx + ox) * Math.cos(v.z * 2.3 + lz + oz) + 0.04 * Math.sin(v.y * 2.6 + ly + oy);
+            v.multiplyScalar(lump); v.y *= 0.86;
             const wx = v.x + lx + ox, wy = v.y + ly + oy, wz = v.z + lz + oz;
             P.push(wx, wy, wz);
-            n.set(v.x, v.y, v.z).normalize().multiplyScalar(0.55).add(new THREE.Vector3(wx, (wy - cy) * 1.4, wz).normalize().multiplyScalar(0.45)).normalize();
+            n.set(v.x, v.y * 1.15, v.z).normalize().multiplyScalar(0.68).add(new THREE.Vector3(wx, (wy - cy) * 1.3, wz).normalize().multiplyScalar(0.32)).normalize();
             N.push(n.x, n.y, n.z);
             const ht = clamp((wy - (cy - 2.6)) / 6.2, 0, 1);
             colTmp.copy(baseBot).lerp(baseTop, ht * ht * (3 - 2 * ht));
@@ -2484,7 +2491,7 @@ await breathe(78, 'Carving stonework');
   { const b = find('Palace of Westminster'); if (b) { const g = group(423, 210); g.position.y = b.base; sites.central = { x: 423, y: b.base, z: 210 };
     add(g, new THREE.CylinderGeometry(10, 11, 18, 8), sand, 0, 38, 0); for (let i = 0; i < 8; i++) { const a = (i + 0.5) / 8 * TAU; turret(g, Math.cos(a) * 10.6, Math.sin(a) * 10.6, 30, 51, 0.9, sand, sand); }
     add(g, new THREE.CylinderGeometry(6, 7, 13, 8), sand, 0, 53.5, 0); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; box(g, 1.5, 8, 1.5, dark, Math.cos(a) * 5.7, 53.5, Math.sin(a) * 5.7); }
-    spire(g, 4.9, 24, M_SLATE, 0, 60, 0); add(g, new THREE.SphereGeometry(0.8, 10, 8), M_GOLD, 0, 84.5, 0); } }
+    spire(g, 6.2, 30.8, M_SLATE, 0, 60, 0); add(g, new THREE.SphereGeometry(0.85, 10, 8), M_GOLD, 0, 91.2, 0); } }
   // Westminster Abbey: the two square west towers
   { const b = find('Westminster Abbey'); if (b) for (const [x, z] of [[165, 193], [163, 213]]) { const g = group(x, z, -footprintAngle(b)); g.position.y = b.base; sites.abbey.push({ x, y: b.base, z, ry: g.rotation.y });
     box(g, 11, 62, 11, pale, 0, 31, 0); box(g, 12.2, 1, 12.2, sand, 0, 43, 0); box(g, 12.2, 1.2, 12.2, sand, 0, 62.4, 0);
@@ -3202,13 +3209,13 @@ float rh(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); retur
     float pend2 = exp(-pow(length((su - vec2(0.50, 0.84)) * vec2(1.0, 1.3)), 2.0) * 85.0);
     float pend3 = exp(-pow(length((su - vec2(0.74, 0.84)) * vec2(1.0, 1.3)), 2.0) * 85.0);
     float cord = step(0.84, su.y) * (step(abs(su.x - 0.26), 0.008) + step(abs(su.x - 0.50), 0.008) + step(abs(su.x - 0.74), 0.008));
-    cPaint = mix(vec3(0.26, 0.19, 0.14), vec3(0.48, 0.35, 0.23), su.y * 0.75 + 0.15);
-    cPaint = mix(cPaint, bottleColRGB, bottleRow * isBack * 0.85);
-    cPaint = mix(cPaint, vec3(0.16, 0.11, 0.08), shelfLine * 0.85);
-    cPaint = mix(cPaint, vec3(0.11, 0.09, 0.08), counter * 0.92);
-    cPaint = mix(cPaint, vec3(0.56, 0.44, 0.28), counterTop * 0.82);
-    cPaint = mix(cPaint, vec3(0.08, 0.07, 0.06), min(cord, 1.0));
-    cPaint += vec3(0.95, 0.74, 0.38) * (pend1 + pend2 + pend3) * 0.95;
+    cPaint = mix(vec3(0.20, 0.14, 0.10), vec3(0.38, 0.27, 0.18), su.y * 0.72 + 0.12);
+    cPaint = mix(cPaint, bottleColRGB, bottleRow * isBack * 0.90);
+    cPaint = mix(cPaint, vec3(0.11, 0.08, 0.06), shelfLine * 0.92);
+    cPaint = mix(cPaint, vec3(0.08, 0.06, 0.05), counter * 0.96);
+    cPaint = mix(cPaint, vec3(0.50, 0.37, 0.22), counterTop * 0.88);
+    cPaint = mix(cPaint, vec3(0.06, 0.05, 0.04), min(cord, 1.0));
+    cPaint += vec3(0.95, 0.74, 0.38) * (pend1 + pend2 + pend3) * 0.90;
   } else {
     vec2 ru = clamp(roomUv, 0.0, 1.0);
     float blind = step(k, 0.34) * step(0.42 + 0.35 * k2, ru.y);
@@ -3550,24 +3557,23 @@ for (const c of cellMap(arches, a => [a.x, a.z], 120)) addLazy(c.x, c.z, 60, 230
     for (const w of list) { const { b, y0, y1, tx, tz, nx, nz } = w, g = b.base, lit = '#' + c.set(b.col).lerp(new THREE.Color(0xefe4c6), 0.12).getHexString(), deep = '#' + c.set(b.col).multiplyScalar(0.90).getHexString();
       const box = (u, y, out, ww, h, d, hex) => { const p = at(w, u, out); D.box(p[0], g + y, p[1], tx, tz, nx, nz, ww, h, d, hex); };
       const mid = (w.lo + w.hi) / 2, bot = y0 < 0.1 ? -2 : y0;
-      for (let k = Math.ceil((w.lo + 0.15) / 2.4); k * 2.4 <= w.hi - 0.15; k++) { const u = k * 2.4, big = k % 3 === 0, d = big ? 1.15 : 0.62, split = bot + (y1 - bot) * 0.6;
-        box(u, (bot + split) / 2, 0, big ? 0.52 : 0.32, split - bot, d, lit); box(u, (split + y1) / 2, 0, big ? 0.4 : 0.24, y1 - split, d * 0.62, lit);
-        box(u, split + 0.14, 0, big ? 0.68 : 0.46, 0.28, d + 0.16, deep);
-        if (y1 > 8 && big) { box(u, y1 + 0.75, 0.05, 0.48, 1.5, 0.48, lit); const p = at(w, u, 0.05), r = 0.36, h = 2.0, tip = [p[0], g + y1 + 1.5 + h, p[1]], q = [[-r, -r], [r, -r], [r, r], [-r, r]].map(([i, j]) => [p[0] + tx * i + nx * j, g + y1 + 1.5, p[1] + tz * i + nz * j]); for (let i = 0; i < 4; i++) D.quad(q[i], q[(i + 1) % 4], tip, tip, deep); } }
-      for (let y = 7.4; y < y1 - 1.2; y += 7) if (y > y0 + 0.4) { box(mid, y, 0, w.L, 0.32, 0.5, lit); box(mid, y - 0.34, 0, w.L, 0.22, 0.22, deep); }
-      box(mid, y1 - 0.75, 0, w.L, 0.36, 0.62, lit);
-      if (y0 < 0.1) box(mid, 0.7, 0, w.L, 1.4, 0.55, deep);
+      for (let k = Math.ceil((w.lo + 0.15) / 2.4); k * 2.4 <= w.hi - 0.15; k++) { const u = k * 2.4, big = k % 3 === 0, d = big ? 1.15 : 0.72, split = bot + (y1 - bot) * 0.6;
+        box(u, (bot + split) / 2, 0.08, big ? 0.68 : 0.44, split - bot, d, lit); box(u, (split + y1) / 2, 0.08, big ? 0.54 : 0.36, y1 - split, d * 0.66, lit);
+        box(u, split + 0.14, 0.08, big ? 0.82 : 0.58, 0.32, d + 0.18, deep);
+        if (y1 > 8 && big) { box(u, y1 + 0.85, 0.08, 0.58, 1.7, 0.58, lit); const p = at(w, u, 0.08), r = 0.42, h = 2.2, tip = [p[0], g + y1 + 1.7 + h, p[1]], q = [[-r, -r], [r, -r], [r, r], [-r, r]].map(([i, j]) => [p[0] + tx * i + nx * j, g + y1 + 1.7, p[1] + tz * i + nz * j]); for (let i = 0; i < 4; i++) D.quad(q[i], q[(i + 1) % 4], tip, tip, deep); } }
+      for (let y = 7.4; y < y1 - 1.2; y += 7) if (y > y0 + 0.4) { box(mid, y, 0.06, w.L, 0.38, 0.54, lit); box(mid, y - 0.36, 0.06, w.L, 0.24, 0.24, deep); }
+      box(mid, y1 - 0.75, 0.06, w.L, 0.42, 0.66, lit);
+      if (y0 < 0.1) box(mid, 0.7, 0.06, w.L, 1.4, 0.58, deep);
       // Clean solid coping parapet across river distance (prevents 0.8 m merlon moire confetti)
-      box(mid, y1 + 0.36, -0.02, w.L, 0.72, 0.38, lit);
+      box(mid, y1 + 0.40, 0.02, w.L, 0.80, 0.44, lit);
       // a steep slate roof rising behind the battlements, only where there is room for it
       if (y1 > 11 && w.L > 6) { const run = 3.2, rise = 3.8, u0 = w.lo + 0.9, u1 = w.hi - 0.9, A = at(w, u0, -0.55), B = at(w, u1, -0.55), C = at(w, u1 - 0.8, -run), E = at(w, u0 + 0.8, -run);
         if (pip(w.poly, C[0], C[1]) && pip(w.poly, E[0], E[1])) { const yl = g + y1 + 0.05, yh = g + y1 + rise;
-          D.quad([A[0], yl, A[1]], [B[0], yl, B[1]], [C[0], yh, C[1]], [E[0], yh, E[1]], '#58666e');
-          D.quad([A[0], yl, A[1]], [E[0], yh, E[1]], [E[0], yl, E[1]], [A[0], yl, A[1]], '#47535a'); D.quad([B[0], yl, B[1]], [C[0], yh, C[1]], [C[0], yl, C[1]], [B[0], yl, B[1]], '#47535a');
-          D.quad([E[0], yl, E[1]], [C[0], yl, C[1]], [C[0], yh, C[1]], [E[0], yh, E[1]], '#4c585f');
-          for (let u = u0 + 1.1; u < u1 - 0.9; u += 0.9) box(u, y1 + rise + 0.28, -run, 0.12, 0.56, 0.12, '#b79a52');
-          box((u0 + u1) / 2, y1 + rise + 0.08, -run, u1 - u0 - 1.6, 0.18, 0.24, '#8f8a72');
-          for (let u = u0 + 3.6; u < u1 - 3; u += 7.2) { box(u, y1 + 1.5, -1.25, 0.9, 1.5, 0.9, lit); box(u, y1 + 2.45, -1.25, 1.05, 0.4, 1.05, '#47535a'); box(u, y1 + 1.45, -0.78, 0.44, 0.9, 0.06, '#2a3138'); } } } }
+          D.quad([A[0], yl, A[1]], [B[0], yl, B[1]], [C[0], yh, C[1]], [E[0], yh, E[1]], '#586a7a');
+          D.quad([A[0], yl, A[1]], [E[0], yh, E[1]], [E[0], yl, E[1]], [A[0], yl, A[1]], '#485866'); D.quad([B[0], yl, B[1]], [C[0], yh, C[1]], [C[0], yl, C[1]], [B[0], yl, B[1]], '#485866');
+          D.quad([E[0], yl, E[1]], [C[0], yl, C[1]], [C[0], yh, C[1]], [E[0], yh, E[1]], '#4e5f6e');
+          box((u0 + u1) / 2, y1 + rise + 0.14, -run, u1 - u0 - 1.6, 0.28, 0.28, '#b79a52');
+          for (let u = u0 + 3.6; u < u1 - 3; u += 7.2) { box(u, y1 + 1.5, -1.25, 0.9, 1.5, 0.9, lit); box(u, y1 + 2.45, -1.25, 1.05, 0.4, 1.05, '#485866'); box(u, y1 + 1.45, -0.78, 0.44, 0.9, 0.06, '#2a3138'); } } } }
     return finish(D);
   }
   // up close: a traceried window over every painted one, gablets on the buttresses and crocketed pinnacles above
@@ -4945,7 +4951,7 @@ const rainMesh = (() => { const N = 9500, P = new Float32Array(N * 6), E = new F
   for (let i = 0; i < N; i++) { const x = rand() * 52, y = rand() * 28, z = rand() * 52; P.set([x, y, z, x, y, z], i * 6); E[i * 2 + 1] = 1; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('aEnd', new THREE.BufferAttribute(E, 1));
   const m = new THREE.LineSegments(g, new THREE.ShaderMaterial({ uniforms: Object.assign({}, rainU, lampPool), transparent: true, depthWrite: false,
-    vertexShader: LAMP_DECL + 'uniform float uTime; uniform vec3 uCam; attribute float aEnd; varying float vA; varying vec3 vCol; void main(){ vec3 p = position; float speed = 22.0 + fract(position.x * 7.13) * 8.0; p.y = mod(position.y - uTime * speed, 28.0) - 10.0 + uCam.y; p.x = mod(position.x - uCam.x, 52.0) - 26.0 + uCam.x; p.z = mod(position.z - uCam.z, 52.0) - 26.0 + uCam.z; p.y += aEnd * 0.56; p.x += aEnd * 0.05; float lit = 0.0; for (int li = 0; li < MAX_LAMPS; li++) { float d = distance(p, uLamps[li].xyz); lit = max(lit, clamp(1.0 - d / 24.0, 0.0, 1.0)); } float baseA = mix(0.13, 0.10 + lit * 0.16, uLampNight); vA = (1.0 - aEnd * 0.78) * smoothstep(2.0, 5.5, distance(p, uCam)) * baseA; vCol = mix(vec3(0.72, 0.77, 0.82), mix(vec3(0.42, 0.52, 0.68), vec3(0.95, 0.76, 0.48), lit), uLampNight); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
+    vertexShader: LAMP_DECL + 'uniform float uTime; uniform vec3 uCam; attribute float aEnd; varying float vA; varying vec3 vCol; void main(){ vec3 p = position; float speed = 22.0 + fract(position.x * 7.13) * 8.0; p.y = mod(position.y - uTime * speed, 28.0) - 10.0 + uCam.y; p.x = mod(position.x - uCam.x, 52.0) - 26.0 + uCam.x; p.z = mod(position.z - uCam.z, 52.0) - 26.0 + uCam.z; p.y += aEnd * 0.48; p.x += aEnd * 0.04; float lit = 0.0; for (int li = 0; li < MAX_LAMPS; li++) { float d = distance(p, uLamps[li].xyz); lit = max(lit, clamp(1.0 - d / 24.0, 0.0, 1.0)); } float baseA = mix(0.11, 0.085 + lit * 0.13, uLampNight); vA = (1.0 - aEnd * 0.85) * smoothstep(2.4, 6.2, distance(p, uCam)) * baseA; vCol = mix(vec3(0.74, 0.79, 0.84), mix(vec3(0.46, 0.56, 0.72), vec3(0.95, 0.76, 0.48), lit), uLampNight); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
     fragmentShader: 'varying float vA; varying vec3 vCol; void main(){ gl_FragColor = vec4(vCol, vA); }' }));
   m.frustumCulled = false; m.visible = false; scene.add(m); return m; })();
 // Trafalgar Square fountain animated water jets & mist plumes

@@ -48,9 +48,9 @@ export function createDetailKit({ glassMat, wetMats, surf, lampPool = null, LAMP
   function surface(base, grain, bump, S = 1024, joints = false) {
     const n1 = noise2(S, S / 4), n2 = noise2(S, S / 24), n3 = noise2(S, 4), n4 = noise2(S, 1.6), streak = noise2(S, 6), H = new Float32Array(S * S);
     const make = () => { const c = document.createElement('canvas'); c.width = c.height = S; return c; }, col = make(), nor = make(), rou = make(), cd = new ImageData(S, S), nd = new ImageData(S, S), rd = new ImageData(S, S);
-    for (let k = 0; k < S * S; k++) { const a = n1[k], b = n2[k], c = n3[k], d = n4[k], run = Math.max(0, Math.min(1, (streak[(((k / S) | 0) >> 5) * S + k % S] - 0.55) * 2.4)) * 14, fleck = d > 0.8 ? -22 * grain : d < 0.15 ? 12 : 0, tone = (a - 0.5) * 20 + (b - 0.5) * 14 + (c - 0.5) * 10 * grain + fleck;
-      let cut = 0, shade = 0; if (joints) { const y = (k / S) | 0, x = k % S, ch = S / 6, row = Math.floor(y / ch), bw = S / 3, bx = (x + (row % 2) * bw / 2) % bw, e = Math.min(y % ch, ch - (y % ch), bx, bw - bx); if (e < S / 230) { cut = 1.3; shade = 30; } else if (e < S / 110) cut = 1.3 * (1 - (e - S / 230) / (S / 110 - S / 230)); else shade = (((row * 7 + Math.floor((x + (row % 2) * bw / 2) / bw) % 3 * 13) % 5) - 2) * 3; }
-      H[k] = b * 0.45 + c * 0.35 + d * 0.2 * grain - cut; cd.data.set([base[0] + tone - run - shade, base[1] + tone - run - shade, base[2] + tone * 0.95 - run - shade, 255], k * 4); const r = (0.82 + (c - 0.5) * 0.2) * 255; rd.data.set([r, r, r, 255], k * 4); }
+    for (let k = 0; k < S * S; k++) { const a = n1[k], b = n2[k], c = n3[k], d = n4[k], run = Math.max(0, Math.min(1, (streak[(((k / S) | 0) >> 5) * S + k % S] - 0.55) * 2.4)) * 5, fleck = d > 0.82 ? -5 * grain : d < 0.15 ? 4 : 0, tone = (a - 0.5) * 10 + (b - 0.5) * 6 + (c - 0.5) * 4 * grain + fleck;
+      let cut = 0, shade = 0; if (joints) { const y = (k / S) | 0, x = k % S, ch = S / 6, row = Math.floor(y / ch), bw = S / 3, bx = (x + (row % 2) * bw / 2) % bw, e = Math.min(y % ch, ch - (y % ch), bx, bw - bx); if (e < S / 230) { cut = 1.3; shade = 24; } else if (e < S / 110) cut = 1.3 * (1 - (e - S / 230) / (S / 110 - S / 230)); else shade = (((row * 7 + Math.floor((x + (row % 2) * bw / 2) / bw) % 3 * 13) % 5) - 2) * 2; }
+      H[k] = b * 0.45 + c * 0.35 + d * 0.2 * grain - cut; cd.data.set([base[0] + tone - run - shade, base[1] + tone - run - shade, base[2] + tone * 0.95 - run - shade, 255], k * 4); const r = (0.86 + (c - 0.5) * 0.10) * 255; rd.data.set([r, r, r, 255], k * 4); }
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const v = V3(-(H[y * S + (x + 1) % S] - H[y * S + (x + S - 1) % S]) * bump, (H[(y + 1) % S * S + x] - H[(y + S - 1) % S * S + x]) * bump, 1).normalize(); nd.data.set([(v.x * .5 + .5) * 255, (v.y * .5 + .5) * 255, (v.z * .5 + .5) * 255, 255], (y * S + x) * 4); }
     col.getContext('2d').putImageData(cd, 0, 0); nor.getContext('2d').putImageData(nd, 0, 0); rou.getContext('2d').putImageData(rd, 0, 0);
     const tex = (c, srgb) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
@@ -78,11 +78,11 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   { float along = vStone.x * 0.83 + vStone.z * 0.57;
     float patchy = sn_(vec2(along, vStone.y) * 0.19) * 0.65 + sn_(vec2(along, vStone.y) * 0.55) * 0.35;
     float streak = sn_(vec2(along * 2.6, vStone.y * 0.22)) * 0.7 + sn_(vec2(along * 6.5, vStone.y * 0.5)) * 0.3;
-    vec3 gouache = mix(vec3(0.76, 0.72, 0.64), vec3(0.86, 0.82, 0.73), smoothstep(0.2, 0.8, patchy));
+    vec3 gouache = mix(vec3(0.79, 0.75, 0.68), vec3(0.87, 0.83, 0.75), smoothstep(0.22, 0.78, patchy));
     float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-    diffuseColor.rgb = mix(diffuseColor.rgb, gouache * clamp(lum / 0.58, 0.82, 1.10), uSoft * 0.88);
-    diffuseColor.rgb *= mix(mix(vec3(0.80, 0.79, 0.77), vec3(1.03, 1.01, 0.98), smoothstep(0.22, 0.74, patchy)), vec3(1.0), uSoft * 0.84);
-    diffuseColor.rgb *= 1.0 - 0.34 * smoothstep(0.50, 0.86, streak) * (1.0 - uSoft * 0.90); }`);
+    diffuseColor.rgb = mix(diffuseColor.rgb, gouache * clamp(lum / 0.64, 0.92, 1.04), uSoft * 0.92);
+    diffuseColor.rgb *= mix(mix(vec3(0.80, 0.79, 0.77), vec3(1.03, 1.01, 0.98), smoothstep(0.22, 0.74, patchy)), vec3(1.0), uSoft * 0.90);
+    diffuseColor.rgb *= 1.0 - 0.34 * smoothstep(0.50, 0.86, streak) * (1.0 - uSoft * 0.94); }`);
     injectLamps(sh); };
     m.customProgramCacheKey = () => hasLamps ? 'worldstone-ls' : 'worldstone-s'; return m; }
   const photoStone = want => ({ map: surf.pic('river'), normalMap: surf.pic('river_n'), roughnessMap: surf.rough('river'), color: surf.tint('river', want) });
@@ -358,7 +358,7 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   const dormer = () => module('dormer', B => { box(B, M.trim, 0, 0, -0.12, 1.1, 1.42, 0.82, 0.015); box(B, soil, 0, 0, 0.3, 0.74, 0.98, 0.02); const t = new Map(); sashes(t, 0.76, 1.0, false); for (const [mat, list] of t) for (const g of list) { g.translate(0, -0.5, 0.33 - FRAME_Z); add(B, g, mat); }
     for (const e of [-1, 1]) box(B, M.trim, e * 0.47, -0.02, 0.33, 0.15, 1.2, 0.08, 0.015); sill(B, 0, false); run(B, M.trim, -0.62, 0.62, -0.62, 0.29, [[0, 0.07], [0.05, 0.12], [0.1, 0.12]]);
     prism(B, M.trim, [[-0.62, 0.7], [0.62, 0.7], [0, 1.12]], 0.14, 0.24); sweep(B, slateD, [[-0.72, 0.66], [0, 1.16], [0.72, 0.66]], [[0, 0], [0, 0.45], [0.09, 0.45], [0.09, 0]], -0.05); });
-  const areaRail = () => module('arearail', B => { box(B, M.granite, 0, 0.04, 0, 1.0, 0.1, 0.16, 0.015); for (const y of [0.2, 0.92]) box(B, M.iron, 0, y, 0, 1.0, 0.035, 0.035); for (let i = 0; i < 7; i++) { const x = -0.43 + i * 0.1433, g = new THREE.CylinderGeometry(0.011, 0.011, 0.98, 5); g.translate(x, 0.56, 0); add(B, g, M.iron); lathe(B, M.iron, x, 1.04, 0, [[0.011, 0], [0.026, 0.025], [0.011, 0.045], [0.03, 0.065], [0.001, 0.15]], 5); }
+  const areaRail = () => module('arearail', B => { box(B, M.granite, 0, 0.04, 0, 1.0, 0.1, 0.16, 0.015); for (const y of [0.2, 0.92]) box(B, M.iron, 0, y, 0, 1.0, 0.046, 0.046); for (let i = 0; i < 7; i++) { const x = -0.43 + i * 0.1433, g = new THREE.CylinderGeometry(0.018, 0.018, 0.98, 6); g.translate(x, 0.56, 0); add(B, g, M.iron); lathe(B, M.iron, x, 1.04, 0, [[0.018, 0], [0.032, 0.025], [0.018, 0.045], [0.034, 0.065], [0.001, 0.15]], 6); }
     lathe(B, M.iron, -0.5, 0.08, 0, [[0.045, 0], [0.032, 0.05], [0.032, 0.98], [0.05, 1.01], [0.027, 1.05], [0.052, 1.12], [0.001, 1.22]], 8); });
   const sconce = () => module('sconce', B => { box(B, M.iron, 0, -0.12, 0.14, 0.035, 0.035, 0.3); const t = new THREE.TorusGeometry(0.12, 0.012, 5, 12, PI / 2); t.rotateY(-PI / 2); t.rotateX(PI); t.translate(0, -0.12, 0.02); add(B, t, M.iron); lantern(B, 0, 0.14, 0.32, 0.55); });
 

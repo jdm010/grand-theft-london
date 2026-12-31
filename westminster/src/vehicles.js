@@ -164,7 +164,7 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
       const m = new THREE.MeshPhysicalMaterial({ map, roughnessMap: mr, metalnessMap: mr, roughness: mr ? 0.88 : 0.20, metalness: mr ? 1 : 0.48, color: 0xffffff, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.75 });
       const paintCol = new THREE.Color(colour), lum = paintCol.r * 0.2126 + paintCol.g * 0.7152 + paintCol.b * 0.0722;
       // gently lift dark body paints so night sky/lamp env reflections read instead of crushing to #000
-      if (lum < 0.036) { const lift = 0.036 - lum; paintCol.setRGB(paintCol.r + lift * 0.82, paintCol.g + lift * 0.94, paintCol.b + lift * 1.18); }
+      if (lum < 0.055) { const lift = 0.055 - lum; paintCol.setRGB(paintCol.r + lift * 0.82, paintCol.g + lift * 0.94, paintCol.b + lift * 1.18); }
       const paint = { value: paintCol };
       m.onBeforeCompile = sh => {
         sh.uniforms.uPaint = paint;
