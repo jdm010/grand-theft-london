@@ -234,11 +234,12 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(4500, 32, 16), new THREE.Sha
       float n = fbm(p), n2 = fbm(p + sunDir.xz * 0.16);
       float cover = mix(0.54, 0.30, uRain);
       float cl = smoothstep(cover, cover + 0.22, n) * smoothstep(0.015, 0.14, h);
-      vec3 cc = mix(vec3(0.66, 0.72, 0.82), vec3(1.12, 1.08, 1.02), clamp(0.6 + (n - n2) * 4.0, 0.0, 1.0));
-      cc = mix(cc, vec3(0.52, 0.56, 0.61), uRain);
-      cc = mix(vec3(0.09, 0.10, 0.17), cc, glow);
-      c = mix(c, cc, cl * mix(0.45, 0.94, glow));
-      c = mix(c, vec3(0.50, 0.55, 0.60) * mix(0.18, 1.0, glow), uRain * 0.7);
+      vec3 cc = mix(vec3(0.64, 0.70, 0.80), vec3(1.10, 1.07, 1.01), clamp(0.6 + (n - n2) * 4.0, 0.0, 1.0));
+      vec3 storm = mix(vec3(0.24, 0.28, 0.34), vec3(0.60, 0.64, 0.69), clamp(0.45 + (n - n2) * 3.8, 0.0, 1.0));
+      cc = mix(cc, storm, uRain);
+      cc = mix(mix(vec3(0.07, 0.10, 0.17), vec3(0.14, 0.18, 0.28), clamp(0.5 + (n - n2) * 3.5, 0.0, 1.0)), cc, glow);
+      c = mix(c, cc, cl * mix(0.62, 0.94, glow));
+      c = mix(c, mix(vec3(0.11, 0.15, 0.24), vec3(0.56, 0.61, 0.66), glow), uRain * mix(0.32, 0.12, smoothstep(0.02, 0.35, h)));
       // a few stars on clear nights
       vec3 q = floor(vD * 260.0); float st = step(0.9975, fract(sin(dot(q, vec3(12.99, 78.23, 37.72))) * 43758.5));
       c += st * (1.0 - glow) * (1.0 - cl) * (1.0 - uRain) * smoothstep(0.05, 0.3, h) * 0.55;
@@ -2411,12 +2412,22 @@ await breathe(78, 'Carving stonework');
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); return g; })();
   { const dm = new THREE.Object3D(); for (const c of cellMap(pins, q => [q[0], q[2]], 250)) { const im = new THREE.InstancedMesh(pinGeo, sand, c.list.length); c.list.forEach(([x, y, z, s], i) => { dm.position.set(x, y, z); dm.scale.setScalar(s); dm.updateMatrix(); im.setMatrixAt(i, dm.matrix); }); im.castShadow = true; im.computeBoundingSphere(); scene.add(im); culls.push({ o: im, x: c.x, z: c.z, range: 900 }); } }
 
-  // Victoria Tower: corner turrets, iron roof, flagpole and flag
+  const unionFlagMat = (() => {
+    const uc = document.createElement('canvas'); uc.width = 360; uc.height = 180; const ug = uc.getContext('2d');
+    ug.fillStyle = '#012169'; ug.fillRect(0, 0, 360, 180);
+    ug.strokeStyle = '#ffffff'; ug.lineWidth = 36; ug.beginPath(); ug.moveTo(0, 0); ug.lineTo(360, 180); ug.moveTo(360, 0); ug.lineTo(0, 180); ug.stroke();
+    ug.strokeStyle = '#c8102e'; ug.lineWidth = 14; ug.beginPath(); ug.moveTo(0, 0); ug.lineTo(360, 180); ug.moveTo(360, 0); ug.lineTo(0, 180); ug.stroke();
+    ug.fillStyle = '#ffffff'; ug.fillRect(0, 60, 360, 60); ug.fillRect(150, 0, 60, 180);
+    ug.fillStyle = '#c8102e'; ug.fillRect(0, 72, 360, 36); ug.fillRect(162, 0, 36, 180);
+    const ut = new THREE.CanvasTexture(uc); ut.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshStandardMaterial({ map: ut, side: THREE.DoubleSide, roughness: 0.82 });
+  })();
+  // Victoria Tower: corner turrets, iron roof, flagpole and Union Flag
   { const b = find('Victoria Tower'); if (b) { const cx = 376, cz = 328, g = group(cx, cz, -footprintAngle(b)); g.position.y = b.base;
     for (const [x, z] of [[-10.5, -10.5], [10.5, -10.5], [-10.5, 10.5], [10.5, 10.5]]) turret(g, x, z, 0, 88, 2.1, sand, M_SLATE);
     spire(g, 9, 9, M_SLATE, 0, 79, 0, 4).rotation.y = PI / 4; add(g, new THREE.CylinderGeometry(0.22, 0.3, 24, 8), dark, 0, 98, 0);
     sites.victoriaTower = { x: cx, y: b.base, z: cz, ry: g.rotation.y };
-    box(g, 9, 5.5, 0.15, std(0x1f3f8f), 4.7, 107, 0); box(g, 9.1, 1.1, 0.2, std(0xf2f2f2), 4.7, 107, 0); box(g, 1.3, 5.6, 0.2, std(0xf2f2f2), 4.7, 107, 0); box(g, 9.15, 0.5, 0.25, std(0xc8102e), 4.7, 107, 0); box(g, 0.65, 5.65, 0.25, std(0xc8102e), 4.7, 107, 0); } }
+    const vf = add(g, new THREE.PlaneGeometry(9.2, 4.8), unionFlagMat, 4.7, 107.2, 0, false); vf.userData.keep = true; } }
   // Central Tower of the Palace: the octagonal lantern and spire above the middle lobby
   { const b = find('Palace of Westminster'); if (b) { const g = group(423, 210); g.position.y = b.base; sites.central = { x: 423, y: b.base, z: 210 };
     add(g, new THREE.CylinderGeometry(10, 11, 18, 8), sand, 0, 38, 0); for (let i = 0; i < 8; i++) { const a = (i + 0.5) / 8 * TAU; turret(g, Math.cos(a) * 10.6, Math.sin(a) * 10.6, 30, 51, 0.9, sand, sand); }
@@ -3920,8 +3931,18 @@ await breathe(86, 'Scattering details');
     }
     const m = D.mesh(decorHideMat); if (!m) return []; m.castShadow = m.receiveShadow = true; scene.add(m); return [m];
   }
+  const whUnionMat = (() => {
+    const uc = document.createElement('canvas'); uc.width = 240; uc.height = 120; const ug = uc.getContext('2d');
+    ug.fillStyle = '#012169'; ug.fillRect(0, 0, 240, 120);
+    ug.strokeStyle = '#ffffff'; ug.lineWidth = 24; ug.beginPath(); ug.moveTo(0, 0); ug.lineTo(240, 120); ug.moveTo(240, 0); ug.lineTo(0, 120); ug.stroke();
+    ug.strokeStyle = '#c8102e'; ug.lineWidth = 10; ug.beginPath(); ug.moveTo(0, 0); ug.lineTo(240, 120); ug.moveTo(240, 0); ug.lineTo(0, 120); ug.stroke();
+    ug.fillStyle = '#ffffff'; ug.fillRect(0, 40, 240, 40); ug.fillRect(100, 0, 40, 120);
+    ug.fillStyle = '#c8102e'; ug.fillRect(0, 48, 240, 24); ug.fillRect(108, 0, 24, 120);
+    const ut = new THREE.CanvasTexture(uc); ut.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshStandardMaterial({ map: ut, side: THREE.DoubleSide, roughness: 0.85 });
+  })();
   function fine(list) {
-    const D = soupBuilder();
+    const D = soupBuilder(), flags = [];
     for (const w of list) { D.mark(w.b.id); const { L, y0, y1, base, top, door } = w, F = frame(w), nb = Math.max(1, bayCount(L, 3.3)), cw = L / nb, g = hAt((w.a[0] + w.c[0]) / 2, (w.a[1] + w.c[1]) / 2) - base;
       if (y0 < 0.1) {
         // rusticated ground floor: deep-jointed blocks on every pier, a keystone and fan over every opening
@@ -3940,10 +3961,12 @@ await breathe(86, 'Scattering details');
         F.B(D, s, y + 2.05, 0.28, 1.9, 3.2, 0.12, black); F.B(D, s, y + 2.05, 0.36, 0.05, 3.2, 0.05, '#2c2e31'); for (const e of [-1, 1]) { F.B(D, s + e * 0.16, y + 1.8, 0.38, 0.09, 0.09, 0.07, gold); column(D, F, s + e * 1.35, y + 0.45, y + 3.75, 0.2, 0.7);
           F.B(D, s + e * 2.15, y + 1.2, 1.05, 0.09, 2.4, 0.09, black); F.B(D, s + e * 2.15, y + 2.62, 1.05, 0.36, 0.46, 0.36, '#ffe3a0'); F.B(D, s + e * 2.15, y + 2.92, 1.05, 0.46, 0.14, 0.46, black); }
         F.B(D, s, y + 3.92, 0.55, 3.5, 0.34, 1.15, stone); pediment(D, F, s, y + 4.1, 3.6, 0.75, 0.05, 1.05, stone); }
-      if (door && top && y1 > 8) { const p = F.P(L / 2, base + y1, -1.5); F.B(D, L / 2, base + y1 + 3.6, -1.5, 0.12, 7.2, 0.12, '#e8e8e4');
-        const flag = (dy, dx, wd, ht, hex, o) => F.B(D, L / 2 + dx, base + y1 + dy, -1.5 + o, wd, ht, 0.04, hex); flag(6.3, 1.5, 2.9, 1.7, '#1f3b88', 0); flag(6.3, 1.5, 2.9, 0.46, '#f2f2f2', 0.015); flag(6.3, 1.5, 0.56, 1.7, '#f2f2f2', 0.015); flag(6.3, 1.5, 2.9, 0.26, '#c8102e', 0.03); flag(6.3, 1.5, 0.32, 1.7, '#c8102e', 0.03); }
+      if (door && top && y1 > 8) { const p = F.P(L / 2 + 1.55, base + y1 + 6.3, -1.5); F.B(D, L / 2, base + y1 + 3.6, -1.5, 0.12, 7.2, 0.12, '#e8e8e4');
+        const fm = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 1.6), whUnionMat);
+        fm.position.set(p[0], p[1], p[2]); fm.rotation.y = Math.atan2(w.nz, w.nx) - PI / 2; scene.add(fm); flags.push(fm); }
     }
-    const m = D.mesh(decorHideMat); if (!m) return []; m.castShadow = m.receiveShadow = true; scene.add(m); return [m];
+    const m = D.mesh(decorHideMat); if (m) { m.castShadow = m.receiveShadow = true; scene.add(m); }
+    return m ? [m, ...flags] : flags;
   }
   const rest = walls.filter(w => !w.b.hq);
   for (const c of cellMap(rest, w => [(w.a[0] + w.c[0]) / 2, (w.a[1] + w.c[1]) / 2], 90)) addLazy(c.x, c.z, 45, VIEW(460, 800), () => bold(c.list));
@@ -4249,7 +4272,7 @@ const motors = A.vehicles ? createVehicleKit(A.vehicles, { glass: carGlass, busP
 const MODEL = { sedan: 'sedan', 'sedan-sports': 'coupe', 'hatchback-sports': 'hatchback', suv: 'offroad', 'suv-luxury': 'suv', compact: 'compact', minivan: 'minivan', wagon: 'wagon', pickup: 'pickup', sports: 'sport', police: 'wagon' };
 const carProtos = {};
 const cc0HeadMat = new THREE.MeshStandardMaterial({ color: 0xf6f0e0, emissive: new THREE.Color().setRGB(1.2, 1.06, 0.78), emissiveIntensity: 0.3, roughness: 0.1, metalness: 0.2 });
-const cc0TailMat = new THREE.MeshStandardMaterial({ color: 0x3b0406, emissive: new THREE.Color().setRGB(0.95, 0.02, 0.015), emissiveIntensity: 0.22, roughness: 0.14, metalness: 0.15 });
+const cc0TailMat = new THREE.MeshStandardMaterial({ color: 0x3b0406, emissive: new THREE.Color().setRGB(0.78, 0.02, 0.015), emissiveIntensity: 0.18, roughness: 0.14, metalness: 0.15 });
 const cc0TaxiSignMat = new THREE.MeshStandardMaterial({ color: 0xffa61c, emissive: 0xff8c10, emissiveIntensity: 0.9, roughness: 0.35 });
 const cc0BeamTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); const gr = g.createRadialGradient(64, 10, 4, 64, 58, 62); gr.addColorStop(0, 'rgba(255,244,214,0.68)'); gr.addColorStop(0.42, 'rgba(255,238,196,0.22)'); gr.addColorStop(1, 'rgba(255,236,190,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
 const cc0BeamMat = new THREE.MeshBasicMaterial({ map: cc0BeamTex, color: 0xffebc0, transparent: true, opacity: 0.15, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
@@ -4266,13 +4289,14 @@ function cc0VehicleProto(type, srcObj, targetLen, taxiSign) {
   const box = new THREE.Box3().setFromObject(clone), sz = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
   // Add dual emissive headlights + flush taillights + optional glowing amber TAXI roof sign
   const hy = type === 'taxi' ? 0.39 : type === 'sedan-sports' ? 0.42 : type === 'delivery' ? 0.36 : 0.33;
-  const ty = type === 'taxi' ? 0.39 : type === 'sedan-sports' ? 0.46 : type === 'delivery' ? 0.34 : 0.29;
-  const th = type === 'van' ? 0.105 : type === 'delivery' ? 0.085 : 0.05;
-  const tw = type === 'van' || type === 'delivery' ? 0.052 : 0.07;
-  const tx = type === 'van' ? 0.355 : type === 'delivery' ? 0.34 : 0.32;
+  const ty = type === 'taxi' ? 0.39 : type === 'sedan-sports' ? 0.46 : type === 'delivery' ? 0.50 : 0.29;
+  const th = type === 'van' ? 0.105 : type === 'delivery' ? 0.095 : 0.042;
+  const tw = type === 'van' ? 0.052 : type === 'delivery' ? 0.038 : 0.056;
+  const tx = type === 'van' ? 0.355 : type === 'delivery' ? 0.38 : 0.32;
+  const tz = type === 'delivery' ? 0.16 : 0.065;
   for (const s of [-1, 1]) {
     const h = new THREE.Mesh(new THREE.BoxGeometry(sz.x * (type === 'taxi' ? 0.09 : 0.105), sz.y * (type === 'taxi' ? 0.065 : 0.048), 0.03), cc0HeadMat); h.position.set(ctr.x + s * sz.x * (type === 'taxi' ? 0.33 : 0.30), box.min.y + sz.y * hy, box.max.z - 0.06); h.userData.isHeadLight = true; body.add(h);
-    const t = new THREE.Mesh(new THREE.BoxGeometry(sz.x * tw, sz.y * th, 0.028), cc0TailMat); t.position.set(ctr.x + s * sz.x * tx, box.min.y + sz.y * ty, box.min.z + 0.065); t.userData.isBrakeLight = true; body.add(t);
+    const t = new THREE.Mesh(new THREE.BoxGeometry(sz.x * tw, sz.y * th, 0.028), cc0TailMat); t.position.set(ctr.x + s * sz.x * tx, box.min.y + sz.y * ty, box.min.z + tz); t.userData.isBrakeLight = true; body.add(t);
   }
   if (taxiSign) { const sg = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.16, 0.2, 2, 0.03), cc0TaxiSignMat); sg.position.set(ctr.x, box.max.y + 0.02, ctr.z + sz.z * 0.14); body.add(sg); }
   const beam = new THREE.Mesh(cc0BeamGeo, cc0ParkedBeamMat); beam.scale.set(sz.x * 2.1, 1, Math.min(9.5, sz.z * 1.4)); beam.position.set(ctr.x, 0.085, box.max.z + beam.scale.z * 0.44); beam.visible = false; beam.renderOrder = 2; beam.userData.isHeadBeam = true; wrap.add(beam);
