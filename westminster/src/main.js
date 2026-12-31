@@ -2526,7 +2526,7 @@ await breathe(78, 'Carving stonework');
     for (const b of buildings) {
       if (Math.hypot((b.bb[0] + b.bb[2]) / 2 - uclCenter[0], (b.bb[1] + b.bb[3]) / 2 - uclCenter[1]) > 185) continue;
       if (/^(Wilkins Building|North Wing|South Wing|Chadwick Building|North-West Wing|Physics Building)$/.test(b.n)) classical(b, b.n === 'Physics Building' ? '#dbd4c0' : '#e3dcc8', b.n === 'Wilkins Building' ? 'wide' : 'regular', 'high', { sur: 'hood' });
-      else if (/^(North Observatory|South Observatory)$/.test(b.n)) { b.style = 0; b.brick = false; b.col = '#d9d0ba'; b.seed = 999; b.cleanRoof = true; b.roofs = null; b.roof = 'dome'; }
+      else if (/^(North Observatory|South Observatory)$/.test(b.n)) { b.hand = true; b.style = 0; b.brick = false; b.col = '#d9d0ba'; b.seed = 999; b.cleanRoof = true; b.roofs = null; b.roof = 'dome'; }
     }
     // the two small listed entrance lodges framing the Gower Street gate are Portland stone too
     for (const b of buildings) {
@@ -2667,8 +2667,9 @@ await breathe(78, 'Carving stonework');
     const obsMap = surf.pic('river').clone(); obsMap.needsUpdate = true; obsMap.wrapS = obsMap.wrapT = THREE.RepeatWrapping; obsMap.repeat.set(3, 1);
     const obsN = surf.pic('river_n').clone(); obsN.needsUpdate = true; obsN.wrapS = obsN.wrapT = THREE.RepeatWrapping; obsN.repeat.set(3, 1);
     const obsR = surf.rough('river').clone(); obsR.needsUpdate = true; obsR.wrapS = obsR.wrapT = THREE.RepeatWrapping; obsR.repeat.set(3, 1);
-    const obsStone = std(0xd2cbb8, { map: obsMap, normalMap: obsN, roughnessMap: obsR, roughness: 0.92, normalScale: new THREE.Vector2(0.55, 0.55) });
-    const obsPlinth = std(0x8c8476, { map: obsMap, normalMap: obsN, roughness: 0.94, normalScale: new THREE.Vector2(0.5, 0.5) });
+    const obsStone = std(0xd2cbb8, { map: obsMap, normalMap: obsN, roughnessMap: obsR, roughness: 0.92, normalScale: new THREE.Vector2(0.14, 0.14) });
+    const obsPlinth = std(0x8c8476, { map: obsMap, normalMap: obsN, roughness: 0.94, normalScale: new THREE.Vector2(0.14, 0.14) });
+    softNormals.push(obsStone, obsPlinth);
     const obsCopper = std(0x3b5c52, { roughness: 0.62, metalness: 0.28 });
     for (const nm of ['North Observatory', 'South Observatory']) {
       const o = find(nm); if (!o) continue;
@@ -3142,17 +3143,31 @@ float rh(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); retur
   // Soften loud room chroma (red blinds / green office carpet) so lit night windows read naturally warm London amber
   float cLuma = dot(cPhoto, vec3(0.299, 0.587, 0.114));
   cPhoto = min(mix(vec3(cLuma), cPhoto, 0.62), vec3(0.85));
-  // Crisp stylized gouache interior when Illustrated London is active (replaces blurry photo cubemap behind mullions)
+  // Crisp stylized gouache interior when Illustrated London is active (warm shelves, hanging pendants, espresso counter)
   vec3 cPaint;
   if (shop > 0.5) {
     vec2 su = clamp(roomUv, 0.0, 1.0);
-    float shelf = smoothstep(0.03, 0.06, abs(fract(su.y * 4.0) - 0.5)) ;
+    // Warm timber back wall with 3 distinct shelf lines and varied book/bottle silhouettes
+    float isBack = step(0.45, su.y);
+    float shelfLine = 1.0 - smoothstep(0.015, 0.032, min(abs(su.y - 0.56), abs(su.y - 0.72)));
+    float bottleCol = step(0.18, fract(su.x * 11.0)) * step(fract(su.x * 11.0), 0.78);
+    float bottleRow = (step(0.57, su.y) * step(su.y, 0.67) + step(0.73, su.y) * step(su.y, 0.82)) * bottleCol;
+    float bottleHue = rh(vec2(floor(su.x * 11.0), floor(su.y * 6.0) + vRoom.x));
+    vec3 bottleColRGB = bottleHue < 0.35 ? vec3(0.16, 0.24, 0.18) : bottleHue < 0.68 ? vec3(0.46, 0.22, 0.16) : vec3(0.68, 0.54, 0.32);
+    // Dark espresso bar counter in lower third + hanging brass pendant lamps
     float counter = step(su.y, 0.30);
-    float lampSpot = exp(-pow(length((su - vec2(0.5, 0.78)) * vec2(1.4, 2.2)), 2.0) * 9.0);
-    cPaint = mix(vec3(0.32, 0.25, 0.19), vec3(0.62, 0.48, 0.32), su.y * 0.7 + 0.25);
-    cPaint *= mix(0.72, 1.0, shelf);
-    cPaint = mix(cPaint, vec3(0.16, 0.13, 0.11), counter * 0.72);
-    cPaint += vec3(0.58, 0.42, 0.20) * lampSpot * 0.72;
+    float counterTop = step(0.28, su.y) * step(su.y, 0.315);
+    float pend1 = exp(-pow(length((su - vec2(0.26, 0.84)) * vec2(1.0, 1.3)), 2.0) * 85.0);
+    float pend2 = exp(-pow(length((su - vec2(0.50, 0.84)) * vec2(1.0, 1.3)), 2.0) * 85.0);
+    float pend3 = exp(-pow(length((su - vec2(0.74, 0.84)) * vec2(1.0, 1.3)), 2.0) * 85.0);
+    float cord = step(0.84, su.y) * (step(abs(su.x - 0.26), 0.008) + step(abs(su.x - 0.50), 0.008) + step(abs(su.x - 0.74), 0.008));
+    cPaint = mix(vec3(0.26, 0.19, 0.14), vec3(0.48, 0.35, 0.23), su.y * 0.75 + 0.15);
+    cPaint = mix(cPaint, bottleColRGB, bottleRow * isBack * 0.85);
+    cPaint = mix(cPaint, vec3(0.16, 0.11, 0.08), shelfLine * 0.85);
+    cPaint = mix(cPaint, vec3(0.11, 0.09, 0.08), counter * 0.92);
+    cPaint = mix(cPaint, vec3(0.56, 0.44, 0.28), counterTop * 0.82);
+    cPaint = mix(cPaint, vec3(0.08, 0.07, 0.06), min(cord, 1.0));
+    cPaint += vec3(0.95, 0.74, 0.38) * (pend1 + pend2 + pend3) * 0.95;
   } else {
     vec2 ru = clamp(roomUv, 0.0, 1.0);
     float blind = step(k, 0.34) * step(0.42 + 0.35 * k2, ru.y);
@@ -5494,7 +5509,7 @@ function clearLine(x, z, tx, tz) { const d = Math.hypot(tx - x, tz - z), n = Mat
 const was = {}, is = {};
 // the nearest thing in a driver's way within stopping distance: how far off the front bumper it is, and what it is
 function lookAhead(c, o) {
-  const front = reach(c) + 1.15, look = 5 + c.spd * c.spd / 12, broad = c.type === 'bus' ? 0.3 : 0, hx = Math.sin(c.h), hz = Math.cos(c.h), bent = hx * o.dx + hz * o.dz < 0.96; let gap = 1e9, who = null;
+  const front = reach(c) + 1.15, look = 5 + c.spd * c.spd / 12, broad = c.type === 'bus' ? 0.95 : 0, hx = Math.sin(c.h), hz = Math.cos(c.h), bent = hx * o.dx + hz * o.dz < 0.96; let gap = 1e9, who = null;
   const along = (rx, rz, dx, dz, wide, size, what) => { const f = rx * dx + rz * dz; if (f <= 0 || Math.abs(rx * dz - rz * dx) >= wide + broad) return; const g = f - front - size; if (g < look && g < gap) { gap = g; who = what; } };
   const see = (x, z, wide, size, what) => { const rx = x - c.x, rz = z - c.z; along(rx, rz, o.dx, o.dz, wide, size, what); if (bent && rx * rx + rz * rz < (front + 6) * (front + 6)) along(rx, rz, hx, hz, wide, size, what); };
   for (const q of cars) { if (q === c || q.sink || Math.abs(q.x - c.x) > look + 14 || Math.abs(q.z - c.z) > look + 14 || (c.ghost > 0 && (!c.pass || c.pass === q)) || (q.mode === 'ai' && q.id > c.id && Math.abs(q.x - c.x) < 2 && Math.abs(q.z - c.z) < 2)) continue; const k = reach(q), sx = Math.sin(q.h), sz = Math.cos(q.h), wide = q.mode === 'ai' && sx * o.dx + sz * o.dz < -0.85 ? 1.45 : 1.95;
@@ -5843,7 +5858,7 @@ function hud(dt) {
     if (!hint && player.swim) hint = isTouch ? 'Swim to the bank to climb out' : 'Swim with ' + kb('forward') + ' · ' + kb('sprint') + ' faster · ' + kb('handbrake') + ' kick · reach the bank to climb out';
     if (!hint && nearStop) { const routes = nearStop.lines.length ? ' · ' + escHtml(nearStop.lines.slice(0, 5).join(', ')) + (nearStop.lines.length > 5 ? '…' : '') : ''; hint = 'Bus stop: ' + escHtml(nearStop.name) + (nearStop.letter ? ' (' + escHtml(nearStop.letter) + ')' : '') + routes; }
     if (!hint && nearCycle) hint = 'Santander Cycles: ' + escHtml(nearCycle.name) + ' · ' + nearCycle.bikes + ' bikes · ' + nearCycle.empty + ' free docks';
-    if (!hint && nearListed) { const gn = nearListed.grade || 'II', raw = (nearListed.name || '').trim(), clean = raw.length > 40 ? raw.slice(0, 38).replace(/\s+\S*$/, '') + '…' : raw; hint = 'Listed ' + escHtml(gn) + (clean ? ': ' + escHtml(clean) : ''); }
+    if (!hint && nearListed) { const raw = (nearListed.name || '').trim(); if (raw && !/lampstandard|bollard|kerb|railing|gate|pier|manhole|drinking fountain/i.test(raw)) { const gn = nearListed.grade || 'II', clean = raw.length > 36 ? raw.slice(0, 34).replace(/\s+\S*$/, '') + '…' : raw; hint = 'Grade ' + escHtml(gn) + ' · ' + escHtml(clean); } }
     if (photoOpen && Math.hypot(photoOpen[0] - player.x, photoOpen[1] - player.z) > 70) closePhoto();
     }
   if ($('hint').innerHTML !== hint) $('hint').innerHTML = hint;

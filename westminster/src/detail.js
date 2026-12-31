@@ -76,11 +76,13 @@ uniform float uSoft; varying vec3 vStone; varying vec3 vWPosL; varying vec3 vWNr
 float sh_(vec2 p){ return fract(sin(dot(p, vec2(27.1, 61.7))) * 43758.5453); }
 float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(sh_(i), sh_(i + vec2(1, 0)), f.x), mix(sh_(i + vec2(0, 1)), sh_(i + vec2(1, 1)), f.x), f.y); }`).replace('#include <map_fragment>', `#include <map_fragment>
   { float along = vStone.x * 0.83 + vStone.z * 0.57;
-    float patchy = sn_(vec2(along, vStone.y) * 0.23) * 0.65 + sn_(vec2(along, vStone.y) * 0.9) * 0.35;
-    float streak = sn_(vec2(along * 3.1, vStone.y * 0.24)) * 0.7 + sn_(vec2(along * 9.0, vStone.y * 0.6)) * 0.3;
-    diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)) * 1.04) * vec3(1.02, 0.99, 0.93), 0.72), uSoft * 0.85);
-    diffuseColor.rgb *= mix(mix(vec3(0.80, 0.79, 0.77), vec3(1.03, 1.01, 0.98), smoothstep(0.22, 0.74, patchy)), vec3(1.0), uSoft * 0.68);
-    diffuseColor.rgb *= 1.0 - 0.34 * smoothstep(0.50, 0.86, streak) * (1.0 - uSoft * 0.76); }`);
+    float patchy = sn_(vec2(along, vStone.y) * 0.19) * 0.65 + sn_(vec2(along, vStone.y) * 0.55) * 0.35;
+    float streak = sn_(vec2(along * 2.6, vStone.y * 0.22)) * 0.7 + sn_(vec2(along * 6.5, vStone.y * 0.5)) * 0.3;
+    vec3 gouache = mix(vec3(0.76, 0.72, 0.64), vec3(0.86, 0.82, 0.73), smoothstep(0.2, 0.8, patchy));
+    float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+    diffuseColor.rgb = mix(diffuseColor.rgb, gouache * clamp(lum / 0.58, 0.82, 1.10), uSoft * 0.88);
+    diffuseColor.rgb *= mix(mix(vec3(0.80, 0.79, 0.77), vec3(1.03, 1.01, 0.98), smoothstep(0.22, 0.74, patchy)), vec3(1.0), uSoft * 0.84);
+    diffuseColor.rgb *= 1.0 - 0.34 * smoothstep(0.50, 0.86, streak) * (1.0 - uSoft * 0.90); }`);
     injectLamps(sh); };
     m.customProgramCacheKey = () => hasLamps ? 'worldstone-ls' : 'worldstone-s'; return m; }
   const photoStone = want => ({ map: surf.pic('river'), normalMap: surf.pic('river_n'), roughnessMap: surf.rough('river'), color: surf.tint('river', want) });
