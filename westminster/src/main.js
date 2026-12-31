@@ -181,7 +181,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.4, 6000);
 const composer = new EffectComposer(renderer);
 const ao = new N8AOPass(scene, camera, innerWidth, innerHeight);
-Object.assign(ao.configuration, { aoRadius: 3.2, distanceFalloff: 0.65, intensity: 2.3, halfRes: PHONE, aoSamples: 8, denoiseSamples: 4 });
+Object.assign(ao.configuration, { aoRadius: 3.0, distanceFalloff: 0.65, intensity: 1.45, halfRes: PHONE, aoSamples: PHONE ? 8 : 12, denoiseSamples: PHONE ? 4 : 6 });
 ao.configuration.gammaCorrection = false;
 ao.autoDetectTransparency = false; ao.configuration.transparencyAware = false;   // those extra passes redraw the whole city
 // T switches between the original look and a softer model-village one, so the two can be compared
@@ -191,7 +191,7 @@ const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.
 const smaa = new SMAAPass(innerWidth * PR, innerHeight * PR);
 composer.addPass(ao); composer.addPass(plainPass); composer.addPass(bloom); composer.addPass(new OutputPass());
 const smooth = new SmoothPass(camera, () => ao.beautyRenderTarget.depthTexture); smooth.enabled = false; composer.addPass(smooth);
-// miniature look: tilt-shift blur toward the top and bottom of the frame, plus a punchier, warmer grade
+// miniature look: gentle tonal poster grade (zero crunch-halo unsharp mask before SMAA!)
 const tilt = new ShaderPass({ uniforms: { uTrue: { value: 0 }, uSoft: { value: 0 }, tDiffuse: { value: null }, uAmt: { value: 1 }, uPx: { value: new THREE.Vector2(1 / innerWidth, 1 / innerHeight) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader: `uniform float uTrue; uniform float uSoft; uniform sampler2D tDiffuse; uniform float uAmt; uniform vec2 uPx; varying vec2 vUv;
@@ -200,8 +200,8 @@ const tilt = new ShaderPass({ uniforms: { uTrue: { value: 0 }, uSoft: { value: 0
       for (int i = 1; i <= 6; i++) { float o = float(i) * r * 0.5; float w = 1.0 - float(i) / 7.0;
         c += (texture2D(tDiffuse, vUv + vec2(0.0, o) * uPx).rgb + texture2D(tDiffuse, vUv - vec2(0.0, o) * uPx).rgb + texture2D(tDiffuse, vUv + vec2(o, 0.0) * uPx).rgb * 0.6 + texture2D(tDiffuse, vUv - vec2(o, 0.0) * uPx).rgb * 0.6) * w * 0.5; wsum += w * 1.6; }
       c /= wsum;
-      if (r < 0.6) { vec3 n4 = texture2D(tDiffuse, vUv + vec2(uPx.x, 0.0) * 0.8).rgb + texture2D(tDiffuse, vUv - vec2(uPx.x, 0.0) * 0.8).rgb + texture2D(tDiffuse, vUv + vec2(0.0, uPx.y) * 0.8).rgb + texture2D(tDiffuse, vUv - vec2(0.0, uPx.y) * 0.8).rgb;
-        c = max(c + clamp(c - n4 * 0.25, -0.15, 0.15) * 0.55 * (1.0 - r / 0.6), 0.0); }
+      if (r < 0.6 && uSoft < 0.5) { vec3 n4 = texture2D(tDiffuse, vUv + vec2(uPx.x, 0.0) * 0.8).rgb + texture2D(tDiffuse, vUv - vec2(uPx.x, 0.0) * 0.8).rgb + texture2D(tDiffuse, vUv + vec2(0.0, uPx.y) * 0.8).rgb + texture2D(tDiffuse, vUv - vec2(0.0, uPx.y) * 0.8).rgb;
+        c = max(c + clamp(c - n4 * 0.25, -0.10, 0.10) * 0.22 * (1.0 - r / 0.6), 0.0); }
       c += (fract(sin(dot(vUv, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * mix(0.0, 1.4, uTrue * (1.0 - uSoft)) / 255.0;   // silky-crisp in Illustrated London mode
       float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, mix(mix(1.12, 1.18, uSoft), 0.80, uTrue));  // vivid TfL crimson/yellow pop over muted cream/slate
       c = clamp(c, 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), mix(mix(0.28, 0.22, uSoft), 0.24, uTrue));          // crisp poster tonal curve
@@ -209,7 +209,7 @@ const tilt = new ShaderPass({ uniforms: { uTrue: { value: 0 }, uSoft: { value: 0
       c *= mix(mix(mix(vec3(0.95, 0.99, 1.07), vec3(0.96, 0.985, 1.03), uTrue), mix(vec3(1.05, 1.0, 0.94), vec3(1.01, 1.0, 0.97), uTrue), smoothstep(0.15, 0.75, l)), mix(vec3(0.93, 0.965, 1.06), vec3(1.055, 1.01, 0.925), smoothstep(0.18, 0.72, l)), uSoft);   // cool slate shadows, warm Portland cream highlights
       float v = smoothstep(0.98, 0.28, length(vUv - 0.5)); c *= mix(0.88, 1.01, v);
       gl_FragColor = vec4(c, 1.0); }` });
-composer.addPass(tilt); composer.addPass(smaa);
+composer.addPass(smaa); composer.addPass(tilt);
 // smart upscaling takes the place of the smoothing, grade and edge passes: see UpscalePass in taa.js
 const upscale = new UpscalePass(camera, () => ao.beautyRenderTarget.depthTexture, tilt.material); upscale.enabled = false; composer.addPass(upscale);
 const levels = createDetailLevels(scene); levels.on = false;
@@ -1515,13 +1515,13 @@ const waterMat = new THREE.MeshStandardMaterial({ color: 0x22302d, roughness: 0.
 // Real oblique-clipped half-res planar Thames reflection (THREE.Water) so the Thames literally reflects the real
 // Houses of Parliament, Elizabeth Tower, Victoria Tower, Westminster Bridge, red buses, clouds, and night lamps.
 const water = new Water(new THREE.PlaneGeometry(14000, 14000), {
-  textureWidth: PHONE ? 256 : 512,
+  textureWidth: PHONE ? 384 : 1024,
   textureHeight: PHONE ? 256 : 512,
   waterNormals,
   sunDirection: sunDir.clone(),
   sunColor: 0xffecd2,
   waterColor: 0x162220,
-  distortionScale: 0.25,
+  distortionScale: 0.08,
   fog: true,
   clipBias: 0.004,
 });
@@ -1628,26 +1628,21 @@ const wetRoadShader = {
       // Outside puddles: heavily smeared vertical wet-tarmac streaks (Watch Dogs style). Inside puddles: crisp mirror.
       float invW = 1.0 / max(0.001, vUv.w);
       vec2 uv = vUv.xy * invW;
-      vec2 jit = vec2(ring * 0.005 + (wpn(vWPos.xz * 3.4) - 0.5) * mix(0.003, 0.001, pud), ring * 0.008 + (wpn(vWPos.xz * 1.6 + 5.0) - 0.5) * mix(0.005, 0.0015, pud));
-      float spread = mix(0.007, 0.0016, pud);
-      vec3 refl = texture2D(tDiffuse, clamp(uv + jit, 0.001, 0.999)).rgb * 0.30
-                + texture2D(tDiffuse, clamp(uv + jit + vec2(0.0, spread), 0.001, 0.999)).rgb * 0.22
-                + texture2D(tDiffuse, clamp(uv + jit - vec2(0.0, spread), 0.001, 0.999)).rgb * 0.22
-                + texture2D(tDiffuse, clamp(uv + jit + vec2(spread * 0.22, 0.0), 0.001, 0.999)).rgb * 0.13
-                + texture2D(tDiffuse, clamp(uv + jit - vec2(spread * 0.22, 0.0), 0.001, 0.999)).rgb * 0.13;
-      refl = min(refl, vec3(2.8));
+      vec2 jit = vec2(ring * 0.003, ring * 0.005);
+      // Single crisp tap (ZERO smeared 5-tap blur!) with subtle raindrop ripple distortion
+      vec3 refl = min(texture2D(tDiffuse, clamp(uv + jit, 0.001, 0.999)).rgb, vec3(2.8));
       vec3 V = normalize(cameraPosition - vWPos);
-      float fres = mix(0.10, 0.85, pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0));
-      // Restrained illustrated rain sheen (no blurry CG mirror smear or harsh puddle rectangles)
-      float strength = mix(mix(0.02, 0.30, pud), mix(0.08, 0.38, pud), road);
-      float alpha = clamp(strength * fres * mix(0.68, 0.96, uNight) * notParkWater * radFade * slopeFade * uWet, 0.0, 0.42);
+      float fres = mix(0.08, 0.78, pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0));
+      // Restrained crisp illustrated rain sheen (no blurry CG mirror smear or harsh puddle rectangles)
+      float strength = mix(mix(0.02, 0.26, pud), mix(0.07, 0.34, pud), road);
+      float alpha = clamp(strength * fres * mix(0.65, 0.92, uNight) * notParkWater * radFade * slopeFade * uWet, 0.0, 0.38);
       if (alpha < 0.01) discard;
       gl_FragColor = vec4(refl * mix(0.76, 1.08, pud), alpha);
     }`
 };
 wetRefl = new Reflector(new THREE.PlaneGeometry(WET_SIZE, WET_SIZE), {
-  textureWidth: PHONE ? 256 : 384,
-  textureHeight: PHONE ? 144 : 216,
+  textureWidth: PHONE ? 320 : 640,
+  textureHeight: PHONE ? 180 : 360,
   clipBias: 0.004,
   multisample: 0,
   shader: wetRoadShader,
@@ -5968,7 +5963,7 @@ function render(dt) {
   if (++frameNo % 2 === 0) { aimShadow(sun, sx, sy, sz, half, SH); sun.shadow.needsUpdate = true; renderer.shadowMap.needsUpdate = true;
     if (++farAge > 20 || Math.hypot(sx - farX, sz - farZ) > 40) { farAge = 0; farX = sx; farZ = sz; aimShadow(sunFar, sx, sy, sz, FARH, SHF); sunFar.shadow.needsUpdate = true; } }
   tilt.uniforms.uAmt.value = 0;
-  { const k = clamp(1 - (camera.position.y - hAt(camera.position.x, camera.position.z) - 14) / 50, 0, 1); tilt.uniforms.uTrue.value = styleU.value ? k : 1; tilt.uniforms.uAmt.value *= 1 - 0.9 * k; const r = styleU.value ? 3.8 - 1.2 * k : 3.4 - 0.4 * k; if (Math.abs(ao.configuration.aoRadius - r) > 0.08) { ao.configuration.aoRadius = r; ao.configuration.intensity = styleU.value ? 2.4 : 2.3; } }
+  { const k = clamp(1 - (camera.position.y - hAt(camera.position.x, camera.position.z) - 14) / 50, 0, 1); tilt.uniforms.uTrue.value = styleU.value ? k : 1; tilt.uniforms.uAmt.value *= 1 - 0.9 * k; const r = styleU.value ? 3.2 - 1.0 * k : 3.4 - 0.4 * k; if (Math.abs(ao.configuration.aoRadius - r) > 0.08) { ao.configuration.aoRadius = r; ao.configuration.intensity = styleU.value ? 1.45 : 2.1; } }
   levels.update(camera.position);
   smooth.nudge(); upscale.nudge();
   composer.render(dt);
