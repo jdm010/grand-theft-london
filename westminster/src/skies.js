@@ -25,7 +25,9 @@ export function createSkyKit(renderer, { meta, images }, sunDir) {
       float nn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(nh(i), nh(i + vec2(1.0, 0.0)), f.x), mix(nh(i + vec2(0.0, 1.0)), nh(i + vec2(1.0, 1.0)), f.x), f.y); }
       void main(){ vec3 d = normalize(vD); float y = max(d.y, 0.006);
         vec2 uv = vec2(atan(d.z, d.x) / 6.2831853 + uOffset, asin(y) / 3.1415927 + 0.5);
-        vec3 e = pow(texture2D(uMap, uv).rgb, vec3(2.2)); vec3 c = min(e / max(1.0 - e, vec3(0.0163)), vec3(uCap));
+        vec3 px = texture2D(uMap, uv).rgb;
+        if (uNight > 0.5) { px *= 0.2; for (int i = 0; i < 24; i++) { float a = float(i) * 2.399963, r = 0.0068 * sqrt(float(i) + 0.6); px += texture2D(uMap, uv + vec2(cos(a) * 0.6, sin(a)) * r).rgb * 0.0333; } }   // town glow blurs the cloud edges
+        vec3 e = pow(px, vec3(2.2)); vec3 c = min(e / max(1.0 - e, vec3(0.0163)), vec3(uCap));
         c = mix(uHorizon, c, smoothstep(-0.01, 0.05, d.y));
         c += uGlow * exp(-max(d.y, 0.0) * 9.0);
         // Hide starry clear-night photo behind warm London urban overcast cloud deck during heavy rain

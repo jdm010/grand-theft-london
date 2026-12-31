@@ -16,8 +16,8 @@
    "instances": 197485,
    "meshes": 106,
    "vertices": 9175032,
-   "bytes": 5916027,
-   "gzipBytes": 5916027,
+   "bytes": 5916033,
+   "gzipBytes": 5916033,
    "rawBytes": 85002795
   },
   {
@@ -34,9 +34,9 @@
    "instances": 321800,
    "meshes": 96,
    "vertices": 13496616,
-   "bytes": 9404284,
-   "gzipBytes": 9404284,
-   "rawBytes": 133778088
+   "bytes": 9404292,
+   "gzipBytes": 9404292,
+   "rawBytes": 133778068
   },
   {
    "name": "city",
@@ -52,9 +52,9 @@
    "instances": 222623,
    "meshes": 82,
    "vertices": 14321016,
-   "bytes": 7307041,
-   "gzipBytes": 7307041,
-   "rawBytes": 115105437
+   "bytes": 7307027,
+   "gzipBytes": 7307027,
+   "rawBytes": 115105427
   }
  ],
  "files": [

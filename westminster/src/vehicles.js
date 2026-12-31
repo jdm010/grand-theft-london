@@ -291,9 +291,9 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
 { // the people and seat backs inside
   float upd = step(2.7, vBusP.y), hy = vBusP.y - mix(1.0, 3.3, upd), sz = vBusP.z / 0.86, si = floor(sz), dx = (fract(sz) - 0.5) * 0.86, wp = fwidth(vBusP.z) + fwidth(vBusP.y) + 0.004;
   float who = fract(sin(si * 12.9 + upd * 41.7 + sign(vBusP.x) * 7.3) * 4375.85), side_ = (1.0 - smoothstep(4.2, 4.6, abs(vBusP.z))) * step(1.0, abs(vBusP.x)) * (1.0 - smoothstep(0.15, 0.5, wp));
-  float seat = 1.0 - smoothstep(-wp, wp, max(abs(dx) - 0.25, hy - 0.24)), body_ = 1.0 - smoothstep(-wp, wp, max(abs(dx - 0.03) - 0.17, hy - 0.33)), head = 1.0 - smoothstep(0.095 - wp, 0.095 + wp, length(vec2(dx - 0.04, hy - 0.45)));
-  float on = step(0.42, who); vec3 coat = who < 0.6 ? vec3(0.10, 0.13, 0.20) : who < 0.75 ? vec3(0.30, 0.10, 0.08) : who < 0.9 ? vec3(0.32, 0.27, 0.18) : vec3(0.10, 0.19, 0.14);
-  inBus = side_ * max(seat, on * max(body_, head)); vec3 tone = mix(vec3(0.05, 0.10, 0.20), coat, on * body_); tone = mix(tone, vec3(0.34, 0.22, 0.15), on * head); diffuseColor.rgb = mix(diffuseColor.rgb, tone, inBus); }
+  float seat = 1.0 - smoothstep(-wp, wp, max(abs(dx) - 0.25, hy - 0.24)), lean = 0.03 + 0.10 * (fract(who * 17.3) - 0.5), tall = 0.05 * (fract(who * 31.7) - 0.6), body_ = 1.0 - smoothstep(1.0 - wp * 5.0, 1.0 + wp * 5.0, length(vec2((dx - lean) / 0.205, max(0.0, hy - 0.12) / (0.24 + tall)))), head = 1.0 - smoothstep(1.0 - wp * 9.0, 1.0 + wp * 9.0, length(vec2((dx - lean - 0.02) / 0.078, (hy - 0.425 - tall) / 0.105))), hair = smoothstep(-0.01 - wp, 0.03 + wp, hy - 0.44 - tall + (dx - lean) * 0.35 * sign(vBusP.x));
+  float on = step(0.42, who); vec3 coat = who < 0.6 ? vec3(0.035, 0.045, 0.075) : who < 0.75 ? vec3(0.095, 0.045, 0.040) : who < 0.9 ? vec3(0.110, 0.092, 0.066) : vec3(0.040, 0.066, 0.052);
+  inBus = side_ * max(seat, on * max(body_, head)); vec3 tone = mix(vec3(0.028, 0.050, 0.095), coat, on * body_); tone = mix(tone, mix(who < 0.7 ? vec3(0.17, 0.115, 0.085) : vec3(0.075, 0.048, 0.036), vec3(0.030, 0.024, 0.020), hair), on * head); diffuseColor.rgb = mix(diffuseColor.rgb, tone, inBus); }
 { if (uNight > 0.05) {
   float deck = fract((vBusP.y - 1.35) / 1.65);
   float w = fwidth(vBusP.z) + 0.002, wy = fwidth(vBusP.y) + 0.002;
@@ -307,7 +307,7 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
 }
   // by day the glass holds a pale band of sky and a slanting glint
   float dk = fract((vBusP.y - 1.35) / 1.65), sl = fract(vBusP.z * 0.28 + dk * 0.22), slant = smoothstep(0.42, 0.44, sl) * (1.0 - smoothstep(0.62, 0.64, sl));
-  totalEmissiveRadiance += vec3(0.62, 0.78, 0.92) * (0.035 + 0.075 * smoothstep(0.30, 0.95, dk) + 0.045 * slant) * (1.0 - 0.55 * inBus) * (1.0 - uNight); }`);
+  totalEmissiveRadiance += vec3(0.62, 0.78, 0.92) * (0.035 + 0.075 * smoothstep(0.30, 0.95, dk) + 0.045 * slant) * (1.0 - 0.18 * inBus) * (1.0 - uNight); }`);
     };
   }
   const sign = (parent, m, w, h, x, y, z, ry) => { const o = mesh(new THREE.PlaneGeometry(w, h), m, parent, false); o.position.set(x, y, z); o.rotation.y = ry; };
