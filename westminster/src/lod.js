@@ -60,7 +60,7 @@ export function createDetailLevels(scene, { distance = 28, cells = 4, step = 3, 
       if (!g.boundingBox) g.computeBoundingBox(); if (!g.boundingSphere) g.computeBoundingSphere();
       const size = g.boundingBox.getSize(v), big = Math.max(size.x, size.y, size.z);
       const tris = (g.index ? g.index.count : p.count) / 3;
-      if (big <= 7) { const low = tris < 34 ? null : thin(g, tris > 4000 ? 64 : cells); s = { low: low || g, big, tris, size: size.clone() }; if (low) g.addEventListener('dispose', () => low.dispose()); }
+      if (big <= 7) { const low = tris < 34 ? null : g.userData.low || thin(g, tris > 4000 ? 64 : cells); s = { low: low || g, big, tris, size: size.clone() }; if (low) g.addEventListener('dispose', () => low.dispose()); }
     }
     shapes.set(g, s); return s;
   }

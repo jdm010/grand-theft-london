@@ -84,6 +84,10 @@ export function createPeopleKit(D, uNight = { value: 0 }) {
     // an open umbrella needs a hand under it
     let turn = u.brolly && u.brolly.visible ? (kind.holding || (kind.holding = arm(kind, 1, [0.04, -1, 0.14], [-0.3, 0.4, 0.8]))) : null;
     if (u.act) turn = { ...turn, ...swing(kind, u.act) };
+    // afloat: a front crawl, arms turning over one after the other and the legs kicking
+    if (u.swim) { u.stroke = (u.stroke || 0) + dt * (2.2 + speed * 1.1); turn = {};
+      for (const side of [1, -1]) { const a = u.stroke + (side > 0 ? 0 : Math.PI), over = Math.max(0, -Math.sin(a)), b = a + 0.15 + over * 0.95; Object.assign(turn, arm(kind, side, [0.2, Math.cos(a), Math.sin(a)], [0.1, Math.cos(b), Math.sin(b)]));
+        const S = side > 0 ? 'L' : 'R', kick = Math.sin(u.stroke * 2.4 + (side > 0 ? 0 : Math.PI)) * 0.24; turn[at[S + '_Thigh']] = aim(kind, at[S + '_Thigh'], at[S + '_Calf'], [Math.sign(kind.joint[at[S + '_Thigh']].x) * 0.05, -1, kick]); turn[at[S + '_Calf']] = aim(kind, at[S + '_Calf'], at[S + '_Foot'], [0, -1, kick - 0.22]); } }
     solve(kind, turn);
     for (let b = 0; b < N; b++) { const bone = u.bones[b]; bone.quaternion.copy(R[b]); bone.position.copy(kind.joint[b]).applyQuaternion(R[b]).negate().add(P[b]); }
   }

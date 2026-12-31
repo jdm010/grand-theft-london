@@ -497,6 +497,8 @@ function speedLimit(tags) {
 }
 for (const r of roads) for (let i = 0; i < r.p.length - 1; i++) { const a = r.p[i], c = r.p[i + 1], h = r.w / 2 + 1; gAdd(rGrid, Math.min(a[0], c[0]) - h, Math.min(a[1], c[1]) - h, Math.max(a[0], c[0]) + h, Math.max(a[1], c[1]) + h, [a[0], a[1], c[0], c[1], r.w]); }
 const inTraffic = (x, z) => gGet(rGrid, x, z).some(s => { if (s[4] < 7) return false; const c = closestOnSeg(s[0], s[1], s[2], s[3], x, z); return Math.hypot(c[0] - x, c[1] - z) < s[4] / 2 - 0.4; });
+// the carriageway only: mapped footways run along the pavement itself
+function onStreet(x, z, pad = 0) { for (const s of gGet(rGrid, x, z)) { if (s[4] < 5) continue; const c = closestOnSeg(s[0], s[1], s[2], s[3], x, z); if (Math.hypot(c[0] - x, c[1] - z) < s[4] / 2 + pad) return true; } return false; }
 function onRoad(x, z, pad = 0.6) { for (const s of gGet(rGrid, x, z)) { const c = closestOnSeg(s[0], s[1], s[2], s[3], x, z); if (Math.hypot(c[0] - x, c[1] - z) < s[4] / 2 + pad) return true; } return false; }
 function inWaterRaw(x, z) { for (const w of gGet(wGrid, x, z)) { if (x < w.bb[0] || x > w.bb[2] || z < w.bb[1] || z > w.bb[3]) continue; if (pip(w.p, x, z)) return true; } return false; }
 // ---------- real ground heights (LiDAR), bridge decks and water surfaces ----------
@@ -715,7 +717,7 @@ if (texture2D(uHide, (vec2(mod(floor(vId + 0.5), 256.0), floor(floor(vId + 0.5) 
   float fascia = ground * wall * step(3.45, y) * step(y, 4.05);
   vec3 fasciaC = h21(vec2(vSeed, 3.0)) < 0.33 ? vec3(0.08, 0.16, 0.28) : h21(vec2(vSeed, 4.0)) < 0.5 ? vec3(0.12, 0.25, 0.16) : vec3(0.35, 0.07, 0.08);
   float r = h21(id + vSeed);
-  gLit = step(0.46, h21(id * 1.7 + vSeed)) ;
+  gLit = step(0.64, h21(id * 1.7 + vSeed)) * (0.35 + 0.85 * h21(id * 2.9 + vSeed + 4.1));
   vec3 glass = mix(vec3(0.18, 0.24, 0.28), vec3(0.28, 0.35, 0.40), r);
   if (uStyle > 0.5 && uStyle < 1.5) glass = mix(vec3(0.28, 0.40, 0.46), vec3(0.38, 0.50, 0.56), r);
   float tracery = 0.0;
@@ -1201,7 +1203,7 @@ float farLit = 0.0;
       diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.05, 0.065, 0.08), vec3(0.18, 0.20, 0.21), sg * 0.6), shop * (0.55 + 0.25 * pane));
       diffuseColor.rgb = mix(diffuseColor.rgb, fascia, shop * smoothstep(2.62, 2.75, vFw.y) * (1.0 - smoothstep(3.18, 3.32, vFw.y)));
     }
-    farLit = win * step(0.7, tone) * uNight * exp(-length(vFw - cameraPosition) / 480.0); }
+    farLit = win * step(0.8, tone) * (0.4 + 3.0 * (tone - 0.8)) * uNight * exp(-length(vFw - cameraPosition) / 480.0); }
   else diffuseColor.rgb *= 0.86 + 0.28 * fh(floor(vFw.xz / 4.0)) * (1.0 - smoothstep(1.5, 4.0, fwidth(vFw.x) + fwidth(vFw.z))) + 0.12; }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.78, 0.46) * farLit * 0.9;'); };
   function simple(list) {
     const P = [], N = [], C = [];
@@ -1447,9 +1449,9 @@ const PUDDLE = (xz, mask) => `#include <emissivemap_fragment>
     skyRef = mix(skyRef, vec3(0.30, 0.36, 0.44), uSoft);   // illustrated style: one flat overcast tone, not a blurry photo of clouds
     skyRef = mix(skyRef, vec3(0.055, 0.088, 0.165), uLampNight * 0.88);
   float dayClamp = mix(0.26, 1.0, uLampNight);
-  diffuseColor.rgb *= 1.0 - (0.30 * ${mask} + pud * 0.20);
+  diffuseColor.rgb *= 1.0 - (0.36 * ${mask} + pud * 0.16);
   roughnessFactor = mix(roughnessFactor, mix(0.50, mix(0.09, 0.42, uSoft * (1.0 - uLampNight)), pud), ${mask});
-  totalEmissiveRadiance += skyRef * (graze * (0.04 + pud * 0.14) + pud * 0.03 + max(0.0, ring) * pud * 0.03) * dayClamp;
+  totalEmissiveRadiance += skyRef * (graze * (0.09 + pud * 0.10) + pud * 0.03 + max(0.0, ring) * pud * 0.03) * dayClamp;
   }`;
 let terrainMask = null, terrainSpan = 0;
 (function terrain() {
@@ -1674,7 +1676,7 @@ const wetRoadShader = {
       vec3 V = normalize(cameraPosition - vWPos);
       float fres = mix(0.08, 0.78, pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0));
       // Restrained crisp illustrated rain sheen (no blurry CG mirror smear or harsh puddle rectangles)
-      float strength = mix(mix(0.0, 0.30, pud), mix(0.03, 0.40, pud), road);
+      float strength = mix(mix(0.15, 0.36, pud), mix(0.06, 0.40, pud), road);
       float alpha = clamp(strength * fres * mix(0.95, 1.25, uNight) * notParkWater * radFade * slopeFade * uWet, 0.0, 0.52);
       if (alpha < 0.01) discard;
       gl_FragColor = vec4(refl * mix(0.76, 1.08, pud), alpha);
@@ -2152,32 +2154,22 @@ await (async function buildStreet() {
       .replace('#include <color_fragment>', `#include <color_fragment>
 { // Sunlit 3-step Illustrated London foliage shading over dense scalloped leaf clusters
   float v = clamp(smoothstep(-0.45, 0.88, vTreeN.y), 0.0, 1.0);
-  vec3 band = v < 0.34 ? vec3(0.76, 0.87, 0.82) : v < 0.70 ? vec3(1.02, 1.06, 0.96) : vec3(1.24, 1.22, 0.98);
+  vec3 band = mix(mix(vec3(0.70, 0.82, 0.78), vec3(1.0, 1.05, 0.95), smoothstep(0.12, 0.56, v)), vec3(1.24, 1.22, 0.98), smoothstep(0.52, 0.92, v));
   diffuseColor.rgb *= band; }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += mix(diffuseColor.rgb * 0.12, vec3(0.016, 0.025, 0.034), uNight);'); };
   // Hand-painted dense gouache leaf-sprig cluster texture (bright sage-cream for clean tinting, solid scalloped mass)
   const leafClusterTex = (() => {
-    const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+    const S = 512, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+    // a plane leaf: five pointed lobes on rounded shoulders
     const drawLeaf = (cx, cy, r, ang, col) => {
-      g.save(); g.translate(cx, cy); g.rotate(ang); g.fillStyle = col;
-      g.beginPath();
-      for (let i = 0; i < 10; i++) {
-        const a = (i / 10) * TAU, rad = i % 2 === 0 ? r * (0.85 + 0.15 * Math.cos(a * 1.5)) : r * 0.48;
-        g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * rad, Math.sin(a) * rad);
-      }
+      g.save(); g.translate(cx, cy); g.rotate(ang); g.fillStyle = col; g.beginPath();
+      for (let i = 0; i <= 5; i++) { const a = (i / 5) * TAU, b = a - TAU / 10; if (!i) g.moveTo(Math.cos(a) * r, Math.sin(a) * r); else g.quadraticCurveTo(Math.cos(b) * r * 0.62, Math.sin(b) * r * 0.62, Math.cos(a) * r, Math.sin(a) * r); }
       g.closePath(); g.fill(); g.restore();
     };
-    const cols = ['#a8c296', '#b9d2a4', '#c9dfa9', '#9ab48a', '#d7e8b8'];
-    // Dense opaque core so mipmaps never bleed white or hollow gaps
-    for (let i = 0; i < 36; i++) {
-      const a = (i / 36) * TAU + rand() * 0.3, d = Math.pow(rand(), 0.7) * 52;
-      drawLeaf(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, 30 + rand() * 14, rand() * TAU, cols[i % 3]);
-    }
-    // Scalloped painterly leaf-bundle perimeter
-    for (let i = 0; i < 34; i++) {
-      const a = (i / 34) * TAU + (rand() - 0.5) * 0.2, d = 48 + rand() * 36;
-      drawLeaf(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, 22 + rand() * 14, a + (rand() - 0.5) * 0.8, cols[(i + 1) % cols.length]);
-    }
+    // a shaded solid heart, so mipmaps never bleed hollow gaps, under layers of leaves that get lighter as they come forward
+    g.fillStyle = '#93ad83'; g.beginPath(); for (let i = 0; i < 40; i++) { const a = i / 40 * TAU, d = 150 + rand() * 34; g[i ? 'lineTo' : 'moveTo'](256 + Math.cos(a) * d, 256 + Math.sin(a) * d); } g.closePath(); g.fill();
+    const layers = [['#8ca67d', '#98b388'], ['#a5bf92', '#adc698'], ['#b9d1a2', '#c3d9a9'], ['#cfe2b4', '#d8e8bb']];
+    layers.forEach((cols, l) => { for (let i = 0; i < 210 - l * 40; i++) { const a = rand() * TAU, d = Math.sqrt(rand()) * (228 - l * 14); drawLeaf(256 + Math.cos(a) * d, 256 + Math.sin(a) * d, 13 + rand() * 9, rand() * TAU, cols[i % 2]); } });
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
   })();
   // Subtle vertical fibrous London-plane bark (zero giraffe spots)
@@ -3610,13 +3602,13 @@ function fullFacades(list) {
         // aluminium fins between the bays of modern blocks
         if (modern && L > 4) for (let j = 0; j <= nb; j++) put(city.fin(), clamp(lo + j * cw, lo + 0.04, hi - 0.04), Math.max(y0, g0 + 0.2), 0, 1, y1 - 0.8 - Math.max(y0, g0 + 0.2), 1, metal);
         // front doors with their columned hoods, and railings along the area in front
-        if (!plan && street && !plain && !civic && y0 < 0.1) for (let k2 = 0; k2 < gnb; k2 += 2) { const u = lo + (k2 + 0.5) * gcw, p = at(u, 0), yy = Math.max(hAt(p[0] + nx, p[2] + nz), b.base) - b.base; if (gcw >= 2.2) put(city.houseDoor(), u, yy + 0.02, 0, Math.min(1, gcw / 2.5));
+        if (!plan && street && !plain && !civic && y0 < 0.1) for (let k2 = 0; k2 < gnb; k2 += 2) { const u = lo + (k2 + 0.5) * gcw, p = at(u, 0), yy = Math.max(hAt(p[0] + nx, p[2] + nz), b.base) - b.base; const step = at(u, 0, -1.0); if (gcw >= 2.2 && !onStreet(step[0], step[2], 0.1)) put(city.houseDoor(), u, yy + 0.02, 0, Math.min(1, gcw / 2.5));
           if (!modern) for (let r = 1.35; r < gcw * 1.5; r += 1.0) { if (u + r + 0.5 > hi) break; const q = at(u + r, 0, -0.85); if (onRoad(q[0], q[2], 0.05)) break; K.place(city.areaRail(), [q[0], hAt(q[0], q[2]) + 0.02, q[2]], tx, tz, 1, 1, 1, cols); } }
         // hanging signs only on actual shop/pub bays: crisp illustrated 2x2 London pub & shop crest atlas
         if (shops && L > 6 && b.seed % 2) {
           const u = lo + 0.16, sv = Math.abs((b.seed * 7 + pi * 3 + i) % 4), u0s = (sv % 2) * 0.5, v0s = 1 - ((sv >> 1) + 1) * 0.5;
-          slab(u + 0.0, 4.45, 0.55, 0.07, 0.07, 1.0, '#1b1d1f');
-          const p = at(u, 4.02, -0.78), hw = 0.33, hh = 0.35;
+          slab(u + 0.0, 5.23, 0.55, 0.07, 0.07, 1.0, '#1b1d1f');
+          const p = at(u, 4.8, -0.78), hw = 0.33, hh = 0.35;
           D.box(p[0], p[1], p[2], nx, nz, tx, tz, hw * 2 + 0.04, hh * 2 + 0.04, 0.055, '#1b1d1f', true);
           for (const sd of [-1, 1]) {
             const ox = tx * sd * 0.032, oz = tz * sd * 0.032;
@@ -4047,7 +4039,7 @@ await breathe(86, 'Scattering details');
 (function groundDetail() {
   const greens = data.g.map(p => ({ p, bb: bbox(p) })), gG = new Map(); for (const g of greens) gAdd(gG, g.bb[0], g.bb[1], g.bb[2], g.bb[3], g);
   const inGreen = (x, z) => gGet(gG, x, z).some(g => x > g.bb[0] && x < g.bb[2] && z > g.bb[1] && z < g.bb[3] && pip(g.p, x, z));
-  const onDrive = (x, z, pad) => gGet(rGrid, x, z).some(s => { if (s[4] < 5) return false; const c = closestOnSeg(s[0], s[1], s[2], s[3], x, z); return Math.hypot(c[0] - x, c[1] - z) < s[4] / 2 + pad; });   // mapped footways run along the pavement itself, so only streets count
+  const onDrive = onStreet;
   const free = (x, z, pad) => !onDrive(x, z, pad) && !buildingAt(x, z) && !inWaterRaw(x, z) && deckAt(x, z) === null;
   const dm = new THREE.Object3D(), col = new THREE.Color();
   const tris = list => { const g = new THREE.BufferGeometry(), P = []; for (const t of list) P.push(...t); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); const N = []; for (let i = 0; i < P.length / 3; i++) N.push(0, 1, 0); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); return g; };
@@ -5065,7 +5057,7 @@ function moveBoats(dt, t) {
 const brollyGeo = (() => { const c = new THREE.ConeGeometry(0.76, 0.30, 10, 1, true).translate(0.08, 2.08, 0.12), s = new THREE.CylinderGeometry(0.016, 0.016, 0.95, 6).translate(0.08, 1.58, 0.12); const P = [], N = []; for (const g of [c, s]) { const n = g.index ? g.toNonIndexed() : g; P.push(...n.attributes.position.array); N.push(...n.attributes.normal.array); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); return g; })();
 const brollyMats = [0x17181b, 0x17181b, 0x1f3560, 0x8a1c28, 0x1f5c48, 0x17181b].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, side: THREE.DoubleSide }));
 // ---------- entities ----------
-const lift = (x, z) => onRoad(x, z, 0.35) ? 0.1 : 0.02;
+const lift = (x, z) => Math.hypot(x + 212, z + 2576) > 52 && onStreet(x, z, 0.35) ? 0.1 : 0.02;   // tarmac is laid proud of the ground; footways and the UCL quad are not
 function settle(o) { o.gy = o.swim ? waterY(o.x, o.z) : groundAt(o.x, o.z, o.gy === undefined ? 99 : o.gy, o.type ? 0.12 : 0.45); return o.gy + lift(o.x, o.z); }
 const ride = (o, dt) => { const y = settle(o); o.sy = o.sy === undefined || Math.abs(y - o.sy) > 1.2 ? y : o.sy + (y - o.sy) * Math.min(1, dt * 18); return o.sy; };
 const cars = [], peds = []; let carIds = 0;
@@ -5784,6 +5776,14 @@ function offCar(o, c, r) {
 }
 // move a walker; one who is following a path keeps the shove as an offset and wanders back
 function nudge(o, dx, dz) { o.x += dx; o.z += dz; if (o.mode === 'rail') { o.ox = (o.ox || 0) + dx; o.oz = (o.oz || 0) + dz; } }
+// people lean out of their line to pass lamp posts, bins and trees; only the drawing moves, the walk itself does not
+function stepRound(p, dt) {
+  let want = 0; const s = Math.sin(p.h), c = Math.cos(p.h);
+  for (const t of gGet(tGrid, p.x, p.z)) { if (t[2] > 0.9 || (t[3] && t[3].down)) continue;
+    const dx = p.x - t[0], dz = p.z - t[1], f = Math.abs(dx * s + dz * c), l = dx * c - dz * s, need = t[2] + 0.38; if (f > 1.6 || Math.abs(l) >= need) continue;
+    const go = (l < 0 ? -1 : 1) * (need - Math.abs(l)) * Math.min(1, 1.25 * (0.5 + 0.5 * Math.cos(f / 1.6 * PI))); if (Math.abs(go) > Math.abs(want)) want = go; }
+  p.side = (p.side || 0) + (want - (p.side || 0)) * Math.min(1, dt * 7); return p.side;
+}
 function followRail(o, net, off, dist, dt, next) {
   railPos(net, o.rail, off(), was); if (next) Object.assign(o.rail, next); else railAdvance(net, o.rail, dist); railPos(net, o.rail, off(), is);
   let jx = is.x - was.x - was.dx * dist, jz = is.z - was.z - was.dz * dist;
@@ -5840,9 +5840,9 @@ function update(dt) {
     const py = ride(player, dt);
     if (player.swim) {
       const bob = reducedMotion ? 0 : Math.sin(now * 2.1) * 0.065, stroke = reducedMotion ? 0 : Math.sin(now * 2.8) * 0.05;
-      player.m.position.set(player.x, py - 0.52 + bob, player.z);
+      player.m.position.set(player.x, py - 0.36 + bob, player.z);
       player.m.rotation.order = 'YXZ'; player.m.rotation.y = player.h;
-      player.m.rotation.x += (1.02 + stroke - player.m.rotation.x) * Math.min(1, dt * 4.5);
+      player.m.rotation.x += (1.27 + stroke - player.m.rotation.x) * Math.min(1, dt * 4.5);
       player.m.rotation.z += ((player.h - player.m.rotation.y) * 0 - Math.sin(now * 2.1) * 0.06 - player.m.rotation.z) * Math.min(1, dt * 4);
       player.m.userData.swim = true;
       animPerson(player.m, player.spd, dt, false);
@@ -5915,7 +5915,7 @@ function update(dt) {
         ud.headMat.emissiveIntensity = lit ? (night ? 3.6 : 1.8) : 0.20;
         if (ud.brakeMat) ud.brakeMat.emissiveIntensity = c.sink ? 0 : braking ? 2.4 : (lit ? 0.72 : 0.14);
       }
-      if (ud.beam) { ud.beam.visible = lit && c.m.visible && sp < 45; if (ud.beam.visible && ud.beam.material) ud.beam.material.opacity = night ? 0.48 : 0.16; }
+      if (ud.beam) { ud.beam.visible = lit && c.m.visible && sp < 45; if (ud.beam.visible && ud.beam.material) ud.beam.material.opacity = night ? 0.34 : 0.10; }
     }
   }
   if (player.car) player.gy = player.car.gy;
@@ -5955,7 +5955,7 @@ function update(dt) {
       if (Math.abs(f) < reach(c) + 1.35 && Math.abs(lat) < (c.mode === 'ai' ? 1.05 : 1.3)) { if (c.mode === 'ai') c.spd *= 0.5; const side = lat >= 0 ? 1 : -1; p.x += ch * side * 0.9; p.z -= sh * side * 0.9; p.mode = 'flee'; p.t = 2.5; p.h = Math.atan2(Math.sin(p.h) + ch * side, Math.cos(p.h) - sh * side); if (c === pc) { c.vx *= 0.9; c.vz *= 0.9; } break; } }
     const dist = Math.hypot(p.x - player.x, p.z - player.z);
     if (dist > 105) p.m.visible = placePed(p, 45);
-    const base = ride(p, dt); p.m.position.set(p.x, base, p.z); p.m.rotation.y = p.h; p.m.children[0].visible = dist < 90; animPerson(p.m, sp, dt, dist > 90);
+    const base = ride(p, dt); const side = dist < 70 ? stepRound(p, dt) : 0; p.m.position.set(p.x + Math.cos(p.h) * side, base, p.z - Math.sin(p.h) * side); p.m.rotation.y = p.h; p.m.children[0].visible = dist < 90; animPerson(p.m, sp, dt, dist > 90);
   }
   if (cars.filter(c => c.kind === 'civ').length < TRAFFIC && rand() < 0.05) { const c = newCar('civ'); if (!placeAiCar(c)) removeCar(c); }
   for (const c of cars.slice()) if (c.mode === 'loose' && c !== pc && Math.hypot(c.x - player.x, c.z - player.z) > 350) removeCar(c);

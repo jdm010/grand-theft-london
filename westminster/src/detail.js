@@ -79,7 +79,7 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     float patchy = sn_(vec2(along, vStone.y) * 0.19) * 0.65 + sn_(vec2(along, vStone.y) * 0.55) * 0.35;
     float streak = sn_(vec2(along * 2.6, vStone.y * 0.22)) * 0.7 + sn_(vec2(along * 6.5, vStone.y * 0.5)) * 0.3;
     vec3 gouache = mix(vec3(0.75, 0.71, 0.63), vec3(0.83, 0.79, 0.70), smoothstep(0.22, 0.78, patchy));
-    diffuseColor.rgb = mix(diffuseColor.rgb, gouache, uSoft * 0.96);
+    diffuseColor.rgb = mix(diffuseColor.rgb, gouache * min(diffuse, vec3(1.0)), uSoft * 0.96);
     diffuseColor.rgb *= mix(mix(vec3(0.80, 0.79, 0.77), vec3(1.03, 1.01, 0.98), smoothstep(0.22, 0.74, patchy)), vec3(1.0), uSoft * 0.90);
     diffuseColor.rgb *= 1.0 - 0.34 * smoothstep(0.50, 0.86, streak) * (1.0 - uSoft * 0.94); }`);
     injectLamps(sh); };
@@ -94,6 +94,7 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     door: new THREE.MeshPhysicalMaterial({ color: 0x0d1a22, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.12 }), lamp: std({ color: 0xfff2d0, emissive: 0xffd48a, emissiveIntensity: 0.7 })
   };
   M.lamp.userData.nightGlow = 3;
+  M.granite.color.setRGB(0.50, 0.50, 0.49);   // steps and plinths are a worn grey, darker than the walls
   wetMats.push(M.stone, M.trim, M.granite, M.carve);
 
   // ------------------------------------------------------------ geometry helpers; a "bag" collects parts by material
@@ -119,8 +120,10 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 
   // ------------------------------------------------------------ modules, built on demand and shared
   const modules = new Map(), bakeGeos = new Map();   // bakeGeos: module key + material role -> shared geometry/material for precompiled tiles
-  function module(key, build) { let m = modules.get(key); if (m) return m; const B = bag(); build(B); m = [...B].map(([mat, list]) => { const g = mergeGeometries(list, false); g.userData.keep = true; list.forEach(q => q.dispose()); return [g, mat]; }); m.key = key;
-    for (const [g, mat] of m) { const [use, role] = REMAP.get(mat) || [mat, null]; bakeGeos.set(key + '|' + (role || ''), { g, mat: use }); }
+  function module(key, build, far) { let m = modules.get(key); if (m) return m; const B = bag(); build(B); m = [...B].map(([mat, list]) => { const g = mergeGeometries(list, false); g.userData.keep = true; list.forEach(q => q.dispose()); return [g, mat]; }); m.key = key;
+    if (far) { const F = bag(); far(F); for (const [g, mat] of m) if (F.has(mat)) { g.userData.low = mergeGeometries(F.get(mat), false); g.userData.low.userData.keep = true; } }   // a hand-made version for the distance
+   
+    m.forEach(([g, mat], slot) => { const [use, role] = REMAP.get(mat) || [mat, null]; g.userData.slot = (role || '') + '#' + slot; bakeGeos.set(key + '|' + g.userData.slot, { g, mat: use }); });   // several parts can share a role, so the slot tells them apart
     modules.set(key, m); return m; }
   const FRAME_Z = -0.27;
   function sashes(B, w, h, arched) {
@@ -196,9 +199,13 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     for (const [ly, len, lean, off] of [[0.06, CAP * 0.46, 0.04, 0], [0.1, CAP * 0.68, 0.1, PI / 8]]) for (let i = 0; i < 8; i++) { const l = leaf(len, R * 0.62); l.rotateX(lean); l.translate(0, ly, tr); l.rotateY(i / 8 * TAU + off); carve(B, l); }
     for (let i = 0; i < 4; i++) { const a = i * PI / 2 + PI / 4; for (const s of [0.1, 0.06]) { const t = new THREE.TorusGeometry(s, 0.02, 6, 14); t.rotateY(PI / 2); t.rotateY(a); carve(B, t, Math.sin(a) * tr * 1.5, CAP * 0.74, Math.cos(a) * tr * 1.5); } }
     box(B, M.trim, 0, CAP * 0.91, 0, R * 2.85, CAP * 0.12, R * 2.85, 0.012); box(B, M.trim, 0, CAP * 0.975, 0, R * 3, CAP * 0.05, R * 3, 0.008); });
+  // railings from across the street: square bars and plain points, evenly spaced
+  const plainRails = (n, gap, w, y0, y1, tip, rails, post) => B => { for (const y of rails) { const g = new THREE.BoxGeometry(w, 0.045, 0.045); g.translate(0, y, 0); add(B, g, M.iron); }
+    for (let i = 0; i < n; i++) { const x = (i - (n - 1) / 2) * gap, g = new THREE.CylinderGeometry(0.018, 0.018, y1 - y0, 4, 1, true), t = new THREE.ConeGeometry(0.032, tip, 4, 1, true); g.translate(x, (y0 + y1) / 2, 0); t.translate(x, y1 + tip / 2 - 0.01, 0); add(B, g, M.iron); add(B, t, M.iron); }
+    if (post) { const g = new THREE.CylinderGeometry(0.04, 0.045, 1.3, 5, 1, true); g.translate(-0.54, 0.7, 0); add(B, g, M.iron); } };
   const railing = () => module('railing', B => { box(B, M.granite, 0, 0.06, 0, 1.08, 0.12, 0.24, 0.02); for (const y of [0.26, 1.04]) box(B, M.iron, 0, y, 0, 1.08, 0.045, 0.045);
     for (let i = 0; i < 8; i++) { const x = -0.54 + 0.0675 + i * 0.135, g = new THREE.CylinderGeometry(0.012, 0.012, 1.08, 6); g.translate(x, 0.64, 0); add(B, g, M.iron); lathe(B, M.iron, x, 1.17, 0, [[0.012, 0], [0.028, 0.025], [0.012, 0.045], [0.032, 0.07], [0.001, 0.17]], 6); }
-    lathe(B, M.iron, -0.54, 0.1, 0, [[0.05, 0], [0.036, 0.06], [0.036, 1.12], [0.055, 1.15], [0.03, 1.2], [0.06, 1.28], [0.04, 1.36], [0.001, 1.39]], 10); });
+    lathe(B, M.iron, -0.54, 0.1, 0, [[0.05, 0], [0.036, 0.06], [0.036, 1.12], [0.055, 1.15], [0.03, 1.2], [0.06, 1.28], [0.04, 1.36], [0.001, 1.39]], 10); }, plainRails(8, 0.135, 1.08, 0.1, 1.18, 0.15, [0.26, 1.04], true));
 
   // ------------------------------------------------------------ dressing the walls of one building
   // each wall: a, c (ends), nx, nz (outward), L, y0, y1, base, grand (faces the street), top, door, banq, open, seed, ground(s) = terrain height above base
@@ -358,7 +365,7 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     for (const e of [-1, 1]) box(B, M.trim, e * 0.47, -0.02, 0.33, 0.15, 1.2, 0.08, 0.015); sill(B, 0, false); run(B, M.trim, -0.62, 0.62, -0.62, 0.29, [[0, 0.07], [0.05, 0.12], [0.1, 0.12]]);
     prism(B, M.trim, [[-0.62, 0.7], [0.62, 0.7], [0, 1.12]], 0.14, 0.24); sweep(B, slateD, [[-0.72, 0.66], [0, 1.16], [0.72, 0.66]], [[0, 0], [0, 0.45], [0.09, 0.45], [0.09, 0]], -0.05); });
   const areaRail = () => module('arearail', B => { box(B, M.granite, 0, 0.04, 0, 1.0, 0.1, 0.16, 0.015); for (const y of [0.2, 0.92]) box(B, M.iron, 0, y, 0, 1.0, 0.046, 0.046); for (let i = 0; i < 7; i++) { const x = -0.43 + i * 0.1433, g = new THREE.CylinderGeometry(0.018, 0.018, 0.98, 6); g.translate(x, 0.56, 0); add(B, g, M.iron); lathe(B, M.iron, x, 1.04, 0, [[0.018, 0], [0.032, 0.025], [0.018, 0.045], [0.034, 0.065], [0.001, 0.15]], 6); }
-    lathe(B, M.iron, -0.5, 0.08, 0, [[0.045, 0], [0.032, 0.05], [0.032, 0.98], [0.05, 1.01], [0.027, 1.05], [0.052, 1.12], [0.001, 1.22]], 8); });
+    lathe(B, M.iron, -0.5, 0.08, 0, [[0.045, 0], [0.032, 0.05], [0.032, 0.98], [0.05, 1.01], [0.027, 1.05], [0.052, 1.12], [0.001, 1.22]], 8); }, plainRails(7, 0.1433, 1.0, 0.07, 1.05, 0.15, [0.2, 0.92], false));
   const sconce = () => module('sconce', B => { box(B, M.iron, 0, -0.12, 0.14, 0.035, 0.035, 0.3); const t = new THREE.TorusGeometry(0.12, 0.012, 5, 12, PI / 2); t.rotateY(-PI / 2); t.rotateX(PI); t.translate(0, -0.12, 0.02); add(B, t, M.iron); lantern(B, 0, 0.14, 0.32, 0.55); });
 
   // collects placements for a whole block of buildings, then makes one instanced mesh per part
@@ -367,7 +374,7 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     function place(mod, p, tx, tz, sx, sy, sz, cols) {
       m4.makeBasis(V3(tx * sx, 0, tz * sx), V3(0, sy, 0), V3(-tz * sz, 0, tx * sz)).setPosition(p[0], p[1], p[2]);
       for (const [g, mat] of mod) { const [use, role] = REMAP.get(mat) || [mat, null]; let e = parts.get(g); if (!e) parts.set(g, e = { mat: use, tint: !!role, m: [], c: [], key: mod.key || '', role: role || '' }); e.m.push(m4.clone()); if (e.tint) e.c.push(cols[role] || WHITE); } }
-    function finish(scene, shadow = false) { const out = []; for (const [g, e] of parts) { if (e.key) bakeGeos.set(e.key + '|' + (e.role || ''), { g, mat: e.mat }); const im = new THREE.InstancedMesh(g, e.mat, e.m.length); e.m.forEach((m, i) => { im.setMatrixAt(i, m); if (e.tint) im.setColorAt(i, e.c[i]); }); im.computeBoundingSphere(); im.castShadow = shadow; im.receiveShadow = true; im.userData.shared = true; if (e.key) im.userData.bake = { key: e.key, role: e.role || '' }; scene.add(im); out.push(im); } return out; }
+    function finish(scene, shadow = false) { const out = []; for (const [g, e] of parts) { const im = new THREE.InstancedMesh(g, e.mat, e.m.length); e.m.forEach((m, i) => { im.setMatrixAt(i, m); if (e.tint) im.setColorAt(i, e.c[i]); }); im.computeBoundingSphere(); im.castShadow = shadow; im.receiveShadow = true; im.userData.shared = true; if (e.key) im.userData.bake = { key: e.key, role: g.userData.slot }; scene.add(im); out.push(im); } return out; }
     const matrix = (mod, m, cols) => { for (const [g, mat] of mod) { const [use, role] = REMAP.get(mat) || [mat, null]; let e = parts.get(g); if (!e) parts.set(g, e = { mat: use, tint: !!role, m: [], c: [], key: mod.key || '', role: role || '' }); e.m.push(m.clone()); if (e.tint) e.c.push(cols[role] || WHITE); } };
     return { place, matrix, finish };
   }
@@ -385,7 +392,7 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     else if (key.startsWith('mould')) moulding(key.slice(5));
     else if (key === 'chip') chip(); else if (key === 'tooth') tooth(); else if (key === 'pil') pil(); else if (key === 'pilcap') pilCap(); else if (key === 'pilbase') pilBase();
     else if (key === 'colbase') colBase(); else if (key === 'shaft') shaft(); else if (key === 'capital') capital(); else if (key === 'baluster') baluster(); else if (key === 'pier') pier();
-    else if (key === 'chimney') chimney(''); else if (key === 'chimtop') chimneyTop(); else if (key === 'dormer') dormer(); else if (key === 'arearail') areaRail(); else if (key === 'sconce') sconce();
+    else if (key === 'chimney') chimney(''); else if (key === 'chimtop') chimneyTop(); else if (key === 'dormer') dormer(); else if (key === 'arearail') areaRail(); else if (key === 'sconce') sconce(); else if (key === 'fin') fin();
   }
   const city = { doorway, baluster, pier, colBase, shaft, capital, CAP, collector, cSash, surround, metalWin, spandrel, fin, shopfront, shopDoor, console: console_, houseDoor, carriage, moulding, chip, tooth, pil, pilCap, pilBase, chimney, chimneyTop, dormer, areaRail, sconce, wallStucco, wallAshlar, baked: (key, role) => bakeGeos.get(key + '|' + (role || '')), warmBaked };
   // ------------------------------------------------------------ street furniture, modelled once and stood wherever the map puts it

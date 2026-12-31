@@ -61,29 +61,13 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
   };
   // shared soft dual-cone headlight ground-glow plane + shared lens geometry/materials
   const headBeamTex = (() => {
-    const c = document.createElement('canvas'); c.width = c.height = 128;
-    const g = c.getContext('2d');
-    for (const cx of [44, 84]) {
-      g.save();
-      g.translate(cx, 6);
-      g.scale(0.82, 2.15);
-      const gr = g.createRadialGradient(0, 16, 2, 0, 16, 46);
-      gr.addColorStop(0, 'rgba(255,244,214,0.92)');
-      gr.addColorStop(0.32, 'rgba(255,242,208,0.52)');
-      gr.addColorStop(0.68, 'rgba(255,238,198,0.16)');
-      gr.addColorStop(1, 'rgba(255,236,190,0)');
-      g.fillStyle = gr;
-      g.beginPath(); g.arc(0, 16, 46, 0, Math.PI * 2); g.fill();
-      g.restore();
-    }
-    g.globalCompositeOperation = 'destination-in';
-    const mask = g.createLinearGradient(0, 0, 0, 128);
-    mask.addColorStop(0, 'rgba(0,0,0,0)');
-    mask.addColorStop(0.10, 'rgba(0,0,0,1)');
-    mask.addColorStop(0.62, 'rgba(0,0,0,0.65)');
-    mask.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = mask;
-    g.fillRect(0, 0, 128, 128);
+    // two pools that start narrow at the lamps, widen and run together, and fade to nothing on every side
+    const S = 128, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), im = g.createImageData(S, S);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const f = y / (S - 1), wide = 0.05 + 0.15 * f; let a = 0;
+      for (const o of [-0.13, 0.13]) { const d = ((x + 0.5) / S - 0.5 - o * (1 + f * 0.35)) / wide; a += Math.exp(-d * d * 0.9); }
+      const edge = Math.min(1, Math.min(x, S - 1 - x) / (S * 0.2)), along = Math.min(1, f / 0.05) * Math.pow(1 - f, 1.5), i = (y * S + x) * 4;
+      im.data[i] = 255; im.data[i + 1] = 241; im.data[i + 2] = 208; im.data[i + 3] = 255 * Math.min(1, a * 0.85 * along * edge * edge * (3 - 2 * edge)); }
+    g.putImageData(im, 0, 0);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
   })();
   const headBeamGeo = contactShadowGeo;
@@ -309,7 +293,10 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
   float sideCab = (0.30 + 0.46 * ceilGlow) * (0.45 + 0.55 * seats) * pillars;
   float cab = vBusP.z < 0.0 ? mix(0.05, sideCab, isSide) : mix(0.22, sideCab, isSide);
   totalEmissiveRadiance += vec3(1.0, 0.74, 0.36) * cab * ${gm === busMats.farGlass ? '0.62' : '0.96'} * uNight;
-} }`);
+}
+  // by day the glass holds a pale band of sky and a slanting glint
+  float dk = fract((vBusP.y - 1.35) / 1.65), sl = fract(vBusP.z * 0.28 + dk * 0.22), slant = smoothstep(0.42, 0.44, sl) * (1.0 - smoothstep(0.62, 0.64, sl));
+  totalEmissiveRadiance += vec3(0.62, 0.78, 0.92) * (0.035 + 0.075 * smoothstep(0.30, 0.95, dk) + 0.045 * slant) * (1.0 - uNight); }`);
     };
   }
   const sign = (parent, m, w, h, x, y, z, ry) => { const o = mesh(new THREE.PlaneGeometry(w, h), m, parent, false); o.position.set(x, y, z); o.rotation.y = ry; };

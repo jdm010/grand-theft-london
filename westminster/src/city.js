@@ -340,7 +340,7 @@ export function createCity(G) {
     if (inside) return player.z > 5.7 && Math.abs(player.x) < 1.4 ? G.kb('interact') + ' leave' : '';
     if (player.car || player.swim) return '';
     const s = station(); if (s) { const lines = (s.lines || []).length ? ' · ' + s.lines.slice(0, 3).join(', ') + (s.lines.length > 3 ? ' +' + (s.lines.length - 3) : '') : ''; return G.kb('interact') + ' Tube from ' + s.name + lines; }
-    const d = door(), car = G.carWithin(2.8); if (d && !(car && car < Math.hypot(d.x - player.x, d.z - player.z))) return G.kb('interact') + ' enter ' + d.name.replace(/[<>&]/g, '') + ' (' + PLACES[d.kind].word + shopNote(d.shop) + ')';
+    const d = door(), car = G.carWithin(2.8); if (d && !(car && car < Math.hypot(d.x - player.x, d.z - player.z))) return G.kb('interact') + ' enter ' + d.name.replace(/&/g, '&amp;').replace(/</g, '&lt;') + ' (' + PLACES[d.kind].word + shopNote(d.shop) + ')';
     return '';
   }
   // E, when it is not about a car
