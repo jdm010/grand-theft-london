@@ -273,7 +273,12 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
     farGlass: new THREE.MeshPhysicalMaterial({ color: 0x2a3a48, metalness: 0.10, roughness: 0.32, clearcoat: 0.0, reflectivity: 0.28, envMapIntensity: 0.24 })
   };
   // Warm double-decker interior cabin glow (ceiling strip + dark seat/passenger band + pillar breaks) & subtle red bounce
-  busMats.paint.onBeforeCompile = sh => { sh.uniforms.uNight = nightU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.015 * uNight;'); };
+  busMats.paint.onBeforeCompile = sh => { sh.uniforms.uNight = nightU; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBusP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBusP = position;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight; varying vec3 vBusP;').replace('#include <color_fragment>', `#include <color_fragment>
+{ // panel joints, a darker skirt and road dirt low down
+  float wz = fwidth(vBusP.z) + 0.001, wy = fwidth(vBusP.y) + 0.001, jz = abs(fract(vBusP.z / 1.55 + 0.5) - 0.5) * 1.55, jy = min(abs(vBusP.y - 0.86), min(abs(vBusP.y - 2.36), abs(vBusP.y - 3.12)));
+  float sideOn = step(abs(vBusP.z), 5.0) * step(1.1, abs(vBusP.x));
+  float jt = max((1.0 - smoothstep(0.008, 0.008 + wz, jz)) * min(1.0, 0.016 / wz) * step(vBusP.y, 0.95), (1.0 - smoothstep(0.009, 0.009 + wy, jy)) * min(1.0, 0.018 / wy));
+  diffuseColor.rgb *= 1.0 - 0.45 * jt * sideOn; diffuseColor.rgb *= mix(0.72, 1.0, smoothstep(0.30, 0.85, vBusP.y)); diffuseColor.rgb *= 0.95 + 0.12 * smoothstep(2.3, 4.3, vBusP.y); }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.015 * uNight;'); };
   for (const gm of [busMats.glass, busMats.farGlass]) {
     gm.onBeforeCompile = sh => {
       sh.uniforms.uNight = nightU;
@@ -281,8 +286,14 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
         .replace('#include <common>', '#include <common>\nvarying vec3 vBusP;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBusP = position;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uNight; varying vec3 vBusP;')
+        .replace('#include <common>', '#include <common>\nuniform float uNight; varying vec3 vBusP; float inBus = 0.0;')
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+{ // the people and seat backs inside
+  float upd = step(2.7, vBusP.y), hy = vBusP.y - mix(1.0, 3.3, upd), sz = vBusP.z / 0.86, si = floor(sz), dx = (fract(sz) - 0.5) * 0.86, wp = fwidth(vBusP.z) + fwidth(vBusP.y) + 0.004;
+  float who = fract(sin(si * 12.9 + upd * 41.7 + sign(vBusP.x) * 7.3) * 4375.85), side_ = (1.0 - smoothstep(4.2, 4.6, abs(vBusP.z))) * step(1.0, abs(vBusP.x)) * (1.0 - smoothstep(0.15, 0.5, wp));
+  float seat = 1.0 - smoothstep(-wp, wp, max(abs(dx) - 0.25, hy - 0.24)), body_ = 1.0 - smoothstep(-wp, wp, max(abs(dx - 0.03) - 0.17, hy - 0.33)), head = 1.0 - smoothstep(0.095 - wp, 0.095 + wp, length(vec2(dx - 0.04, hy - 0.45)));
+  float on = step(0.42, who); vec3 coat = who < 0.6 ? vec3(0.10, 0.13, 0.20) : who < 0.75 ? vec3(0.30, 0.10, 0.08) : who < 0.9 ? vec3(0.32, 0.27, 0.18) : vec3(0.10, 0.19, 0.14);
+  inBus = side_ * max(seat, on * max(body_, head)); vec3 tone = mix(vec3(0.05, 0.10, 0.20), coat, on * body_); tone = mix(tone, vec3(0.34, 0.22, 0.15), on * head); diffuseColor.rgb = mix(diffuseColor.rgb, tone, inBus); }
 { if (uNight > 0.05) {
   float deck = fract((vBusP.y - 1.35) / 1.65);
   float w = fwidth(vBusP.z) + 0.002, wy = fwidth(vBusP.y) + 0.002;
@@ -292,11 +303,11 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
   float pillars = smoothstep(0.05 - w, 0.05 + w, abs(fract(vBusP.z * 0.65) - 0.5));
   float sideCab = (0.30 + 0.46 * ceilGlow) * (0.45 + 0.55 * seats) * pillars;
   float cab = vBusP.z < 0.0 ? mix(0.05, sideCab, isSide) : mix(0.22, sideCab, isSide);
-  totalEmissiveRadiance += vec3(1.0, 0.74, 0.36) * cab * ${gm === busMats.farGlass ? '0.62' : '0.96'} * uNight;
+  totalEmissiveRadiance += vec3(1.0, 0.74, 0.36) * cab * (1.0 - 0.75 * inBus) * ${gm === busMats.farGlass ? '0.62' : '0.96'} * uNight;
 }
   // by day the glass holds a pale band of sky and a slanting glint
   float dk = fract((vBusP.y - 1.35) / 1.65), sl = fract(vBusP.z * 0.28 + dk * 0.22), slant = smoothstep(0.42, 0.44, sl) * (1.0 - smoothstep(0.62, 0.64, sl));
-  totalEmissiveRadiance += vec3(0.62, 0.78, 0.92) * (0.035 + 0.075 * smoothstep(0.30, 0.95, dk) + 0.045 * slant) * (1.0 - uNight); }`);
+  totalEmissiveRadiance += vec3(0.62, 0.78, 0.92) * (0.035 + 0.075 * smoothstep(0.30, 0.95, dk) + 0.045 * slant) * (1.0 - 0.55 * inBus) * (1.0 - uNight); }`);
     };
   }
   const sign = (parent, m, w, h, x, y, z, ry) => { const o = mesh(new THREE.PlaneGeometry(w, h), m, parent, false); o.position.set(x, y, z); o.rotation.y = ry; };
