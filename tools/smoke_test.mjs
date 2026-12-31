@@ -79,7 +79,7 @@ try {
     ok(typoInfo.tagged >= 15000 && typoInfo.s.total >= 38000 && typoInfo.s.byId['place-of-worship'] >= 30 && typoInfo.s.byId['city-tower'] >= 10, `OSM building tags + typology joined (${typoInfo.tagged} tagged buildings; ${typoInfo.s.byId['place-of-worship']} places of worship, ${typoInfo.s.byId['city-tower']} towers, ${typoInfo.s.byId['civic-classical']} civic classical, ${typoInfo.s.byId.victorian} Victorian)`);
     ok(grammarTotal >= 6000 && (g['civic-classical'] || 0) >= 1000 && (g.mews || 0) >= 5 && (g['gothic-revival'] || 0) >= 3 && (g.industrial || 0) >= 100, `typology drives facade grammar on ${grammarTotal} buildings (mews carriage doors, Gothic arches, classical, industrial, modern bays)`);
     const trafficInfo = await page.evaluate(() => { const g2 = __game, ai = g2.cars.filter(c => c.mode === 'ai'); return { n: ai.length, min: Math.min(...ai.map(c => Math.hypot(c.x - g2.player.x, c.z - g2.player.z))), grace: ai.filter(c => c.spawnGrace > 0).length }; });
-    ok(trafficInfo.n >= 15 && trafficInfo.min >= 110 && trafficInfo.grace >= 10, `AI traffic spawns beyond the detail LOD with a collision grace period (${trafficInfo.n} cars, nearest ${Math.round(trafficInfo.min)} m)`);
+    ok(trafficInfo.n >= 15 && trafficInfo.min >= 110 && trafficInfo.grace >= 10, `AI traffic spawns beyond the detail LOD with a collision grace period (${trafficInfo.n} cars, nearest ${Math.round(trafficInfo.min)} m, ${trafficInfo.grace} in grace)`);
     const before = await page.evaluate(() => [__game.player.x, __game.player.z]);
     await page.click('#go');
     await page.waitForTimeout(2000);

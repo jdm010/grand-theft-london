@@ -16,7 +16,7 @@ export async function loadPeople(getJSON, max = 0) {
   } catch (e) { console.error('people models unavailable, using the simple ones', e); return null; }
 }
 
-export function createPeopleKit(D) {
+export function createPeopleKit(D, uNight = { value: 0 }) {
   const N = D.bones.length, at = Object.fromEntries(D.bones.map((n, i) => [n, i]));
   const kinds = D.people.map((p, k) => {
     const q = typed(p.pos, Int16Array), pos = new Float32Array(q.length); for (let i = 0; i < q.length; i++) pos[i] = q[i] / 10000;
@@ -30,6 +30,9 @@ export function createPeopleKit(D) {
     geo.userData.keep = true;
     const tex = (img, srgb) => { const t = new THREE.Texture(img); t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
     const mat = new THREE.MeshStandardMaterial({ map: tex(D.images[k][0], true), normalMap: tex(D.images[k][1]), roughness: 0.74, metalness: 0, alphaTest: 0.42, side: THREE.DoubleSide });
+    // black cloth keeps some shape in shade, and street light catches the edge of everyone after dark
+    mat.onBeforeCompile = sh => { sh.uniforms.uNight = uNight; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb += vec3(0.020, 0.021, 0.026) * (1.0 + uNight);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float rim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.6); totalEmissiveRadiance += (diffuseColor.rgb * vec3(0.20, 0.19, 0.21) + rim * smoothstep(-0.4, 0.8, normal.y + 0.3) * vec3(0.115, 0.105, 0.105)) * uNight; }'); };
     const joint = Array.from({ length: N }, (_, j) => new THREE.Vector3().fromArray(p.joint, j * 3));
     const clips = {}; for (const [name, c] of Object.entries(p.clips)) clips[name] = { frames: c.frames, dur: c.dur, travel: c.travel, rot: typed(c.rot, Int16Array), root: typed(c.root, Float32Array) };
     return { geo, mat, joint, parent: p.parent, clips, female: p.sex === 'f' };

@@ -23,12 +23,13 @@ try {
   await page.click('#go'); await page.waitForTimeout(3000);
   // mean time between real frames, so it includes the GPU
   const rate = ms => page.evaluate(ms => new Promise(done => { let n = 0; const t0 = performance.now(); const f = () => { n++; const t = performance.now() - t0; t > ms ? done(+(t / n).toFixed(1)) : requestAnimationFrame(f); }; requestAnimationFrame(f); }), ms);
-    if (process.argv.includes('--rain')) await page.keyboard.press('KeyR');
-  if (process.argv.includes('--night')) await page.keyboard.press('KeyN');
+  // pressing the key pins that setting for two minutes, so pin both again before every spot or the weather drifts mid-run
+  const want = { raining: process.argv.includes('--rain'), night: process.argv.includes('--night') };
+  const pin = async () => { for (const [k, key] of [['raining', 'KeyR'], ['night', 'KeyN']]) { await page.keyboard.press(key); if (await page.evaluate(k => __game.state[k], k) !== want[k]) await page.keyboard.press(key); } };
   for (const n of names) {
-      const [x, z, tx, tz] = SPOTS[n];
+      const [x, z, tx, tz] = SPOTS[n]; await pin();
       await page.evaluate(([x, z, a]) => __game.teleport(x, z, a), [x, z, Math.atan2(tx - x, tz - z)]);
-      await page.waitForTimeout(5000);
+      await page.waitForTimeout(+opt('--settle', 5000));
       const still = await rate(3000); if (!process.argv.includes('--fps-only')) await page.screenshot({ path: `${out}/${n}_still.png` });
       await page.keyboard.down('KeyW'); await page.waitForTimeout(500); const moving = await rate(1500);
       if (!process.argv.includes('--fps-only')) await page.screenshot({ path: `${out}/${n}_move.png` }); await page.keyboard.up('KeyW');
