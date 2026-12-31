@@ -2158,6 +2158,8 @@ await (async function buildStreet() {
   const fallMat = new THREE.MeshStandardMaterial({ map: oneLeaf, alphaTest: 0.5, roughness: 0.9, side: THREE.DoubleSide });
   // Trees are batched in 210 m super-cells, not 70 m: a whole park's trees become one draw per species instead of
   // a dozen tiny ones. Near detail and far proxies share the cell, so swaps stay aligned when the player moves.
+  const pitGeo = new THREE.RingGeometry(0.24, 0.78, 8).rotateX(-PI / 2), pitMat = new THREE.MeshStandardMaterial({ color: 0x2c2e2b, roughness: 0.94, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const greenGrid = new Map(); for (const gp of data.g) { const bb = bbox(gp); gAdd(greenGrid, bb[0], bb[1], bb[2], bb[3], gp); }
   const TREE_CELL = 210;
   const chunks = new Map(); for (const q of pts) { const k = Math.floor(q[0] / TREE_CELL) + '_' + Math.floor(q[1] / TREE_CELL); let a = chunks.get(k); if (!a) chunks.set(k, a = []); a.push(q); }
   for (const mine of chunks.values()) {
@@ -2186,6 +2188,13 @@ await (async function buildStreet() {
       mine.forEach((q, i) => { treeMatrix(q); Cr.setMatrixAt(i, dm.matrix); Tr.setMatrixAt(i, dm.matrix); Cr.setColorAt(i, paint(q, KINDS[q[3]], 1)); });
       Cr.castShadow = Tr.castShadow = true; Cr.receiveShadow = true; Cr.computeBoundingSphere(); Tr.computeBoundingSphere(); scene.add(Cr, Tr); treeChunks.push(Cr, Tr);
       culls.push({ o: Cr, x: sx, z: sz, range: 900, near }, { o: Tr, x: sx, z: sz, range: 500, near }); }
+    // Subtle dark cast-iron/soil tree-pit ring on street trees (skip park lawns)
+    { const streetTrees = mine.filter(q => !gGet(greenGrid, q[0], q[1]).some(gp => pip(gp, q[0], q[1])));
+      if (streetTrees.length) {
+        const Pm = new THREE.InstancedMesh(pitGeo, pitMat, streetTrees.length);
+        streetTrees.forEach(([x, z, s], i) => { dm.position.set(x, hAt(x, z) + 0.035, z); dm.rotation.set(0, 0, 0); dm.scale.setScalar(Math.max(0.75, Math.min(1.2, s))); dm.updateMatrix(); Pm.setMatrixAt(i, dm.matrix); });
+        dm.scale.set(1, 1, 1); Pm.receiveShadow = true; Pm.computeBoundingSphere(); scene.add(Pm); culls.push({ o: Pm, x: sx, z: sz, range: 140 });
+      } }
   }
   function treeMatrix([x, z, s]) { const h = hashAt(x * 0.13, z * 0.17); dm.position.set(x, hAt(x, z) - 0.15, z); dm.rotation.set(0, h * TAU, 0); dm.scale.set(s, s * (0.9 + hashAt(z, x) * 0.25), s); dm.updateMatrix(); }
   await breathe(74, 'Furnishing streets');
@@ -3729,7 +3738,7 @@ const nameGrid = new Map();
     Object.assign(sh.uniforms, lampPool, { uWet: wetU, uTime: waterU, uSky: photoSky.uniforms.uMap, uSkyTurn: photoSky.uniforms.uOffset });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vRDXZ; varying float vRDY;').replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 wpRD = modelMatrix * vec4(transformed, 1.0); vRDXZ = wpRD.xz; vRDY = wpRD.y; }');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + LAMP_DECL + 'uniform float uTime, uSkyTurn; uniform sampler2D uSky; varying vec2 vRDXZ; varying float vRDY;' + PUDDLE_FN + ' float rdh(vec2 p){ return ph(p); } float rdn(vec2 p){ return pn(p); }')
-      .replace('#include <color_fragment>', '#include <color_fragment>\n{ float n1 = rdn(vRDXZ * 0.45), n2 = rdn(vRDXZ * 2.8), n3 = rdn(vRDXZ * 11.5); float grit = 0.88 + 0.22 * (n1 * 0.45 + n2 * 0.35 + n3 * 0.20); float wear = smoothstep(0.36, 0.84, rdn(vRDXZ * 0.16 + 3.0) * 0.6 + n2 * 0.4); float isBus = smoothstep(0.015, 0.036, diffuseColor.r - diffuseColor.b); float isWhite = smoothstep(0.55, 0.72, diffuseColor.b); vec3 tarmac = vec3(0.072, 0.076, 0.084) * (0.90 + 0.20 * n3); diffuseColor.rgb *= grit; diffuseColor.rgb = mix(diffuseColor.rgb, tarmac, isBus * (0.58 + 0.28 * wear) + isWhite * 0.14 * smoothstep(0.52, 0.86, n2 * 0.55 + n3 * 0.45)); diffuseColor.rgb *= (1.0 - 0.14 * wear * (1.0 - isBus)) * mix(1.0, 0.58, uWet); }')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n{ float n1 = rdn(vRDXZ * 0.45), n2 = rdn(vRDXZ * 2.8), n3 = rdn(vRDXZ * 11.5); float grit = 0.90 + 0.18 * (n1 * 0.45 + n2 * 0.35 + n3 * 0.20); float wear = smoothstep(0.36, 0.84, rdn(vRDXZ * 0.16 + 3.0) * 0.6 + n2 * 0.4); float isBus = smoothstep(0.015, 0.036, diffuseColor.r - diffuseColor.b); float isWhite = smoothstep(0.55, 0.72, diffuseColor.b); vec3 tarmac = vec3(0.095, 0.100, 0.112) * (0.94 + 0.12 * n3); diffuseColor.rgb *= grit; diffuseColor.rgb = mix(diffuseColor.rgb, tarmac, isBus * 0.72 + isWhite * 0.14 * smoothstep(0.52, 0.86, n2 * 0.55 + n3 * 0.45)); diffuseColor.rgb *= (1.0 - 0.10 * wear * (1.0 - isBus)) * mix(1.0, 0.86, uWet); }')
       .replace('#include <emissivemap_fragment>', PUDDLE('vRDXZ', '0.88') + '\n' + LAMP_EVAL('vec3(vRDXZ.x, vRDY, vRDXZ.y)', 'vec3(0.0, 1.0, 0.0)'));
   };
   wetMats.push(mat);
@@ -3741,8 +3750,8 @@ const nameGrid = new Map();
         const strip = (s0, s1, o0, o1, up, col) => { const k = Math.max(1, Math.ceil((s1 - s0) / 3)); for (let j = 0; j < k; j++) { const u = s0 + (s1 - s0) * j / k, v = s0 + (s1 - s0) * (j + 1) / k; D.quad(V(u, o0, up), V(v, o0, up), V(v, o1, up), V(u, o1, up), col); } };
         for (let s = 4 + hashAt(a[0], a[1]) * 20; s < l - 3; s += 24) { const o = (hashAt(s, a[0]) - 0.5) * r.w * 0.55; strip(s, s + 0.75, o - 0.38, o + 0.38, 0.113, '#2e3033'); strip(s + 0.1, s + 0.65, o - 0.28, o + 0.28, 0.115, '#55585c'); }
         for (let s = 7; s < l - 3; s += 17) for (const side of [-1, 1]) strip(s, s + 0.8, side * (hw - 0.22) - 0.16, side * (hw - 0.22) + 0.16, 0.116, '#222427');
-        // red bus lane where OSM has a bus/PSV lane (fallback to wide-road heuristic without the layer)
-        if (r.w >= 9 && l > 18) { const sides = r.busSides || (!A.layers || !A.layers.roadTags ? [1] : []); for (const side of sides) { const a0 = hw - 0.7 - 3.1, a1 = hw - 0.7; strip(7, l - 7, side > 0 ? a0 : -a1, side > 0 ? a1 : -a0, 0.103, '#4c4140'); } }
+        // subtle bus lane tint matching wet tarmac (eliminates harsh rectangular seam under white arrows in rain)
+        if (r.w >= 9 && l > 18) { const sides = r.busSides || (!A.layers || !A.layers.roadTags ? [1] : []); for (const side of sides) { const a0 = hw - 0.7 - 3.1, a1 = hw - 0.7; strip(7, l - 7, side > 0 ? a0 : -a1, side > 0 ? a1 : -a0, 0.101, '#323136'); } }
         if (r.w >= 9 && l > 30) {
           // one-way direction: stop line and lane arrows face the legal direction of travel (left-hand lane)
           const rev = r.ow < 0, S = x => rev ? l - x : x, lo = x => Math.min(S(x[0]), S(x[1])), hi = x => Math.max(S(x[0]), S(x[1])), oo = rev ? hw * 0.5 : -hw * 0.5;

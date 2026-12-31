@@ -78,7 +78,7 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   { float along = vStone.x * 0.83 + vStone.z * 0.57;
     float patchy = sn_(vec2(along, vStone.y) * 0.19) * 0.65 + sn_(vec2(along, vStone.y) * 0.55) * 0.35;
     float streak = sn_(vec2(along * 2.6, vStone.y * 0.22)) * 0.7 + sn_(vec2(along * 6.5, vStone.y * 0.5)) * 0.3;
-    vec3 gouache = mix(vec3(0.80, 0.76, 0.69), vec3(0.87, 0.83, 0.76), smoothstep(0.22, 0.78, patchy));
+    vec3 gouache = mix(vec3(0.75, 0.71, 0.63), vec3(0.83, 0.79, 0.70), smoothstep(0.22, 0.78, patchy));
     diffuseColor.rgb = mix(diffuseColor.rgb, gouache, uSoft * 0.96);
     diffuseColor.rgb *= mix(mix(vec3(0.80, 0.79, 0.77), vec3(1.03, 1.01, 0.98), smoothstep(0.22, 0.74, patchy)), vec3(1.0), uSoft * 0.90);
     diffuseColor.rgb *= 1.0 - 0.34 * smoothstep(0.50, 0.86, streak) * (1.0 - uSoft * 0.94); }`);
@@ -90,7 +90,7 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   const M = {
     stone: worldUV(std({ ...portland, roughness: 1, normalScale: V2(0.48, 0.48) })), trim: worldUV(std({ ...dressing, roughness: 1, normalScale: V2(0.38, 0.38) })), granite: worldUV(std({ ...granite, roughness: 0.85 })),
     carve: applyLampHook(std({ ...dressing, roughness: 1, normalScale: V2(0.4, 0.4) })),
-    white: std({ color: 0xe9e6dc, roughness: 0.45 }), iron: std({ color: 0x22262c, roughness: 0.48, metalness: 0.35 }), brass: std({ color: 0xc89b4a, roughness: 0.28, metalness: 1 }),
+    white: std({ color: 0xe9e6dc, roughness: 0.45 }), iron: std({ color: 0x2c323b, roughness: 0.46, metalness: 0.32, envMapIntensity: 0.48 }), brass: std({ color: 0xc89b4a, roughness: 0.28, metalness: 1 }),
     door: new THREE.MeshPhysicalMaterial({ color: 0x0d1a22, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.12 }), lamp: std({ color: 0xfff2d0, emissive: 0xffd48a, emissiveIntensity: 0.7 })
   };
   M.lamp.userData.nightGlow = 3;
