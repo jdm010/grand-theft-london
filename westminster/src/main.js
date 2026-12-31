@@ -258,13 +258,13 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(4500, 32, 16), new THREE.Sha
       vec2 p = vD.xz / (max(h, 0.0) + 0.14) * 1.35 + vec2(uTime * 0.006, uTime * 0.0023);
       float n = fbm(p), n2 = fbm(p + sunDir.xz * 0.16);
       float cover = mix(0.50, 0.30, uRain);
-      float cl = smoothstep(cover - 0.022, cover + 0.03, n) * smoothstep(0.015, 0.10, h);
+      float cl = smoothstep(cover - mix(0.13, 0.022, glow), cover + mix(0.34, 0.03, glow), n) * smoothstep(0.015, 0.10, h);
       float litStep = smoothstep(-0.03, 0.06, n - n2 + 0.01);
       float rimStep = smoothstep(0.03, 0.06, n - n2 + 0.025);
       vec3 cc = mix(vec3(0.58, 0.67, 0.78), vec3(0.95, 0.93, 0.87), litStep * 0.78 + rimStep * 0.22);
       vec3 storm = mix(vec3(0.24, 0.29, 0.37), vec3(0.54, 0.60, 0.67), litStep * 0.82 + rimStep * 0.18);
       cc = mix(cc, storm, uRain);
-      cc = mix(mix(vec3(0.050, 0.070, 0.125), vec3(0.085, 0.115, 0.19), litStep * 0.85), cc, glow);
+      cc = mix(mix(vec3(0.058, 0.070, 0.108), vec3(0.150, 0.118, 0.105), exp(-max(h, 0.0) * 3.2) * (0.75 + 0.25 * litStep)), cc, glow);
       c = mix(c, cc, cl * mix(0.72, 0.94, glow));
       c = mix(c, mix(vec3(0.11, 0.15, 0.24), vec3(0.58, 0.63, 0.69), glow), uRain * mix(0.26, 0.10, smoothstep(0.02, 0.35, h)));
       // a few stars on clear nights
@@ -502,7 +502,10 @@ const inTraffic = (x, z) => gGet(rGrid, x, z).some(s => { if (s[4] < 7) return f
 // the carriageway only: mapped footways run along the pavement itself
 function onStreet(x, z, pad = 0) { const quad = Math.hypot(x + 212, z + 2576) < 52; for (const s of gGet(rGrid, x, z)) { if (s[4] < 5 || (quad && s[4] <= 7)) continue; const c = closestOnSeg(s[0], s[1], s[2], s[3], x, z); if (Math.hypot(c[0] - x, c[1] - z) < s[4] / 2 + pad) return true; } return false; }
 // where three or more main streets run together the lanes are left unpainted, as they would only cross each other
-function tangled(x, z) { const seen = []; for (const s of gGet(rGrid, x, z)) { if (s[4] < 9) continue; const c = closestOnSeg(s[0], s[1], s[2], s[3], x, z); if (Math.hypot(c[0] - x, c[1] - z) > 18) continue; const a = Math.atan2(s[3] - s[1], s[2] - s[0]); if (!seen.some(b => Math.abs(Math.sin(a - b)) < 0.36)) seen.push(a); } return seen.length > 2; }
+const tangle = new Map();
+function tangled(x, z) { const key = Math.round(x / 3) * 100003 + Math.round(z / 3); let v = tangle.get(key); if (v !== undefined) return v; const seen = [];
+  for (const [ox, oz] of [[0, 0], [11, 0], [-11, 0], [0, 11], [0, -11]]) for (const s of gGet(rGrid, x + ox, z + oz)) { if (s[4] < 9) continue; const c = closestOnSeg(s[0], s[1], s[2], s[3], x, z); if (Math.hypot(c[0] - x, c[1] - z) > 18) continue; const a = Math.atan2(s[3] - s[1], s[2] - s[0]); if (!seen.some(b => Math.abs(Math.sin(a - b)) < 0.36)) seen.push(a); }
+  tangle.set(key, v = seen.length > 2); return v; }
 function onRoad(x, z, pad = 0.6) { for (const s of gGet(rGrid, x, z)) { const c = closestOnSeg(s[0], s[1], s[2], s[3], x, z); if (Math.hypot(c[0] - x, c[1] - z) < s[4] / 2 + pad) return true; } return false; }
 function inWaterRaw(x, z) { for (const w of gGet(wGrid, x, z)) { if (x < w.bb[0] || x > w.bb[2] || z < w.bb[1] || z > w.bb[3]) continue; if (pip(w.p, x, z)) return true; } return false; }
 // ---------- real ground heights (LiDAR), bridge decks and water surfaces ----------
@@ -1592,7 +1595,7 @@ water.material.fragmentShader = water.material.fragmentShader
   .replace('float rf0 = 0.3;', 'float rf0 = 0.028;')
   .replace('float reflectance = rf0 + ( 1.0 - rf0 ) * pow( ( 1.0 - theta ), 5.0 );', 'float reflectance = min(0.42, rf0 + (1.0 - rf0) * pow((1.0 - theta), 4.2));')
   .replace('vec3 scatter = max( 0.0, dot( surfaceNormal, eyeDirection ) ) * waterColor;', 'vec3 scatter = (0.68 + 0.32 * max(0.0, dot(surfaceNormal, eyeDirection))) * waterColor;')
-  .replace('( vec3( 0.1 ) + reflectionSample * 0.9 + reflectionSample * specularLight )', '(reflectionSample * 0.72 + specularLight * 0.30)');
+  .replace('( vec3( 0.1 ) + reflectionSample * 0.9 + reflectionSample * specularLight )', '(reflectionSample * 0.56 + waterColor * 0.20 + specularLight * 0.26)');
 water.material.uniforms.uSwim = { value: new THREE.Vector4() }; water.material.uniforms.uSwimDir = { value: new THREE.Vector2(0, 1) };
 water.material.needsUpdate = true;
 let wetRefl = null;
@@ -1777,7 +1780,7 @@ function syncWater() {
   const u = water.material.uniforms;
   u.sunDirection.value.copy(sunDir);
   u.sunColor.value.copy(sun.color).multiplyScalar(night ? 0.12 : raining ? 0.18 : 0.34);
-  u.waterColor.value.setHex(night ? 0x060a09 : raining ? 0x36423f : 0x4a5d58);
+  u.waterColor.value.setHex(night ? 0x060a09 : raining ? 0x36423f : 0x595f4c);
   u.distortionScale.value = raining ? 0.14 : 0.065;
 }
 { const uv = water.geometry.attributes.uv, pos = water.geometry.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i), pos.getY(i)); }
@@ -3402,10 +3405,13 @@ float rh(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); retur
   }
   vec3 c = mix(cPhoto, cPaint, uSoft);
   // Subtle depth AO darkening back into the room
-  c *= mix(1.0, 0.56, clamp(p.z / size.z, 0.0, 1.0));
+  { float deep = clamp(p.z / size.z, 0.0, 1.0); c *= mix(1.0, 0.56, deep);
+    if (shop > 0.5) { vec2 e = min(p.xy, size.xy - p.xy); float nook = mix(0.62, 1.0, smoothstep(0.0, 0.9, e.x)) * mix(0.66, 1.0, smoothstep(0.0, 0.7, e.y));   // corners gather shade
+      float pend = exp(-pow((fract(p.x / 1.7) - 0.5) * 1.7, 2.0) * 1.6) * smoothstep(0.4, 2.6, p.y);   // pools from the ceiling lamps
+      c *= nook * mix(0.72 + 0.5 * pend, 0.86 + 0.42 * pend, uNight); c = mix(c, c * vec3(1.12, 1.0, 0.82), 0.6); } }
   // Daytime privacy darkening on upper panes; warm glowing shops & inviting amber flats at night (never dead black voids)
   float lit = max(step(0.28, k3), shop);
-  float amb = mix(0.32 + shop * mix(0.34, 0.80, uSoft), lit * mix(1.05, 0.96, shop) + 0.055, uNight);
+  float amb = mix(0.32 + shop * mix(0.34, 0.42, uSoft), lit * mix(1.05, 0.96, shop) + 0.055, uNight);
   vec3 tint = mix(vec3(0.92, 0.96, 1.02), rh(id + 2.7) < 0.92 ? vec3(1.18, 0.88, 0.54) : vec3(0.56, 0.64, 0.78), uNight * lit);
   vec3 R = reflect(V, N); float fres = 0.08 + 0.52 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 3.4);
   vec2 suv = vec2(atan(R.z, R.x) / 6.2831853 + uSkyTurn, asin(clamp(R.y, 0.02, 1.0)) / 3.1415927 + 0.5);
@@ -3417,7 +3423,7 @@ float rh(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); retur
     sky = mix(sky, mix(vec3(0.24, 0.21, 0.17), vec3(0.06, 0.07, 0.08), pane) * mix(1.0, 0.25, uNight), built * step(-0.08, R.y) * 0.78); }
   if (shop > 0.5 && uSoft > 0.5) { vec3 pg = o + d * (0.2 / d.z); float gy = pg.y - 0.36; if (pg.x > 0.0 && pg.x < size.x && gy > 0.0 && gy < 0.7) { float sd = step(0.5, k2), lod = log2(max(sqrt(max(fwidth(vF.x) * fwidth(vF.y), 1e-8)) * 310.0, 1.0)); vec4 lay = textureLod(uShop, vec2((clamp(pg.x / size.x, 0.004, 0.996) + sd) * 0.5, gy / 6.6 + 0.001), lod); c = c * (1.0 - lay.a) + lay.rgb; } }
   // drawn style: you look into the shop, with only a light, even sheen of sky on the glass
-  if (uSoft > 0.5) { fres = min(fres, 0.13); sky = mix(sky, vec3(0.22, 0.27, 0.31), 0.85 * (1.0 - uNight)); }
+  if (uSoft > 0.5) { fres = min(fres, mix(0.13, 0.13 + shop * 0.15, 1.0 - uNight)); sky = mix(sky, vec3(0.22, 0.27, 0.31), 0.85 * (1.0 - uNight)); }
   totalEmissiveRadiance += mix(c * tint * amb, sky * mix(1.15, 0.04, uNight), fres);
   }
 }`);
@@ -3875,7 +3881,7 @@ const nameGrid = new Map();
           // one-way direction: stop line and lane arrows face the legal direction of travel (left-hand lane)
           const rev = r.ow < 0, S = x => rev ? l - x : x, lo = x => Math.min(S(x[0]), S(x[1])), hi = x => Math.max(S(x[0]), S(x[1])), oo = rev ? hw * 0.5 : -hw * 0.5;
           const shared = (u, v) => { const [px, , pz] = V(u, v, 0); return gGet(rGrid, px, pz).some(q => q[4] >= 5 && !r.p.some((e, k) => e[0] === q[0] && e[1] === q[1] && r.p[k + 1] && r.p[k + 1][0] === q[2]) && (() => { const c = closestOnSeg(q[0], q[1], q[2], q[3], px, pz); return Math.hypot(c[0] - px, c[1] - pz) < q[4] / 2 - 0.3; })()); };
-          if (!shared(S(l - 7), oo) && !shared(S(l - 7), oo * 0.3)) { if (rev) strip(6.8, 7.2, 0.2, hw - 0.5, 0.118, '#e8e6df'); else strip(l - 7.2, l - 6.8, -hw + 0.5, -0.2, 0.118, '#e8e6df'); }
+          if (!tangled(...(e => [e[0], e[2]])(V(S(l - 7), oo, 0))) && !shared(S(l - 7), oo) && !shared(S(l - 7), oo * 0.3)) { if (rev) strip(6.8, 7.2, 0.2, hw - 0.5, 0.118, '#e8e6df'); else strip(l - 7.2, l - 6.8, -hw + 0.5, -0.2, 0.118, '#e8e6df'); }
           for (let s = l - 21; s < l - 9; s += 12) { if ([s, s + 1.8, s + 3.6].some(u => shared(S(u), oo))) continue; strip(lo([s, s + 2.2]), hi([s, s + 2.2]), oo - 0.09, oo + 0.09, 0.118, '#e8e6df'); D.tri(V(S(s + 3.6), oo, 0.118), V(S(s + 2.2), oo - 0.5, 0.118), V(S(s + 2.2), oo + 0.5, 0.118), D.rgb('#e8e6df')); }
         }
       } }
@@ -3982,7 +3988,7 @@ let mappedCrossingCount = 0;
       }
       if (q.signal || k === 'zebra' || k === 'refuge') {
         // zigzags either side
-        if (k !== 'refuge') for (const e of [-1, 1]) { const n = Math.min(4, Math.floor((q.reach[e] - 3.4) / 2)); for (let i = 0; i < n; i++) for (const v of q.island ? [-hw + 1.0, hw - 1.0] : [-hw + 1.0, 0, hw - 1.0]) { const s = i % 2 ? 0.2 : -0.2, u0 = e * (3.4 + i * 2), u1 = e * (5.1 + i * 2); D.quad(V(u0, v - s - 0.06), V(u1, v + s - 0.06), V(u1, v + s + 0.06), V(u0, v - s + 0.06), W); } }
+        if (k !== 'refuge' && !tangled(x, z)) for (const e of [-1, 1]) { const n = Math.min(4, Math.floor((q.reach[e] - 3.4) / 2)); for (let i = 0; i < n; i++) for (const v of q.island ? [-hw + 1.0, hw - 1.0] : [-hw + 1.0, 0, hw - 1.0]) { const s = i % 2 ? 0.2 : -0.2, u0 = e * (3.4 + i * 2), u1 = e * (5.1 + i * 2); D.quad(V(u0, v - s - 0.06), V(u1, v + s - 0.06), V(u1, v + s + 0.06), V(u0, v - s + 0.06), W); } }
         // tactile paving at the dropped kerb: red at signals, buff at zebras
         for (const e of [-1, 1]) { const a = V(0, e * (hw + 1.0), 0); if (onRoad(a[0], a[2], 0.1) || buildingAt(a[0], a[2])) continue; const [c0, c1] = q.signal ? ['#9c5a4c', '#a96656'] : ['#b89d6e', '#c4aa7b'];
           for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) { const u = -1.2 + i * 0.4, v = e * (hw + 0.42 + j * 0.4); quad(u + 0.008, v, u + 0.392, v + e * 0.384, (i + j) % 2 ? c0 : c1, 0.035);
@@ -5207,11 +5213,11 @@ const named = buildings.filter(b => b.n && b.h > 8 && b.p.length).map(b => { let
 
 // ---------- life and weather: pigeons, gulls over the river, rain, and the sound of it ----------
 const rainU = { uTime: { value: 0 }, uCam: { value: new THREE.Vector3() } };
-const rainMesh = (() => { const N = 9500, P = new Float32Array(N * 6), E = new Float32Array(N * 2);
+const rainMesh = (() => { const N = PHONE ? 9500 : 20000, P = new Float32Array(N * 6), E = new Float32Array(N * 2);
   for (let i = 0; i < N; i++) { const x = rand() * 52, y = rand() * 28, z = rand() * 52; P.set([x, y, z, x, y, z], i * 6); E[i * 2 + 1] = 1; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('aEnd', new THREE.BufferAttribute(E, 1));
   const m = new THREE.LineSegments(g, new THREE.ShaderMaterial({ uniforms: Object.assign({}, rainU, lampPool), transparent: true, depthWrite: false,
-    vertexShader: LAMP_DECL + 'uniform float uTime; uniform vec3 uCam; attribute float aEnd; varying float vA; varying vec3 vCol; void main(){ vec3 p = position; float speed = 22.0 + fract(position.x * 7.13) * 8.0; p.y = mod(position.y - uTime * speed, 28.0) - 10.0 + uCam.y; p.x = mod(position.x - uCam.x, 52.0) - 26.0 + uCam.x; p.z = mod(position.z - uCam.z, 52.0) - 26.0 + uCam.z; p.y += aEnd * 0.38; p.x += aEnd * 0.07; float lit = 0.0; for (int li = 0; li < MAX_LAMPS; li++) { float d = distance(p, uLamps[li].xyz); lit = max(lit, clamp(1.0 - d / 24.0, 0.0, 1.0)); } float baseA = mix(0.075, 0.045 + lit * 0.26, uLampNight); vA = (1.0 - aEnd * 0.88) * smoothstep(2.6, 6.8, distance(p, uCam)) * baseA; vCol = mix(vec3(0.76, 0.80, 0.85), mix(vec3(0.42, 0.54, 0.70), vec3(1.0, 0.80, 0.46), lit), uLampNight); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
+    vertexShader: LAMP_DECL + 'uniform float uTime; uniform vec3 uCam; attribute float aEnd; varying float vA; varying vec3 vCol; void main(){ vec3 p = position; float speed = 22.0 + fract(position.x * 7.13) * 8.0; p.y = mod(position.y - uTime * speed, 28.0) - 10.0 + uCam.y; p.x = mod(position.x - uCam.x, 52.0) - 26.0 + uCam.x; p.z = mod(position.z - uCam.z, 52.0) - 26.0 + uCam.z; p.y += aEnd * 0.62; p.x += aEnd * 0.10; float lit = 0.0; for (int li = 0; li < MAX_LAMPS; li++) { float d = distance(p, uLamps[li].xyz); lit = max(lit, clamp(1.0 - d / 24.0, 0.0, 1.0)); } float baseA = mix(0.068, 0.030 + lit * 0.13, uLampNight); vA = (1.0 - aEnd * 0.88) * smoothstep(4.0, 11.0, distance(p, uCam)) * baseA; vCol = mix(vec3(0.76, 0.80, 0.85), mix(vec3(0.42, 0.54, 0.70), vec3(1.0, 0.80, 0.46), lit), uLampNight); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
     fragmentShader: 'varying float vA; varying vec3 vCol; void main(){ gl_FragColor = vec4(vCol, vA); }' }));
   m.frustumCulled = false; m.visible = false; scene.add(m); return m; })();
 // Trafalgar Square fountain animated water jets & mist plumes
@@ -5959,7 +5965,7 @@ function update(dt) {
       if (who && who.obstacle) c.dodging = Math.max(c.dodging || 0, 1.5);
       // a car in the way can be waited out, steered round or, as a last resort, squeezed past; a person is only ever waited for
       if (waiting && who.kind !== undefined && !who.obstacle) { const stuck = who.mode !== 'ai', first = who.who === c && c.id < who.id;
-        if (c.block > (stuck ? 2.5 : first ? 1.5 : 14)) { c.block = 0;
+        const seen = Math.hypot(c.x - player.x, c.z - player.z) < 90; if (c.block > (stuck ? 2.5 : first ? (seen ? 6 : 1.5) : seen ? 40 : 14)) { c.block = 0;
           if (!stuck && Math.hypot(c.x - player.x, c.z - player.z) > 110) { placeAiCar(c); continue; }
           if (stuck && !(c.dodging > 0)) c.dodging = 4; c.ghost = 2.5; c.pass = who; } }
       if (waiting && who === player && c.block > 4) { c.dodging = 4; c.block = 0; if (Math.hypot(c.x - player.x, c.z - player.z) < 40) for (const f of [415, 520]) tone('square', f, f, 0.03, 0.4, 0, 0.02); }   // hoot, then steer round you
@@ -6040,7 +6046,7 @@ function update(dt) {
       p.x += Math.sin(p.h) * sp * dt; p.z += Math.cos(p.h) * sp * dt; if (collide(p, 0.35)) p.h += 1.2; p.t -= dt; if (p.t < 0) p.mode = 'wander'; }
     if (sp > 0 && stepsOut(before.x, before.z, p.x, p.z)) { Object.assign(p, before); sp = 0; }   // wait for it to pass
     for (const c of cars) { if (c.sink || Math.abs(c.x - p.x) > 8 || Math.abs(c.z - p.z) > 8) continue; const sp3 = Math.hypot(c.vx, c.vz); if (sp3 < 1) offCar(p, c, c.type === 'bus' || c.type === 'truck' || c.type === 'garbage-truck' ? 1.6 : 1.25); if (sp3 < 4) continue; const rx = p.x - c.x, rz = p.z - c.z, sh = Math.sin(c.h), ch = Math.cos(c.h), f = rx * sh + rz * ch, lat = rx * ch - rz * sh;
-      if (c.mode === 'ai' && f < reach(c) - 0.2) { offCar(p, c, 1.25); continue; }   // walked into its side, or the tail swung round
+      if (c.mode === 'ai' && f < reach(c) - 0.2) { offCar(p, c, c.type === 'bus' ? 1.75 : 1.45); continue; }   // walked into its side, or the tail swung round
       if (Math.abs(f) < reach(c) + 1.35 && Math.abs(lat) < (c.mode === 'ai' ? 1.05 : 1.3)) { if (c.mode === 'ai') c.spd *= 0.5; const side = lat >= 0 ? 1 : -1; p.x += ch * side * 0.9; p.z -= sh * side * 0.9; p.mode = 'flee'; p.t = 2.5; p.h = Math.atan2(Math.sin(p.h) + ch * side, Math.cos(p.h) - sh * side); if (c === pc) { c.vx *= 0.9; c.vz *= 0.9; } break; } }
     const dist = Math.hypot(p.x - player.x, p.z - player.z);
     if (dist > 105) p.m.visible = placePed(p, 45);
