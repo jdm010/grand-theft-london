@@ -280,13 +280,13 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
   }
 
   const busMats = {
-    paint: new THREE.MeshPhysicalMaterial({ color: busPaint ? busPaint.color.clone() : 0xc4161f, roughness: 0.34, metalness: 0.12, clearcoat: 0.28, clearcoatRoughness: 0.26, envMapIntensity: 0.52 }),
+    paint: new THREE.MeshPhysicalMaterial({ color: busPaint ? busPaint.color.clone() : 0xc4161f, roughness: 0.48, metalness: 0.08, clearcoat: 0.14, clearcoatRoughness: 0.34, envMapIntensity: 0.40 }),
     matte: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.04 }),
     metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.72, envMapIntensity: 0.85 }),
     lit: new THREE.MeshBasicMaterial({ vertexColors: true }),
-    glass: new THREE.MeshPhysicalMaterial({ color: 0x0d151d, metalness: 0.18, roughness: 0.14, clearcoat: 0.35, clearcoatRoughness: 0.18, reflectivity: 0.65, envMapIntensity: 0.68 }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0x0d151d, metalness: 0.16, roughness: 0.18, clearcoat: 0.25, clearcoatRoughness: 0.22, reflectivity: 0.55, envMapIntensity: 0.52 }),
     // far off there is no inside to see, so the windows are solid
-    farGlass: new THREE.MeshPhysicalMaterial({ color: 0x0a1118, metalness: 0.18, roughness: 0.16, clearcoat: 0.30, clearcoatRoughness: 0.20, reflectivity: 0.60, envMapIntensity: 0.62 })
+    farGlass: new THREE.MeshPhysicalMaterial({ color: 0x0a1118, metalness: 0.16, roughness: 0.20, clearcoat: 0.20, clearcoatRoughness: 0.24, reflectivity: 0.50, envMapIntensity: 0.48 })
   };
   // Warm double-decker interior cabin glow (ceiling strip + dark seat/passenger band + pillar breaks) & subtle red bounce
   busMats.paint.onBeforeCompile = sh => { sh.uniforms.uNight = nightU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.015 * uNight;'); };
@@ -302,10 +302,10 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
 { if (uNight > 0.05) {
   float deck = fract((vBusP.y - 1.35) / 1.65);
   float ceilGlow = smoothstep(0.42, 0.92, deck);
-  float seats = smoothstep(0.18, 0.55, fract(vBusP.z * 0.92));
-  float pillars = smoothstep(0.08, 0.16, abs(fract(vBusP.z * 0.65) - 0.5));
-  float cab = (0.28 + 0.62 * ceilGlow) * (0.55 + 0.45 * seats) * pillars;
-  totalEmissiveRadiance += vec3(1.0, 0.78, 0.42) * cab * 1.45 * uNight;
+  float seats = smoothstep(0.24, 0.62, fract(vBusP.z * 0.92));
+  float pillars = smoothstep(0.11, 0.18, abs(fract(vBusP.z * 0.65) - 0.5));
+  float cab = (0.16 + 0.52 * ceilGlow) * (0.42 + 0.58 * seats) * pillars;
+  totalEmissiveRadiance += vec3(1.0, 0.72, 0.34) * cab * 0.44 * uNight;
 } }`);
     };
   }
