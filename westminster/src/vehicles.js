@@ -156,12 +156,12 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
       th: hasR ? Math.max(0.065, Math.min(0.105, (rMaxY - rMinY) * 0.50)) : Math.min(0.10, size.y * 0.075)
     };
   }
-  const carGlassMat = new THREE.MeshPhysicalMaterial({ color: 0x0b1116, metalness: 0.25, roughness: 0.07, clearcoat: 1, clearcoatRoughness: 0.03, reflectivity: 0.95, envMapIntensity: 1.85 });
+  const carGlassMat = new THREE.MeshPhysicalMaterial({ color: 0x0b1116, metalness: 0.25, roughness: 0.07, clearcoat: 0.4, clearcoatRoughness: 0.12, reflectivity: 0.6, envMapIntensity: 0.85 });
   // painted panels: the grey, half-transparent texels take the car's colour, everything else keeps its own
   function bodyMat(p, colour, livery) {
     return cached(`body|${p.map}|${colour}|${livery || ''}`, () => {
       const map = tex(p.map, true), mr = tex(p.mr), bare = !map;
-      const m = new THREE.MeshPhysicalMaterial({ map, roughnessMap: mr, metalnessMap: mr, roughness: mr ? 0.88 : 0.20, metalness: mr ? 1 : 0.48, color: 0xffffff, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.75 });
+      const m = new THREE.MeshPhysicalMaterial({ map, roughnessMap: mr, metalnessMap: mr, roughness: mr ? 0.88 : 0.20, metalness: mr ? 1 : 0.48, color: 0xffffff, clearcoat: 0.32, clearcoatRoughness: 0.22, envMapIntensity: 0.8 });
       const paintCol = new THREE.Color(colour), lum = paintCol.r * 0.2126 + paintCol.g * 0.7152 + paintCol.b * 0.0722;
       // gently lift dark body paints so night sky/lamp env reflections read instead of crushing to #000
       if (lum < 0.055) { const lift = 0.055 - lum; paintCol.setRGB(paintCol.r + lift * 0.82, paintCol.g + lift * 0.94, paintCol.b + lift * 1.18); }
@@ -177,8 +177,8 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
         sh.fragmentShader = sh.fragmentShader
           .replace('#include <common>', '#include <common>\nuniform vec3 uPaint; varying vec3 vCarP; varying vec3 vCarN;')
           .replace('#include <map_fragment>', body)
-          .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${bare ? 'if (isCarTrim) roughnessFactor = 0.85;' : 'if (isCarPaint) roughnessFactor = clamp(roughnessFactor * 0.68, 0.12, 0.28);'}`)
-          .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${bare ? 'if (isCarTrim) metalnessFactor = 0.04;' : 'if (isCarPaint) metalnessFactor = max(metalnessFactor, 0.40);'}`)
+          .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${bare ? 'if (isCarTrim) roughnessFactor = 0.85;' : 'if (isCarPaint) roughnessFactor = clamp(roughnessFactor, 0.42, 0.62);'}`)
+          .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${bare ? 'if (isCarTrim) metalnessFactor = 0.04;' : 'if (isCarPaint) metalnessFactor = min(metalnessFactor, 0.12);'}`)
           .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n${bare ? 'if (isCarTrim) material.clearcoat = 0.0;' : 'if (!isCarPaint && roughnessFactor > 0.45) material.clearcoat = 0.0;'}\n#endif`);
       };
       m.customProgramCacheKey = () => `car|${bare}|${livery || ''}`;
@@ -284,9 +284,9 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
     matte: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.02 }),
     metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.55, envMapIntensity: 0.60 }),
     lit: new THREE.MeshBasicMaterial({ vertexColors: true }),
-    glass: new THREE.MeshPhysicalMaterial({ color: 0x162230, metalness: 0.10, roughness: 0.30, clearcoat: 0.0, reflectivity: 0.30, envMapIntensity: 0.25 }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0x2a3a48, metalness: 0.10, roughness: 0.30, clearcoat: 0.0, reflectivity: 0.30, envMapIntensity: 0.25 }),
     // far off there is no inside to see, so the windows are solid
-    farGlass: new THREE.MeshPhysicalMaterial({ color: 0x162230, metalness: 0.10, roughness: 0.32, clearcoat: 0.0, reflectivity: 0.28, envMapIntensity: 0.24 })
+    farGlass: new THREE.MeshPhysicalMaterial({ color: 0x2a3a48, metalness: 0.10, roughness: 0.32, clearcoat: 0.0, reflectivity: 0.28, envMapIntensity: 0.24 })
   };
   // Warm double-decker interior cabin glow (ceiling strip + dark seat/passenger band + pillar breaks) & subtle red bounce
   busMats.paint.onBeforeCompile = sh => { sh.uniforms.uNight = nightU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.015 * uNight;'); };
@@ -307,7 +307,7 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
   float seats = smoothstep(0.24 - w, 0.24 + w, abs(fract(vBusP.z * 0.92) - 0.5));
   float pillars = smoothstep(0.05 - w, 0.05 + w, abs(fract(vBusP.z * 0.65) - 0.5));
   float sideCab = (0.30 + 0.46 * ceilGlow) * (0.45 + 0.55 * seats) * pillars;
-  float cab = mix(0.22, sideCab, isSide);
+  float cab = vBusP.z < 0.0 ? mix(0.05, sideCab, isSide) : mix(0.22, sideCab, isSide);
   totalEmissiveRadiance += vec3(1.0, 0.74, 0.36) * cab * ${gm === busMats.farGlass ? '0.62' : '0.96'} * uNight;
 } }`);
     };
@@ -320,6 +320,7 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
     for (const p of D.busFar.parts) mesh(geo(p), busMats[p.kind === 'glass' ? 'farGlass' : p.kind], far, p.kind !== 'glass');
     for (const s of [-1, 1]) sign(near, busAds[(s + 1) / 2], 5.0, 0.56, s * 1.283, 2.76, s > 0 ? 0.3 : -1.05, s * Math.PI / 2);
     sign(near, busRoutes[route], 1.66, 0.31, 0, 2.65, 5.49, 0);
+    sign(near, busRoutes[route], 1.05, 0.2, 0, 2.62, -5.66, Math.PI);
     const wheels = D.bus.wheels.map(w => { const h = new THREE.Group(); h.position.fromArray(w.c); h.rotation.order = 'YXZ'; for (const p of w.parts) mesh(geo(p), busMats[p.kind], h); g.add(h); return h; });
     const box = new THREE.Box3().setFromObject(far), bSize = box.getSize(new THREE.Vector3());
     addContactShadow(g, box);

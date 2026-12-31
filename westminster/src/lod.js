@@ -27,7 +27,30 @@ function thin(g, cells) {
   return q;
 }
 
-export function createDetailLevels(scene, { distance = 28, cells = 4, step = 3, tiny = 0.0022 } = {}) {
+// One big merged mesh (shopfronts, sills, signs of a whole block): its triangles are put in order of size, largest first,
+// so that from further off the smallest ones can be left out just by drawing fewer of them.
+const STEPS = 28;                                                     // sizes in halvings of area
+export function orderBySize(m) {
+  const g = m.geometry; if (!m.isMesh || m.isInstancedMesh || m.isSkinnedMesh || g.userData.upTo || g.groups.length || g.drawRange.count !== Infinity) return;
+  const P = g.attributes.position.array, I = g.index && g.index.array; if (!P || (g.index && !I)) return;
+  const n = (I ? I.length : P.length / 3) / 3; if (n < 4000 || m.material.transparent) return;
+  const step = new Uint8Array(n), many = new Uint32Array(STEPS + 1);
+  for (let t = 0; t < n; t++) { const a = (I ? I[t * 3] : t * 3) * 3, b = (I ? I[t * 3 + 1] : t * 3 + 1) * 3, c = (I ? I[t * 3 + 2] : t * 3 + 2) * 3;
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    const s = Math.max(0, Math.min(STEPS - 1, Math.floor(6 - 0.5 * Math.log2(x * x + y * y + z * z + 1e-16)))); step[t] = s; many[s]++; }   // step s: twice the area is under 2^(7-s)
+  const upTo = new Uint32Array(STEPS), at = new Uint32Array(STEPS); let sum = 0; for (let s = 0; s < STEPS; s++) { at[s] = sum; sum += many[s]; upTo[s] = sum * 3; }
+  const to = new Uint32Array(n); for (let t = 0; t < n; t++) to[t] = at[step[t]]++;
+  if (I) { const J = new I.constructor(I.length); for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) J[to[t] * 3 + k] = I[t * 3 + k]; g.index.array = J; }
+  else for (const q of Object.values(g.attributes)) { const A = q.array, w = q.itemSize * 3, B = new A.constructor(A.length); for (let t = 0; t < n; t++) { const f = t * w, d = to[t] * w; for (let k = 0; k < w; k++) B[d + k] = A[f + k]; } q.array = B; }
+  if (!g.boundingSphere) g.computeBoundingSphere(); g.userData.upTo = upTo;
+}
+export function showBySize(m, eye, tiny = 0.0032) {
+  const g = m.geometry, upTo = g && g.userData.upTo; if (!upTo) return;
+  const c = g.boundingSphere.center, d = Math.max(0, Math.hypot(c.x - eye.x, c.y - eye.y, c.z - eye.z) - g.boundingSphere.radius), least = (tiny * d) ** 2;
+  g.setDrawRange(0, d < 10 ? Infinity : upTo[Math.max(0, Math.min(STEPS - 1, Math.floor(6 - Math.log2(least + 1e-9))))]);
+}
+
+export function createDetailLevels(scene, { distance = 28, cells = 4, step = 3, tiny = 0.0028 } = {}) {
   const shapes = new WeakMap(), known = new WeakMap(), live = new Set(), at = new THREE.Vector3(1e9, 0, 0), m4 = new THREE.Matrix4(), v = new THREE.Vector3();
   let on = true, wait = 0;
   function shapeOf(g) {
