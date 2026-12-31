@@ -272,10 +272,10 @@ scene.fog = new THREE.Fog(0xdfe6ea, PHONE ? 250 : 450, PHONE ? 1100 : 2600);
 const sun = new THREE.DirectionalLight(0xfff0d6, 2.7);
 const SH = Math.min(PHONE ? 1024 : 2048, renderer.capabilities.maxTextureSize), SHF = 1024, FARH = PHONE ? 220 : 250;
 const sunFar = new THREE.DirectionalLight(0xffffff, 0);
-for (const [l, size, half, nb, bias] of [[sun, SH, 55, 0.1, -0.00012], [sunFar, SHF, FARH, 0.6, -0.0003]]) {
+for (const [l, size, half, nb, bias] of [[sun, SH, 55, 0.22, -0.00045], [sunFar, SHF, FARH, 0.85, -0.0008]]) {
   l.castShadow = true; l.shadow.mapSize.set(size, size); l.shadow.autoUpdate = false;
-  Object.assign(l.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 10, far: 1500 });
-  l.shadow.bias = bias; l.shadow.normalBias = nb; l.shadow.radius = l === sun ? 2.6 : 1.4;
+  Object.assign(l.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 200, far: 1050 });
+  l.shadow.bias = bias; l.shadow.normalBias = nb; l.shadow.radius = l === sun ? 2.4 : 1.3;
   scene.add(l, l.target);
 }
 // keep each shadow square snapped to its own texel grid, so edges don't crawl as you move
@@ -669,11 +669,13 @@ if (texture2D(uHide, (vec2(mod(floor(vId + 0.5), 256.0), floor(floor(vId + 0.5) 
   }
   // Exposed blank party walls (e.g. Soho side gables): subtle brick string courses & recessed blind arches so they never read as flat slabs
   if (blank > 0.5 && wall > 0.5) {
-    float course = step(0.92, fract(y / 3.5)) * 0.09;
-    float band = 0.96 + 0.05 * sin(y * 1.8) * (1.0 - aa);
-    float bx = abs(fract(u / 3.6) - 0.5), by = fract(y / 3.5);
-    float blindArch = (1.0 - smoothstep(0.24, 0.27, bx)) * step(0.20, by) * (1.0 - smoothstep(0.72, 0.78, by)) * step(0.95, step(uStyle, 0.5));
-    wallC *= (1.0 - course) * band * (1.0 - blindArch * 0.10 * (1.0 - aa * 0.5));
+    float course = (1.0 - smoothstep(0.0, 0.06, abs(fract(y / 3.5) - 0.96))) * 0.14;
+    float bx = abs(fract(u / 3.2) - 0.5), by = fract(y / 3.5);
+    float archTop = 0.70 + 0.12 * sqrt(max(0.0, 1.0 - pow(bx / 0.24, 2.0)));
+    float blindArch = (1.0 - smoothstep(0.22, 0.25, bx)) * step(0.18, by) * (1.0 - smoothstep(archTop - 0.03, archTop + 0.03, by));
+    float blindSill = (1.0 - smoothstep(0.24, 0.27, bx)) * step(0.14, by) * step(by, 0.19);
+    wallC *= 1.0 - course - blindArch * 0.22 * (1.0 - aa * 0.5);
+    wallC = mix(wallC, vec3(0.84, 0.79, 0.70), blindSill * 0.35 * (1.0 - aa * 0.5));
   }
   win *= wall * (1.0 - blank); frame *= wall * (1.0 - blank);
   // cornice: a pale band and a dark shadow line just under each roofline
@@ -1078,12 +1080,17 @@ await (async function buildCity() {
   slateMat.onBeforeCompile = sh => { sh.uniforms.uSlate = { value: surf.pic('slate') }; sh.uniforms.uSoft = styleU; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSl;').replace('#include <project_vertex>', '#include <project_vertex>\nvSl = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSl; uniform sampler2D uSlate; uniform float uSoft;').replace('#include <color_fragment>', `#include <color_fragment>
 { vec3 fn = normalize(cross(dFdx(vSl), dFdy(vSl))); vec2 al = normalize(vec2(fn.z, -fn.x) + vec2(1e-5));
-  float sAlong = dot(vSl.xz, al);
+  float sAlong = dot(vSl.xz, al), fw = fwidth(sAlong) + fwidth(vSl.y), near = 1.0 - smoothstep(0.18, 0.75, fw);
   vec2 ruv = vec2(sAlong, vSl.y / max(length(fn.xz), 0.35)) / ${surf.size('slate').toFixed(1)};
   vec3 photoSl = diffuseColor.rgb * texture2D(uSlate, ruv).rgb / ${surf.mean('slate')};
-  float seam = smoothstep(0.90, 0.98, fract(sAlong * 0.55));
-  vec3 gouacheSl = mix(vec3(0.32, 0.38, 0.46), vec3(0.42, 0.49, 0.57), smoothstep(0.15, 0.85, fract(vSl.y * 0.35)) * 0.45 + 0.35) * (1.0 - seam * 0.08);
-  diffuseColor.rgb = mix(photoSl * (0.96 + 0.08 * fract(sin(dot(floor(vSl.xz * 0.7), vec2(41.3, 17.7))) * 9631.7)), gouacheSl, uSoft * 0.92); }`); };
+  // Jewel-toned deep London blue-slate (linear RGB) with crisp painted tile courses & subtle standing seams
+  float row = floor(vSl.y * 2.1), stagger = mod(row, 2.0) * 0.5;
+  float course = smoothstep(0.84, 0.96, fract(vSl.y * 2.1)) * near;
+  float joint = smoothstep(0.90, 0.98, fract(sAlong * 1.45 + stagger)) * near;
+  float tileTone = fract(sin(dot(vec2(floor(sAlong * 1.45 + stagger), row), vec2(41.3, 17.7))) * 9631.7);
+  vec3 gouacheSl = mix(vec3(0.085, 0.115, 0.165), vec3(0.145, 0.185, 0.245), tileTone * 0.45 + 0.25);
+  gouacheSl *= 1.0 - course * 0.28 - joint * 0.16;
+  diffuseColor.rgb = mix(photoSl * (0.96 + 0.08 * tileTone), gouacheSl, uSoft * 0.94); }`); };
   const mats = [0, 1, 2].map(s => facadeMaterial(s));
   const roofMats = [new THREE.MeshStandardMaterial({ color: 0x77746d, roughness: 0.95 }), new THREE.MeshStandardMaterial({ color: 0xb4b2a9, roughness: 0.95 }), new THREE.MeshStandardMaterial({ color: 0x74767a, roughness: 0.9 })];
   // flat roofs: sheets of lead and felt with raised seams, patches and standing-water stains
@@ -1226,7 +1233,7 @@ const applyWorldUV = (mat, scale = 3.2, softenStone = false) => {
 const M_STONE = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('ashlar'), normalMap: surf.pic('ashlar_n'), roughnessMap: surf.rough('ashlar'), color: surf.tint('ashlar', new THREE.Color(0xeae0cc)), roughness: 1.0, normalScale: new THREE.Vector2(0.24, 0.24) }), 3.6, true);
 const M_STONE2 = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('ashlar'), normalMap: surf.pic('ashlar_n'), roughnessMap: surf.rough('ashlar'), color: surf.tint('ashlar', new THREE.Color(0xddd0b8)), roughness: 1.0, normalScale: new THREE.Vector2(0.26, 0.26) }), 3.6, true);
 const M_SLATE = new THREE.MeshStandardMaterial({ map: surf.pic('slate', 0.3, 0.3), normalMap: surf.pic('slate_n', 0.3, 0.3), roughnessMap: surf.rough('slate', 0.3, 0.3), color: 0x627384, roughness: 1.0, normalScale: new THREE.Vector2(0.55, 0.55) }); softNormals.push(M_SLATE);
-M_SLATE.onBeforeCompile = sh => { sh.uniforms.uSoft = styleU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSoft;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.24, 0.31), uSoft * 0.90);'); };
+M_SLATE.onBeforeCompile = sh => { sh.uniforms.uSoft = styleU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSoft;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.105, 0.14, 0.195), uSoft * 0.92);'); };
 const M_GOLD = std(0xd8b04a, { metalness: 0.9, roughness: 0.3 }), M_WHITE = std(0xf4f2ec), M_BRONZE = std(0x3a3b33, { metalness: 0.5, roughness: 0.5 });
 const M_GRANITE = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('pave'), normalMap: surf.pic('pave_n'), roughnessMap: surf.rough('pave'), color: surf.tint('pave', new THREE.Color(0xa7a49c)), roughness: 1.0, normalScale: new THREE.Vector2(0.45, 0.45) }), 2.8);
 function add(parent, geo, mat, x, y, z, sh = true) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = sh; m.receiveShadow = true; parent.add(m); return m; }
@@ -1621,19 +1628,19 @@ const wetRoadShader = {
       // Outside puddles: heavily smeared vertical wet-tarmac streaks (Watch Dogs style). Inside puddles: crisp mirror.
       float invW = 1.0 / max(0.001, vUv.w);
       vec2 uv = vUv.xy * invW;
-      vec2 jit = vec2(ring * 0.008 + (wpn(vWPos.xz * 3.4) - 0.5) * mix(0.008, 0.0015, pud), ring * 0.014 + (wpn(vWPos.xz * 1.6 + 5.0) - 0.5) * mix(0.018, 0.0025, pud));
-      float spread = mix(0.036, 0.0025, pud);
+      vec2 jit = vec2(ring * 0.005 + (wpn(vWPos.xz * 3.4) - 0.5) * mix(0.003, 0.001, pud), ring * 0.008 + (wpn(vWPos.xz * 1.6 + 5.0) - 0.5) * mix(0.005, 0.0015, pud));
+      float spread = mix(0.007, 0.0016, pud);
       vec3 refl = texture2D(tDiffuse, clamp(uv + jit, 0.001, 0.999)).rgb * 0.30
                 + texture2D(tDiffuse, clamp(uv + jit + vec2(0.0, spread), 0.001, 0.999)).rgb * 0.22
                 + texture2D(tDiffuse, clamp(uv + jit - vec2(0.0, spread), 0.001, 0.999)).rgb * 0.22
                 + texture2D(tDiffuse, clamp(uv + jit + vec2(spread * 0.22, 0.0), 0.001, 0.999)).rgb * 0.13
                 + texture2D(tDiffuse, clamp(uv + jit - vec2(spread * 0.22, 0.0), 0.001, 0.999)).rgb * 0.13;
-      refl = min(refl, vec3(4.5));
+      refl = min(refl, vec3(2.8));
       vec3 V = normalize(cameraPosition - vWPos);
-      float fres = mix(0.14, 0.92, pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0));
-      // Damp tarmac gets subtle glossy sheen (0.14-0.22); discrete puddle basins reflect vividly (0.68-0.84)
-      float strength = mix(mix(0.04, 0.62, pud), mix(0.15, 0.78, pud), road);
-      float alpha = clamp(strength * fres * mix(0.88, 1.32, uNight) * notParkWater * radFade * slopeFade * uWet, 0.0, 0.80);
+      float fres = mix(0.10, 0.85, pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0));
+      // Restrained illustrated rain sheen (no blurry CG mirror smear)
+      float strength = mix(mix(0.02, 0.42, pud), mix(0.10, 0.54, pud), road);
+      float alpha = clamp(strength * fres * mix(0.76, 1.05, uNight) * notParkWater * radFade * slopeFade * uWet, 0.0, 0.54);
       if (alpha < 0.01) discard;
       gl_FragColor = vec4(refl * mix(0.76, 1.08, pud), alpha);
     }`
@@ -2041,56 +2048,100 @@ await (async function buildStreet() {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTreeP; varying vec3 vTreeN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTreeP = position; vTreeN = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight; varying vec3 vTreeP; varying vec3 vTreeN;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-{ // Smooth 3-step Illustrated London gouache foliage shading (curved brush dappling, zero blocky facets)
-  float dab = 0.5 + 0.28 * sin(vTreeP.x * 1.4 + vTreeP.z * 1.2) + 0.22 * cos(vTreeP.y * 1.7 - vTreeP.x * 0.9);
-  float v = clamp(smoothstep(-0.42, 0.88, vTreeN.y) * 0.78 + dab * 0.22, 0.0, 1.0);
-  vec3 band = v < 0.34 ? vec3(0.74, 0.82, 0.80) : v < 0.68 ? vec3(0.98, 1.01, 0.95) : vec3(1.18, 1.16, 0.96);
+{ // Painterly 3-step Illustrated London foliage shading over dense scalloped leaf clusters
+  float v = clamp(smoothstep(-0.45, 0.88, vTreeN.y), 0.0, 1.0);
+  vec3 band = v < 0.34 ? vec3(0.66, 0.76, 0.76) : v < 0.70 ? vec3(0.96, 1.00, 0.92) : vec3(1.18, 1.16, 0.92);
   diffuseColor.rgb *= band; }`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += mix(diffuseColor.rgb * 0.10, vec3(0.022, 0.032, 0.042), uNight);'); };
-  // Mottled London plane-tree gouache camouflage bark (cream, taupe & soft olive patches)
-  const planeBarkTex = canvasTex(128, (g, S) => {
-    g.fillStyle = '#807668'; g.fillRect(0, 0, S, S);
-    for (let i = 0; i < 48; i++) {
-      g.fillStyle = ['#aba290', '#686055', '#968f7f', '#727465'][i % 4];
-      g.beginPath(); g.ellipse(rand() * S, rand() * S, 6 + rand() * 14, 10 + rand() * 26, (rand() - 0.5) * 0.4, 0, TAU); g.fill();
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += mix(diffuseColor.rgb * 0.08, vec3(0.016, 0.025, 0.034), uNight);'); };
+  // Hand-painted dense gouache leaf-sprig cluster texture (solid scalloped mass, ZERO confetti fringe, ZERO sphere balloons)
+  const leafClusterTex = (() => {
+    const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+    const drawLeaf = (cx, cy, r, ang, col) => {
+      g.save(); g.translate(cx, cy); g.rotate(ang); g.fillStyle = col;
+      g.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * TAU, rad = i % 2 === 0 ? r * (0.85 + 0.15 * Math.cos(a * 1.5)) : r * 0.48;
+        g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * rad, Math.sin(a) * rad);
+      }
+      g.closePath(); g.fill(); g.restore();
+    };
+    const cols = ['#5f7658', '#6e8761', '#7d976a', '#53684f', '#89a370'];
+    // Dense opaque core so mipmaps never bleed white or hollow gaps
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * TAU + rand() * 0.3, d = Math.pow(rand(), 0.7) * 52;
+      drawLeaf(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, 30 + rand() * 14, rand() * TAU, cols[i % 3]);
     }
+    // Scalloped painterly leaf-bundle perimeter
+    for (let i = 0; i < 34; i++) {
+      const a = (i / 34) * TAU + (rand() - 0.5) * 0.2, d = 48 + rand() * 36;
+      drawLeaf(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, 22 + rand() * 14, a + (rand() - 0.5) * 0.8, cols[(i + 1) % cols.length]);
+    }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  })();
+  // Subtle vertical fibrous London-plane bark (zero giraffe spots)
+  const planeBarkTex = canvasTex(128, (g, S) => {
+    g.fillStyle = '#736c62'; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 64; i++) {
+      const x = rand() * S, w = 2 + rand() * 5;
+      g.fillStyle = ['#625c53', '#81796c', '#5b564e', '#8b8374'][i % 4];
+      g.globalAlpha = 0.45 + rand() * 0.35;
+      g.fillRect(x, 0, w, S);
+    }
+    g.globalAlpha = 0.22;
+    for (let i = 0; i < 18; i++) {
+      g.fillStyle = '#999283';
+      g.beginPath(); g.ellipse(rand() * S, rand() * S, 4 + rand() * 7, 16 + rand() * 28, 0, 0, TAU); g.fill();
+    }
+    g.globalAlpha = 1;
   }, 1);
   planeBarkTex.wrapS = planeBarkTex.wrapT = THREE.RepeatWrapping; planeBarkTex.repeat.set(1, 2);
   const KINDS = SHAPES.map(({ lobes: LOBES, cy, ty, girth = 1, card, leaf, bark, hue }) => {
-    const leafMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.20 });
+    const leafMat = new THREE.MeshStandardMaterial({ map: leafClusterTex, alphaTest: 0.46, side: THREE.DoubleSide, vertexColors: true, roughness: 0.90, metalness: 0.0, envMapIntensity: 0.18 });
     leafMat.onBeforeCompile = LEAF_SHADER;
-    const barkMat = new THREE.MeshStandardMaterial({ map: planeBarkTex, color: new THREE.Color().setRGB(...bark).lerp(new THREE.Color(0xc8c0b0), 0.45), roughness: 0.94, metalness: 0.0 });
-    // Gently lift bark ambient floor at night so London plane trunks read as mottled taupe bark instead of black cutouts
-    barkMat.onBeforeCompile = sh => { sh.uniforms.uNight = facadeUniforms.uNight; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * mix(0.06, 0.22, uNight);'); };
-    // Smooth rounded gouache foliage crowns using indexed SphereGeometry lobes (actually FEWER triangles than 5x Ico(1)!)
+    const barkMat = new THREE.MeshStandardMaterial({ map: planeBarkTex, color: new THREE.Color().setRGB(...bark).lerp(new THREE.Color(0xb8b0a0), 0.45), roughness: 0.94, metalness: 0.0 });
+    barkMat.onBeforeCompile = sh => { sh.uniforms.uNight = facadeUniforms.uNight; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * mix(0.04, 0.14, uNight);'); };
+    // Layered curved leaf-sprig cluster crowns with bent outward spherical normals (~5x FEWER triangles than pass 31!)
     const buildCrown = (detail) => {
-      const P = [], N = [], C = [], v = new THREE.Vector3(), n = new THREE.Vector3();
-      const baseTop = new THREE.Color(0xf8fae9), baseBot = new THREE.Color(0x6e7f6d), colTmp = new THREE.Color();
+      const P = [], N = [], U = [], C = [], v = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Quaternion(), eu = new THREE.Euler();
+      const baseTop = new THREE.Color(0xf6f9e4), baseBot = new THREE.Color(0x5f7460), colTmp = new THREE.Color();
+      const addCard = (cx, cy2, cz, size, rx, ry, rz) => {
+        eu.set(rx, ry, rz); q.setFromEuler(eu);
+        const seg = detail > 0 ? 2 : 1;
+        const g0 = new THREE.PlaneGeometry(size, size, seg, seg);
+        const gp = g0.attributes.position, gu = g0.attributes.uv;
+        for (let i = 0; i < gp.count; i++) {
+          const lx = gp.getX(i), ly = gp.getY(i);
+          const bend = -0.26 * size * ((lx * lx + ly * ly) / (size * size * 0.5 + 1e-4));
+          gp.setZ(i, bend);
+        }
+        const nn = g0.toNonIndexed(), np = nn.attributes.position, nu = nn.attributes.uv;
+        for (let i = 0; i < np.count; i++) {
+          v.fromBufferAttribute(np, i).applyQuaternion(q);
+          const wx = v.x + cx, wy = v.y + cy2, wz = v.z + cz;
+          P.push(wx, wy, wz);
+          U.push(nu.getX(i), nu.getY(i));
+          n.set(wx, (wy - cy) * 1.25, wz).normalize();
+          N.push(n.x, n.y, n.z);
+          const ht = clamp((wy - (cy - 2.6)) / 6.2, 0, 1);
+          colTmp.copy(baseBot).lerp(baseTop, ht * ht * (3 - 2 * ht));
+          C.push(colTmp.r, colTmp.g, colTmp.b);
+        }
+        g0.dispose(); nn.dispose();
+      };
+      const angles = detail > 0
+        ? [[0, 0, 0], [0.55, 0.72, 0.2], [-0.48, 1.48, -0.18], [0.35, 2.25, 0.42], [-0.52, 3.05, 0.15], [1.18, 0.4, 0.25], [1.05, 1.95, -0.35]]
+        : [[0, 0, 0], [0.45, 1.05, 0.2], [1.22, 0.5, -0.15]];
       for (const [lx, ly, lz, R] of LOBES) {
-        const sub = detail > 0
-          ? [[0, 0, 0, 0.80], [R * 0.36, R * 0.14, R * 0.16, 0.56]]
-          : [[0, 0, 0, 0.88]];
-        for (const [ox, oy, oz, sc] of sub) {
-          const g0 = detail > 0 ? new THREE.SphereGeometry(R * sc, 12, 8) : new THREE.IcosahedronGeometry(R * sc, 0);
-          const nn = g0.toNonIndexed(), np = nn.attributes.position;
-          for (let i = 0; i < np.count; i++) {
-            v.fromBufferAttribute(np, i);
-            const lump = 1.0 + 0.06 * Math.sin(v.x * 2.1 + lx + ox) * Math.cos(v.z * 2.3 + lz + oz) + 0.04 * Math.sin(v.y * 2.6 + ly + oy);
-            v.multiplyScalar(lump); v.y *= 0.86;
-            const wx = v.x + lx + ox, wy = v.y + ly + oy, wz = v.z + lz + oz;
-            P.push(wx, wy, wz);
-            n.set(v.x, v.y * 1.15, v.z).normalize().multiplyScalar(0.68).add(new THREE.Vector3(wx, (wy - cy) * 1.3, wz).normalize().multiplyScalar(0.32)).normalize();
-            N.push(n.x, n.y, n.z);
-            const ht = clamp((wy - (cy - 2.6)) / 6.2, 0, 1);
-            colTmp.copy(baseBot).lerp(baseTop, ht * ht * (3 - 2 * ht));
-            C.push(colTmp.r, colTmp.g, colTmp.b);
-          }
-          g0.dispose(); nn.dispose();
+        const s = R * (detail > 0 ? 1.56 : 1.78);
+        for (const [rx, ry, rz] of angles) {
+          const jx = Math.sin(ry * 2.1 + lx) * R * 0.18, jy = Math.cos(rx * 1.9 + ly) * R * 0.14, jz = Math.sin(ry * 1.5 + lz) * R * 0.18;
+          addCard(lx + jx, ly + jy, lz + jz, s * (0.86 + 0.16 * Math.sin(rx * 3 + ry)), rx, ry + lx * 0.4, rz);
         }
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
       g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
       g.userData.keep = true;
       return g;
@@ -2103,7 +2154,7 @@ await (async function buildStreet() {
       for (const [x, y, z] of LOBES.slice(1, 5)) { const mid = [x * 0.45, y - 1.35, z * 0.45]; limb([0.03, (3.1 + hashAt(x, z) * 0.9) * ty, 0], mid, 0.15, 0.1); limb(mid, [x, y + 0.2, z], 0.1, 0.03); limb(mid, [x * 0.7 - z * 0.4, y + 0.5, z * 0.7 + x * 0.4], 0.06, 0.02); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); return g; })();
     const farCrown = buildCrown(0);
-    const leafShade = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    const leafShade = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leafClusterTex, alphaTest: 0.46 });
     const farLeafMat = leafMat;
     return { leafCrown, limbs, farCrown, trunk, leafMat, farLeafMat, leafShade, barkMat, hue };
   });
@@ -3198,24 +3249,24 @@ float rh(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); retur
     // Warm timber back wall with 3 distinct shelf lines and varied book/bottle silhouettes
     float isBack = step(0.45, su.y);
     float shelfLine = 1.0 - smoothstep(0.015, 0.032, min(abs(su.y - 0.56), abs(su.y - 0.72)));
-    float bottleCol = step(0.18, fract(su.x * 11.0)) * step(fract(su.x * 11.0), 0.78);
-    float bottleRow = (step(0.57, su.y) * step(su.y, 0.67) + step(0.73, su.y) * step(su.y, 0.82)) * bottleCol;
-    float bottleHue = rh(vec2(floor(su.x * 11.0), floor(su.y * 6.0) + vRoom.x));
-    vec3 bottleColRGB = bottleHue < 0.35 ? vec3(0.16, 0.24, 0.18) : bottleHue < 0.68 ? vec3(0.46, 0.22, 0.16) : vec3(0.68, 0.54, 0.32);
+    float bottleCol = step(0.24, fract(su.x * 12.0)) * step(fract(su.x * 12.0), 0.74);
+    float bottleRow = (step(0.57, su.y) * step(su.y, 0.65) + step(0.73, su.y) * step(su.y, 0.80)) * bottleCol;
+    float bottleHue = rh(vec2(floor(su.x * 12.0), floor(su.y * 6.0) + vRoom.x));
+    vec3 bottleColRGB = bottleHue < 0.40 ? vec3(0.24, 0.16, 0.10) : bottleHue < 0.72 ? vec3(0.38, 0.23, 0.14) : vec3(0.52, 0.38, 0.22);
     // Dark espresso bar counter in lower third + hanging brass pendant lamps
-    float counter = step(su.y, 0.30);
-    float counterTop = step(0.28, su.y) * step(su.y, 0.315);
+    float counter = step(su.y, 0.34);
+    float counterTop = step(0.32, su.y) * step(su.y, 0.355);
     float pend1 = exp(-pow(length((su - vec2(0.26, 0.84)) * vec2(1.0, 1.3)), 2.0) * 85.0);
     float pend2 = exp(-pow(length((su - vec2(0.50, 0.84)) * vec2(1.0, 1.3)), 2.0) * 85.0);
     float pend3 = exp(-pow(length((su - vec2(0.74, 0.84)) * vec2(1.0, 1.3)), 2.0) * 85.0);
     float cord = step(0.84, su.y) * (step(abs(su.x - 0.26), 0.008) + step(abs(su.x - 0.50), 0.008) + step(abs(su.x - 0.74), 0.008));
-    cPaint = mix(vec3(0.20, 0.14, 0.10), vec3(0.38, 0.27, 0.18), su.y * 0.72 + 0.12);
-    cPaint = mix(cPaint, bottleColRGB, bottleRow * isBack * 0.90);
-    cPaint = mix(cPaint, vec3(0.11, 0.08, 0.06), shelfLine * 0.92);
-    cPaint = mix(cPaint, vec3(0.08, 0.06, 0.05), counter * 0.96);
-    cPaint = mix(cPaint, vec3(0.50, 0.37, 0.22), counterTop * 0.88);
-    cPaint = mix(cPaint, vec3(0.06, 0.05, 0.04), min(cord, 1.0));
-    cPaint += vec3(0.95, 0.74, 0.38) * (pend1 + pend2 + pend3) * 0.90;
+    cPaint = mix(vec3(0.14, 0.095, 0.068), vec3(0.28, 0.19, 0.125), su.y * 0.70 + 0.10);
+    cPaint = mix(cPaint, bottleColRGB, bottleRow * isBack * 0.78);
+    cPaint = mix(cPaint, vec3(0.08, 0.055, 0.04), shelfLine * 0.94);
+    cPaint = mix(cPaint, vec3(0.055, 0.042, 0.036), counter * 0.96);
+    cPaint = mix(cPaint, vec3(0.42, 0.30, 0.18), counterTop * 0.90);
+    cPaint = mix(cPaint, vec3(0.04, 0.035, 0.03), min(cord, 1.0));
+    cPaint += vec3(1.0, 0.76, 0.38) * (pend1 + pend2 + pend3) * 1.15;
   } else {
     vec2 ru = clamp(roomUv, 0.0, 1.0);
     float blind = step(k, 0.34) * step(0.42 + 0.35 * k2, ru.y);
@@ -4951,7 +5002,7 @@ const rainMesh = (() => { const N = 9500, P = new Float32Array(N * 6), E = new F
   for (let i = 0; i < N; i++) { const x = rand() * 52, y = rand() * 28, z = rand() * 52; P.set([x, y, z, x, y, z], i * 6); E[i * 2 + 1] = 1; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('aEnd', new THREE.BufferAttribute(E, 1));
   const m = new THREE.LineSegments(g, new THREE.ShaderMaterial({ uniforms: Object.assign({}, rainU, lampPool), transparent: true, depthWrite: false,
-    vertexShader: LAMP_DECL + 'uniform float uTime; uniform vec3 uCam; attribute float aEnd; varying float vA; varying vec3 vCol; void main(){ vec3 p = position; float speed = 22.0 + fract(position.x * 7.13) * 8.0; p.y = mod(position.y - uTime * speed, 28.0) - 10.0 + uCam.y; p.x = mod(position.x - uCam.x, 52.0) - 26.0 + uCam.x; p.z = mod(position.z - uCam.z, 52.0) - 26.0 + uCam.z; p.y += aEnd * 0.48; p.x += aEnd * 0.04; float lit = 0.0; for (int li = 0; li < MAX_LAMPS; li++) { float d = distance(p, uLamps[li].xyz); lit = max(lit, clamp(1.0 - d / 24.0, 0.0, 1.0)); } float baseA = mix(0.11, 0.085 + lit * 0.13, uLampNight); vA = (1.0 - aEnd * 0.85) * smoothstep(2.4, 6.2, distance(p, uCam)) * baseA; vCol = mix(vec3(0.74, 0.79, 0.84), mix(vec3(0.46, 0.56, 0.72), vec3(0.95, 0.76, 0.48), lit), uLampNight); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
+    vertexShader: LAMP_DECL + 'uniform float uTime; uniform vec3 uCam; attribute float aEnd; varying float vA; varying vec3 vCol; void main(){ vec3 p = position; float speed = 22.0 + fract(position.x * 7.13) * 8.0; p.y = mod(position.y - uTime * speed, 28.0) - 10.0 + uCam.y; p.x = mod(position.x - uCam.x, 52.0) - 26.0 + uCam.x; p.z = mod(position.z - uCam.z, 52.0) - 26.0 + uCam.z; p.y += aEnd * 0.38; p.x += aEnd * 0.07; float lit = 0.0; for (int li = 0; li < MAX_LAMPS; li++) { float d = distance(p, uLamps[li].xyz); lit = max(lit, clamp(1.0 - d / 24.0, 0.0, 1.0)); } float baseA = mix(0.075, 0.045 + lit * 0.26, uLampNight); vA = (1.0 - aEnd * 0.88) * smoothstep(2.6, 6.8, distance(p, uCam)) * baseA; vCol = mix(vec3(0.76, 0.80, 0.85), mix(vec3(0.42, 0.54, 0.70), vec3(1.0, 0.80, 0.46), lit), uLampNight); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
     fragmentShader: 'varying float vA; varying vec3 vCol; void main(){ gl_FragColor = vec4(vCol, vA); }' }));
   m.frustumCulled = false; m.visible = false; scene.add(m); return m; })();
 // Trafalgar Square fountain animated water jets & mist plumes
@@ -5125,8 +5176,8 @@ function applyAtmosphere() {
   // Illustrated London (default): London Transport poster / crisp architectural gouache palette
   skyU.top.value.set(v ? 0x09152c : r ? 0x526170 : 0x457098); skyU.mid.value.set(v ? 0x16294b : r ? 0x7b8996 : 0x8fb0cc); skyU.hor.value.set(v ? 0x2f4162 : r ? 0xaab4be : 0xe3ddd0); skyU.glow.value = v ? 0 : r ? 0.25 : 1; skyU.uRain.value = r ? 1 : 0;
   scene.fog.color.set(v ? 0x17243c : r ? 0x98a4af : 0xc0c9d0); scene.fog.near = (r ? 120 : 280) * (PHONE ? 0.6 : 1); scene.fog.far = (r ? 1100 : 2400) * (PHONE ? 0.42 : 1.15);
-  sun.intensity = v ? 0.52 : r ? 0.95 : 4.3; sun.color.set(v ? 0x8aa8de : r ? 0xdce4ee : 0xffe8c2);
-  hemi.intensity = v ? 0.88 : r ? 0.95 : 0.65; poolMat.visible = v || r; poolMat.opacity = v ? 0.24 : 0.08; hemi.color.set(v ? 0x6182c4 : r ? 0xbcc9d6 : 0xcfdcf2); hemi.groundColor.set(v ? 0x4f3b28 : r ? 0x6e6a64 : 0xb09a76);
+  sun.intensity = v ? 0.34 : r ? 0.95 : 4.3; sun.color.set(v ? 0x8aa8de : r ? 0xdce4ee : 0xffe8c2);
+  hemi.intensity = v ? 0.68 : r ? 0.95 : 0.65; poolMat.visible = v || r; poolMat.opacity = v ? 0.24 : 0.08; hemi.color.set(v ? 0x6182c4 : r ? 0xbcc9d6 : 0xcfdcf2); hemi.groundColor.set(v ? 0x4f3b28 : r ? 0x6e6a64 : 0xb09a76);
   scene.environmentIntensity = v ? 0.08 : r ? 0.72 : 0.75; kit.M.lamp.emissiveIntensity = v ? 3.2 : 0.1; glassMat.envMapIntensity = v ? 0.06 : r ? 0.34 : 0.62;
   if (styleU.value && !v && !r) { sun.intensity = 3.4; sun.color.set(0xffe7c0); hemi.intensity = 0.92; hemi.groundColor.set(0xa4927a); scene.environmentIntensity = 0.72; renderer.toneMappingExposure = 0.88; }
   const clearDay = !v && !r && !styleU.value;
@@ -5135,7 +5186,7 @@ function applyAtmosphere() {
   tilt.uniforms.uSoft.value = styleU.value;
   facadeUniforms.uNight.value = v ? 1 : r ? 0.22 : 0; lampHeadMat.emissiveIntensity = v ? 6.5 : r ? 2.0 : 0; headlight.intensity = v ? 48 : r ? 16 : 0;
   if (window.__lampHalos) { window.__lampHalos.mesh.visible = v || r; window.__lampHalos.mat.uniforms.uAmt.value = v ? 0.72 : r ? 0.22 : 0; }
-  bloom.strength = v ? 0.30 : 0.04; bloom.threshold = v ? 0.84 : 1.05; renderer.toneMappingExposure = v ? (styleU.value ? 1.16 : 1.08) : r ? 0.90 : (styleU.value ? 0.88 : 0.82);
+  bloom.strength = v ? 0.30 : 0.04; bloom.threshold = v ? 0.84 : 1.05; renderer.toneMappingExposure = v ? (styleU.value ? 1.06 : 1.08) : r ? 0.90 : (styleU.value ? 0.88 : 0.82);
   if (clearDay) { sun.intensity = 4.6; sun.color.set(0xf5ead8); hemi.intensity = 0.58; hemi.color.set(0xc6d0de); hemi.groundColor.set(0x7a7064); scene.environmentIntensity = 0.88; renderer.toneMappingExposure = 0.70; scene.fog.color.copy(photoSky.horizon('day')).lerp(new THREE.Color(0x9ea7ad), 0.25); scene.fog.near = 260; scene.fog.far = VIEW(2800, 3600); }
   // Moody nocturnal London: readable cool-blue moonlight balanced against warm streetlamps & lit windows.
   if (photo && v) { scene.environmentIntensity = 0.86; hemi.intensity = 0.96; hemi.color.set(0x6c8cc8); hemi.groundColor.set(0x523c2a); sun.intensity = 0.62; sun.color.set(0x8aa8dc); renderer.toneMappingExposure = 1.26; scene.fog.color.setRGB(0.042, 0.056, 0.088); }

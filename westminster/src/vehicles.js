@@ -304,8 +304,8 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
   float ceilGlow = smoothstep(0.42, 0.92, deck);
   float seats = smoothstep(0.24, 0.62, fract(vBusP.z * 0.92));
   float pillars = smoothstep(0.11, 0.18, abs(fract(vBusP.z * 0.65) - 0.5));
-  float cab = (0.16 + 0.52 * ceilGlow) * (0.42 + 0.58 * seats) * pillars;
-  totalEmissiveRadiance += vec3(1.0, 0.72, 0.34) * cab * 0.44 * uNight;
+  float cab = (0.28 + 0.56 * ceilGlow) * (0.36 + 0.64 * seats) * pillars;
+  totalEmissiveRadiance += vec3(1.0, 0.74, 0.36) * cab * 1.18 * uNight;
 } }`);
     };
   }
