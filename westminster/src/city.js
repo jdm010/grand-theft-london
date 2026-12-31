@@ -308,7 +308,6 @@ export function createCity(G) {
     ] })); }
   function settingsMenu() {
     menu.show('settings', () => { const st = G.settings; return { title: 'Settings', sub: 'Saved automatically on this device', rows: [
-      { label: 'Graphics quality', note: st.quality, act: () => { G.cycleGraphics(); G.saveNow(); } },
       { label: 'Reduced motion', note: st.reducedMotion ? 'on' : 'off', act: () => G.setReducedMotion(!st.reducedMotion) },
       { label: 'Brightness / gamma', note: st.gamma.toFixed(2), act: () => G.cycleGamma() },
       { label: 'Contrast', note: st.contrast.toFixed(2), act: () => G.cycleContrast() },

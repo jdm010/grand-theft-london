@@ -88,9 +88,10 @@ try {
     ok(frames >= 3, 'renders frames');
     const picks = await page.evaluate(() => { const out = []; for (let i = 0; i < 40; i++) out.push(__game.dbg.busRouteLabels[__game.dbg.chooseBusRoute()].split(/\s{2}/)[0]); return out; });
     ok(picks.every(p => /^(?:[A-Z]{1,3}\d+[A-Z]?|\d+[A-Z]?)$/.test(p)) && picks.some(p => ['3', '11', '12', '24', '53', '87', '88', '148', '159', '176', '453'].includes(p)), `bus blinds pick routes serving nearby stops (${[...new Set(picks)].slice(0, 8).join(', ')})`);
-    const modes = [];
-    for (let i = 0; i < 3; i++) { await page.keyboard.press('g'); await page.waitForTimeout(250); modes.push(await page.evaluate(() => ({ q: document.getElementById('q').textContent, ds: __game.dbg.detailScale }))); }
-    ok(modes[0].q === 'low' && modes[0].ds < 1 && modes[1].q === 'smart' && modes[1].ds === 1 && modes[2].q === 'full' && modes[2].ds > 1, `G cycles quality and detail reach (${modes.map(m => m.q + ' ' + m.ds).join(' → ')})`);
+    // one graphics mode: every pixel on an ordinary screen, and G no longer changes anything
+    const gfx = () => page.evaluate(() => ({ q: !!document.getElementById('q'), share: __game.dbg.resolutionScale, pr: __game.dbg.composer._pixelRatio, passes: __game.dbg.composer.passes.map(p => p.enabled).join() }));
+    const g0 = await gfx(); await page.keyboard.press('g'); await page.waitForTimeout(250); const g1 = await gfx();
+    ok(!g0.q && g0.share === 1 && g0.pr === 1 && g0.passes === g1.passes, `one graphics mode at full resolution (share ${g0.share}, G does nothing)`);
     await page.keyboard.press('r'); await page.waitForTimeout(250);
     const rainFar = await page.evaluate(() => __game.camera.far);
     await page.keyboard.press('r'); await page.waitForTimeout(250);
@@ -143,7 +144,7 @@ try {
     await page.evaluate(() => { const b = [...document.querySelectorAll('#menu ol button')].find(x => /Settings/.test(x.textContent)); if (b) b.click(); });
     await page.waitForTimeout(200);
     const settingsOpen = await page.evaluate(() => document.querySelector('#menu h2').textContent === 'Settings');
-    ok(settingsOpen, 'Phone Settings menu opens (graphics, reduced motion, sound, save/load)');
+    ok(settingsOpen, 'Phone Settings menu opens (reduced motion, sound, save/load)');
     await page.evaluate(() => { const b = [...document.querySelectorAll('#menu ol button')].find(x => /Reduced motion/.test(x.textContent)); if (b) b.click(); });
     const rm = await page.evaluate(() => { const on = document.documentElement.classList.contains('reduced-motion'); const b = [...document.querySelectorAll('#menu ol button')].find(x => /Reduced motion/.test(x.textContent)); if (b) b.click(); return on; });
     ok(rm === true, 'Reduced motion setting toggles without errors');

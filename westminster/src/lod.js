@@ -1,5 +1,6 @@
 // Detail levels for small repeated pieces (railings, balusters, window mouldings...): beyond a set distance they are drawn
 // with a thinned copy of their shape. The copy reuses the original corners and only lists fewer triangles between them.
+// Pieces that would cover only a pixel or two are not drawn at all: they cost as much as near ones and only add shimmer.
 // The original mesh is left as it was; while it is thinned it draws nothing itself, and its children draw in its place.
 import * as THREE from 'three';
 
@@ -26,27 +27,31 @@ function thin(g, cells) {
   return q;
 }
 
-export function createDetailLevels(scene, { distance = 28, cells = 4, step = 3 } = {}) {
+export function createDetailLevels(scene, { distance = 28, cells = 4, step = 3, tiny = 0.0022 } = {}) {
   const shapes = new WeakMap(), known = new WeakMap(), live = new Set(), at = new THREE.Vector3(1e9, 0, 0), m4 = new THREE.Matrix4(), v = new THREE.Vector3();
   let on = true, wait = 0;
   function shapeOf(g) {
     let s = shapes.get(g); if (s !== undefined) return s;
     const p = g.attributes.position; s = null;
-    if (p && p.array && (!g.index || g.index.array) && g.drawRange.count === Infinity && g.groups.length < 2 && !Object.values(g.attributes).some(a => a.isInstancedBufferAttribute || !a.array) && (g.index ? g.index.count : p.count) >= 100) {
+    if (p && p.array && (!g.index || g.index.array) && g.drawRange.count === Infinity && g.groups.length < 2 && !Object.values(g.attributes).some(a => a.isInstancedBufferAttribute || !a.array) && (g.index ? g.index.count : p.count) >= 36) {
       if (!g.boundingBox) g.computeBoundingBox(); if (!g.boundingSphere) g.computeBoundingSphere();
       const size = g.boundingBox.getSize(v), big = Math.max(size.x, size.y, size.z);
-      if (big <= 7) { const low = thin(g, cells); if (low) { s = { low, big }; g.addEventListener('dispose', () => low.dispose()); } }
+      const tris = (g.index ? g.index.count : p.count) / 3;
+      if (big <= 7) { const low = tris < 34 ? null : thin(g, tris > 4000 ? 64 : cells); s = { low: low || g, big, tris, size: size.clone() }; if (low) g.addEventListener('dispose', () => low.dispose()); }
     }
     shapes.set(g, s); return s;
   }
   // where each copy of a mesh's shape stands, worked out once
   function learn(o) {
-    if (o.count < 8 || !o.frustumCulled || Array.isArray(o.material) || o.morphTexture || o.instanceMatrix.usage !== THREE.StaticDrawUsage) return null;
-    const shape = shapeOf(o.geometry); if (!shape) return null;
-    const total = o.count, mid = new Float32Array(total * 3), centre = o.geometry.boundingBox.getCenter(new THREE.Vector3());
-    for (let i = 0; i < total; i++) { o.getMatrixAt(i, m4); if (shape.big * m4.getMaxScaleOnAxis() > 6) return null; v.copy(centre).applyMatrix4(m4).applyMatrix4(o.matrixWorld); mid.set([v.x, v.y, v.z], i * 3); }
+    if (o.count < 1 || !o.frustumCulled || Array.isArray(o.material) || o.morphTexture || o.instanceMatrix.usage !== THREE.StaticDrawUsage) return null;
+    const shape = shapeOf(o.geometry); if (!shape || shape.tris * o.count < 250) return null;
+    const total = o.count, mid = new Float32Array(total * 3), reach = new Float32Array(total), centre = o.geometry.boundingBox.getCenter(new THREE.Vector3());
+    for (let i = 0; i < total; i++) { o.getMatrixAt(i, m4); if (shape.big * m4.getMaxScaleOnAxis() > 6) return null; v.copy(centre).applyMatrix4(m4).applyMatrix4(o.matrixWorld); mid.set([v.x, v.y, v.z], i * 3);
+      // the distance (squared) at which the face this copy shows shrinks to about three pixels
+      const e = m4.elements, a = Math.hypot(e[0], e[1], e[2]) * shape.size.x, b = Math.hypot(e[4], e[5], e[6]) * shape.size.y, c = Math.hypot(e[8], e[9], e[10]) * shape.size.z, most = Math.max(a, b, c), next = a + b + c - most - Math.min(a, b, c);
+      reach[i] = most * next / (tiny * tiny); }
     if (!o.boundingSphere) o.computeBoundingSphere();
-    const k = { shape, total, mid, from: new THREE.Vector3(1e9, 0, 0), version: o.instanceMatrix.version, colours: o.instanceColor ? o.instanceColor.version : 0, whole: null, near: null, far: null, split: new Uint8Array(total) };
+    const k = { shape, total, mid, reach, nearest: 0, from: new THREE.Vector3(1e9, 0, 0), version: o.instanceMatrix.version, colours: o.instanceColor ? o.instanceColor.version : 0, whole: null, near: null, far: null, split: new Uint8Array(total) };
     live.add(o);
     o.addEventListener('dispose', () => { for (const q of [k.whole, k.near, k.far]) if (q) q.dispose(); live.delete(o); });
     return k;
@@ -63,16 +68,18 @@ export function createDetailLevels(scene, { distance = 28, cells = 4, step = 3 }
     for (let i = 0; i < k.total; i++) if (k.split[i] === far) { to.set(from.subarray(i * 16, i * 16 + 16), n * 16); if (c) q.instanceColor.array.set(c.array.subarray(i * c.itemSize, (i + 1) * c.itemSize), n * c.itemSize); n++; }
     q.count = n; q.instanceMatrix.needsUpdate = true; if (c) q.instanceColor.needsUpdate = true; q.computeBoundingSphere();
   }
-  const show = (k, mode) => { if (k.whole) k.whole.visible = mode === 'far'; if (k.near) k.near.visible = k.far.visible = mode === 'both'; };
+  const show = (k, mode) => { if (k.whole) k.whole.visible = mode === 'far'; if (k.near) { k.near.visible = mode === 'both' && k.near.count > 0; k.far.visible = mode === 'both' && k.far.count > 0; } };
   function sort(o, k, eye) {
     const changed = o.instanceMatrix.version !== k.version || (o.instanceColor ? o.instanceColor.version : 0) !== k.colours;
     if (changed) { o.count = k.total; show(k, 'near'); live.delete(o); known.set(o, null); return; }     // something animates it: leave it alone
-    if (k.from.distanceToSquared(eye) < step * step) return;
+    const moved = Math.max(step, k.nearest * 0.08); if (k.from.distanceToSquared(eye) < moved * moved) return;   // far groups change slowly
     k.from.copy(eye);
-    let far = 0;
-    for (let i = 0; i < k.total; i++) { const dx = k.mid[i * 3] - eye.x, dy = k.mid[i * 3 + 1] - eye.y, dz = k.mid[i * 3 + 2] - eye.z, f = dx * dx + dy * dy + dz * dz > distance * distance ? 1 : 0; far += f; k.split[i] = f; }
-    if (!far) { o.count = k.total; show(k, 'near'); return; }
+    let far = 0, gone = 0, least = 1e12;
+    for (let i = 0; i < k.total; i++) { const dx = k.mid[i * 3] - eye.x, dy = k.mid[i * 3 + 1] - eye.y, dz = k.mid[i * 3 + 2] - eye.z, d2 = dx * dx + dy * dy + dz * dz, f = d2 > k.reach[i] ? 2 : d2 > distance * distance ? 1 : 0; if (f === 2) gone++; else if (f) far++; if (d2 < least) least = d2; k.split[i] = f; }
+    k.nearest = Math.sqrt(least);
+    if (!far && !gone) { o.count = k.total; show(k, 'near'); return; }
     o.count = 0;
+    if (gone === k.total) { show(k, 'none'); return; }
     if (far === k.total) {
       if (!k.whole) { k.whole = stand(o, k.shape.low, 1); k.whole.instanceMatrix = o.instanceMatrix; k.whole.instanceColor = o.instanceColor; k.whole.count = k.total; k.whole.boundingSphere = o.boundingSphere; }
       show(k, 'far'); return;
