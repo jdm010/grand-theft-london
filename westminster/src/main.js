@@ -233,7 +233,7 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(4500, 32, 16), new THREE.Sha
       vec2 p = vD.xz / (max(h, 0.0) + 0.14) * 1.35 + vec2(uTime * 0.006, uTime * 0.0023);
       float n = fbm(p), n2 = fbm(p + sunDir.xz * 0.16);
       float cover = mix(0.50, 0.30, uRain);
-      float cl = smoothstep(cover, cover + 0.014, n) * smoothstep(0.015, 0.10, h);
+      float cl = smoothstep(cover - 0.008, cover + 0.008, n) * smoothstep(0.015, 0.10, h);
       float litStep = smoothstep(-0.01, 0.03, n - n2 + 0.01);
       float rimStep = smoothstep(0.03, 0.06, n - n2 + 0.025);
       vec3 cc = mix(vec3(0.58, 0.67, 0.78), vec3(0.95, 0.93, 0.87), litStep * 0.78 + rimStep * 0.22);
@@ -1230,12 +1230,12 @@ const applyWorldUV = (mat, scale = 3.2, softenStone = false) => {
   wetMats.push(mat);
   return mat;
 };
-const M_STONE = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('ashlar'), normalMap: surf.pic('ashlar_n'), roughnessMap: surf.rough('ashlar'), color: surf.tint('ashlar', new THREE.Color(0xeae0cc)), roughness: 1.0, normalScale: new THREE.Vector2(0.24, 0.24) }), 3.6, true);
-const M_STONE2 = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('ashlar'), normalMap: surf.pic('ashlar_n'), roughnessMap: surf.rough('ashlar'), color: surf.tint('ashlar', new THREE.Color(0xddd0b8)), roughness: 1.0, normalScale: new THREE.Vector2(0.26, 0.26) }), 3.6, true);
+const M_STONE = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('ashlar'), normalMap: surf.pic('ashlar_n'), roughnessMap: surf.rough('ashlar'), color: surf.tint('ashlar', new THREE.Color(0xeae0cc)), roughness: 1.0, normalScale: new THREE.Vector2(0.24, 0.24) }), 3.6, true); softNormals.push(M_STONE);
+const M_STONE2 = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('ashlar'), normalMap: surf.pic('ashlar_n'), roughnessMap: surf.rough('ashlar'), color: surf.tint('ashlar', new THREE.Color(0xddd0b8)), roughness: 1.0, normalScale: new THREE.Vector2(0.26, 0.26) }), 3.6, true); softNormals.push(M_STONE2);
 const M_SLATE = new THREE.MeshStandardMaterial({ map: surf.pic('slate', 0.3, 0.3), normalMap: surf.pic('slate_n', 0.3, 0.3), roughnessMap: surf.rough('slate', 0.3, 0.3), color: 0x627384, roughness: 1.0, normalScale: new THREE.Vector2(0.55, 0.55) }); softNormals.push(M_SLATE);
 M_SLATE.onBeforeCompile = sh => { sh.uniforms.uSoft = styleU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSoft;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.105, 0.14, 0.195), uSoft * 0.92);'); };
 const M_GOLD = std(0xd8b04a, { metalness: 0.9, roughness: 0.3 }), M_WHITE = std(0xf4f2ec), M_BRONZE = std(0x3a3b33, { metalness: 0.5, roughness: 0.5 });
-const M_GRANITE = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('pave'), normalMap: surf.pic('pave_n'), roughnessMap: surf.rough('pave'), color: surf.tint('pave', new THREE.Color(0xa7a49c)), roughness: 1.0, normalScale: new THREE.Vector2(0.45, 0.45) }), 2.8);
+const M_GRANITE = applyWorldUV(new THREE.MeshStandardMaterial({ map: surf.pic('pave'), normalMap: surf.pic('pave_n'), roughnessMap: surf.rough('pave'), color: surf.tint('pave', new THREE.Color(0xa7a49c)), roughness: 1.0, normalScale: new THREE.Vector2(0.45, 0.45) }), 2.8); softNormals.push(M_GRANITE);
 function add(parent, geo, mat, x, y, z, sh = true) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = sh; m.receiveShadow = true; parent.add(m); return m; }
 const clockTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'), M2 = 512;
   g.fillStyle = '#f5efdb'; g.beginPath(); g.arc(M2, M2, 508, 0, TAU); g.fill();
@@ -1850,7 +1850,7 @@ const soup = (O, mat, noSplit = true) => { const g = new THREE.BufferGeometry();
   const pathMat = new THREE.MeshStandardMaterial(Object.assign({ map: surf.pic('gravel'), normalMap: surf.pic('gravel_n'), color: surf.tint('gravel', new THREE.Color(0xd6c7a4)), roughness: 1 }, off(1)));
   pathMat.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv = position.xz / ${surf.size('gravel').toFixed(1)}; vNormalMapUv = vMapUv;`); };
   const mats = { path: pathMat, road: roadMat, gutter: new THREE.MeshStandardMaterial(Object.assign({ map: setts[0], normalMap: setts[1], roughness: 0.85 }, off(3))),
-    white: new THREE.MeshStandardMaterial(Object.assign({ color: 0xe6e3da, roughness: 0.82, envMapIntensity: 0.22 }, off(3))), yellow: new THREE.MeshStandardMaterial(Object.assign({ color: 0xdba928, roughness: 0.82, envMapIntensity: 0.22 }, off(3))), kerb: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, side: THREE.DoubleSide }) };
+    white: new THREE.MeshStandardMaterial(Object.assign({ color: 0xdad7ce, roughness: 0.86, envMapIntensity: 0.16 }, off(3))), yellow: new THREE.MeshStandardMaterial(Object.assign({ color: 0xd4a432, roughness: 0.86, envMapIntensity: 0.16 }, off(3))), kerb: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, side: THREE.DoubleSide }) };
   // road paint scuffed thin by tyres, with grit worked into it
   for (const m of [mats.white, mats.yellow]) { m.onBeforeCompile = sh => { sh.uniforms.uSoft = styleU;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPt;').replace('#include <project_vertex>', '#include <project_vertex>\nvPt = (modelMatrix * vec4(transformed, 1.0)).xz;');
@@ -1874,7 +1874,7 @@ const soup = (O, mat, noSplit = true) => { const g = new THREE.BufferGeometry();
   // is this spot out on a road that crosses ours? kerbs and parking lines stop there
   const crossing = (x, z, dx, dz) => { for (const s of gGet(rGrid, x, z)) { if (s[4] < 5) continue; const sx = s[2] - s[0], sz = s[3] - s[1], l = Math.hypot(sx, sz) || 1; if (Math.abs(sx * dx + sz * dz) / l > 0.93) continue; const c = closestOnSeg(s[0], s[1], s[2], s[3], x, z); if (Math.hypot(c[0] - x, c[1] - z) < s[4] / 2 + 0.25) return true; } return false; };
   const parkLine = (p, off) => { for (let i = 0; i < p.length - 1; i++) { const a = p[i], b = p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < .5) continue; const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, ox = dz * off, oz = -dx * off, n = Math.max(1, Math.round(l / 1.5));
-    for (let k = 0; k < n; k++) { const s0 = l * k / n, s1 = l * (k + 1) / n, x = a[0] + dx * (s0 + s1) / 2 + ox, z = a[1] + dz * (s0 + s1) / 2 + oz; if (!crossing(x, z, dx, dz)) quad(Py, a[0] + dx * s0 + ox, a[1] + dz * s0 + oz, a[0] + dx * s1 + ox, a[1] + dz * s1 + oz, 0.045, 0.11); } } };
+    for (let k = 0; k < n; k++) { const s0 = l * k / n, s1 = l * (k + 1) / n, x = a[0] + dx * (s0 + s1) / 2 + ox, z = a[1] + dz * (s0 + s1) / 2 + oz; if (!crossing(x, z, dx, dz)) quad(Py, a[0] + dx * s0 + ox, a[1] + dz * s0 + oz, a[0] + dx * s1 + ox, a[1] + dz * s1 + oz, 0.068, 0.11); } } };
   const kerb = (p, off, cutStart, cutEnd) => { for (let i = 0; i < p.length - 1; i++) { const a = p[i], b = p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.6) continue; const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, nx = dz * Math.sign(off), nz = -dx * Math.sign(off);
     const o = Math.abs(off), pt = (s, w) => [a[0] + dx * s + nx * (o + w), a[1] + dz * s + nz * (o + w)];
     const sA = i === 0 && cutStart ? 0.03 : 1.5, sB = l - (i === p.length - 2 && cutEnd ? 0.03 : 1.5), span = sB - sA; if (span < 0.5) continue; const m = Math.max(1, Math.ceil(span / 0.95));
@@ -2098,8 +2098,8 @@ await (async function buildStreet() {
   const KINDS = SHAPES.map(({ lobes: LOBES, cy, ty, girth = 1, card, leaf, bark, hue }) => {
     const leafMat = new THREE.MeshStandardMaterial({ map: leafClusterTex, alphaTest: 0.46, side: THREE.DoubleSide, vertexColors: true, roughness: 0.90, metalness: 0.0, envMapIntensity: 0.18 });
     leafMat.onBeforeCompile = LEAF_SHADER;
-    const barkMat = new THREE.MeshStandardMaterial({ map: planeBarkTex, color: new THREE.Color().setRGB(...bark).lerp(new THREE.Color(0xb8b0a0), 0.45), roughness: 0.94, metalness: 0.0 });
-    barkMat.onBeforeCompile = sh => { sh.uniforms.uNight = facadeUniforms.uNight; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * mix(0.04, 0.14, uNight);'); };
+    const barkMat = new THREE.MeshStandardMaterial({ map: planeBarkTex, color: new THREE.Color().setRGB(...bark).lerp(new THREE.Color(0xd2cab8), 0.76), roughness: 0.94, metalness: 0.0 });
+    barkMat.onBeforeCompile = sh => { sh.uniforms.uNight = facadeUniforms.uNight; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * mix(0.08, 0.18, uNight);'); };
     // Layered curved leaf-sprig cluster crowns with bent outward spherical normals (~5x FEWER triangles than pass 31!)
     const buildCrown = (detail) => {
       const P = [], N = [], U = [], C = [], v = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Quaternion(), eu = new THREE.Euler();
@@ -3149,7 +3149,7 @@ function decorate(list) {
   }
   const out = [];
   let sm = null;
-  if (signs.length) { const tex = signAtlas(signs); for (const sg of signs) S.quad(...sg.q, [1, 1, 1], sg.uv); const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: facadeUniforms.uNight.value > 0.5 ? 0.55 : 0, vertexColors: true, side: THREE.DoubleSide }); mat.userData.nightGlow = 0.55; sm = S.mesh(mat); sm.userData.ownTex = tex; }
+  if (signs.length) { const tex = signAtlas(signs); for (const sg of signs) S.quad(...sg.q, [1, 1, 1], sg.uv); const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: facadeUniforms.uNight.value > 0.5 ? 1.35 : 0, vertexColors: true, side: THREE.DoubleSide }); mat.userData.nightGlow = 1.35; sm = S.mesh(mat); sm.userData.ownTex = tex; }
   for (const m of [D.mesh(decorHideMat), sm]) if (m) { m.castShadow = m.receiveShadow = true; scene.add(m); out.push(m); }
   return out;
 }
@@ -3246,27 +3246,27 @@ float rh(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); retur
   vec3 cPaint;
   if (shop > 0.5) {
     vec2 su = clamp(roomUv, 0.0, 1.0);
-    // Warm timber back wall with 3 distinct shelf lines and varied book/bottle silhouettes
-    float isBack = step(0.45, su.y);
-    float shelfLine = 1.0 - smoothstep(0.015, 0.032, min(abs(su.y - 0.56), abs(su.y - 0.72)));
-    float bottleCol = step(0.24, fract(su.x * 12.0)) * step(fract(su.x * 12.0), 0.74);
-    float bottleRow = (step(0.57, su.y) * step(su.y, 0.65) + step(0.73, su.y) * step(su.y, 0.80)) * bottleCol;
-    float bottleHue = rh(vec2(floor(su.x * 12.0), floor(su.y * 6.0) + vRoom.x));
-    vec3 bottleColRGB = bottleHue < 0.40 ? vec3(0.24, 0.16, 0.10) : bottleHue < 0.72 ? vec3(0.38, 0.23, 0.14) : vec3(0.52, 0.38, 0.22);
-    // Dark espresso bar counter in lower third + hanging brass pendant lamps
-    float counter = step(su.y, 0.34);
-    float counterTop = step(0.32, su.y) * step(su.y, 0.355);
-    float pend1 = exp(-pow(length((su - vec2(0.26, 0.84)) * vec2(1.0, 1.3)), 2.0) * 85.0);
-    float pend2 = exp(-pow(length((su - vec2(0.50, 0.84)) * vec2(1.0, 1.3)), 2.0) * 85.0);
-    float pend3 = exp(-pow(length((su - vec2(0.74, 0.84)) * vec2(1.0, 1.3)), 2.0) * 85.0);
-    float cord = step(0.84, su.y) * (step(abs(su.x - 0.26), 0.008) + step(abs(su.x - 0.50), 0.008) + step(abs(su.x - 0.74), 0.008));
-    cPaint = mix(vec3(0.14, 0.095, 0.068), vec3(0.28, 0.19, 0.125), su.y * 0.70 + 0.10);
-    cPaint = mix(cPaint, bottleColRGB, bottleRow * isBack * 0.78);
-    cPaint = mix(cPaint, vec3(0.08, 0.055, 0.04), shelfLine * 0.94);
-    cPaint = mix(cPaint, vec3(0.055, 0.042, 0.036), counter * 0.96);
-    cPaint = mix(cPaint, vec3(0.42, 0.30, 0.18), counterTop * 0.90);
+    // Cozy warm walnut pub/cafe interior across ALL walls (no bare empty beige box on side angles)
+    float isBack = step(0.36, su.y);
+    float shelfLine = 1.0 - smoothstep(0.015, 0.032, min(abs(su.y - 0.46), min(abs(su.y - 0.60), abs(su.y - 0.74))));
+    float bottleCol = step(0.20, fract(su.x * 11.0)) * step(fract(su.x * 11.0), 0.78);
+    float bottleRow = (step(0.47, su.y) * step(su.y, 0.56) + step(0.61, su.y) * step(su.y, 0.70) + step(0.75, su.y) * step(su.y, 0.83)) * bottleCol;
+    float bottleHue = rh(vec2(floor(su.x * 11.0), floor(su.y * 7.0) + vRoom.x));
+    vec3 bottleColRGB = bottleHue < 0.35 ? vec3(0.22, 0.14, 0.09) : bottleHue < 0.68 ? vec3(0.42, 0.24, 0.13) : vec3(0.64, 0.46, 0.24);
+    float counter = step(su.y, 0.35);
+    float counterTop = step(0.33, su.y) * step(su.y, 0.365);
+    float wainscot = step(fract(su.x * 8.0), 0.08) * counter;
+    float pend1 = exp(-pow(length((su - vec2(0.26, 0.85)) * vec2(1.0, 1.3)), 2.0) * 70.0);
+    float pend2 = exp(-pow(length((su - vec2(0.50, 0.85)) * vec2(1.0, 1.3)), 2.0) * 70.0);
+    float pend3 = exp(-pow(length((su - vec2(0.74, 0.85)) * vec2(1.0, 1.3)), 2.0) * 70.0);
+    float cord = step(0.85, su.y) * (step(abs(su.x - 0.26), 0.008) + step(abs(su.x - 0.50), 0.008) + step(abs(su.x - 0.74), 0.008));
+    cPaint = mix(vec3(0.11, 0.075, 0.052), vec3(0.26, 0.175, 0.115), su.y * 0.65 + 0.10);
+    cPaint = mix(cPaint, bottleColRGB, bottleRow * isBack * 0.85);
+    cPaint = mix(cPaint, vec3(0.06, 0.04, 0.03), shelfLine * 0.94);
+    cPaint = mix(cPaint, vec3(0.05, 0.036, 0.028) + wainscot * vec3(0.04, 0.025, 0.015), counter * 0.96);
+    cPaint = mix(cPaint, vec3(0.46, 0.33, 0.19), counterTop * 0.92);
     cPaint = mix(cPaint, vec3(0.04, 0.035, 0.03), min(cord, 1.0));
-    cPaint += vec3(1.0, 0.76, 0.38) * (pend1 + pend2 + pend3) * 1.15;
+    cPaint += vec3(1.0, 0.76, 0.38) * (pend1 + pend2 + pend3) * 1.25;
   } else {
     vec2 ru = clamp(roomUv, 0.0, 1.0);
     float blind = step(k, 0.34) * step(0.42 + 0.35 * k2, ru.y);
@@ -3281,7 +3281,7 @@ float rh(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); retur
   c *= mix(1.0, 0.56, clamp(p.z / size.z, 0.0, 1.0));
   // Daytime privacy darkening on upper panes; warm glowing shops & inviting amber flats at night (never dead black voids)
   float lit = max(step(0.28, k3), shop);
-  float amb = mix(0.32 + shop * 0.34, lit * mix(1.05, 0.72, shop) + 0.055, uNight);
+  float amb = mix(0.32 + shop * 0.34, lit * mix(1.05, 0.96, shop) + 0.055, uNight);
   vec3 tint = mix(vec3(0.92, 0.96, 1.02), rh(id + 2.7) < 0.92 ? vec3(1.18, 0.88, 0.54) : vec3(0.56, 0.64, 0.78), uNight * lit);
   vec3 R = reflect(V, N); float fres = 0.08 + 0.52 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 3.4);
   vec2 suv = vec2(atan(R.z, R.x) / 6.2831853 + uSkyTurn, asin(clamp(R.y, 0.02, 1.0)) / 3.1415927 + 0.5);
@@ -3644,7 +3644,7 @@ for (const c of cellMap(arches, a => [a.x, a.z], 120)) addLazy(c.x, c.z, 60, 230
   // Traceried windows and pinnacles are close-up detail: beyond ~40 m they are sub-pixel next to the bold relief and
   // painted gothic walls. Keeping them close cut the Parliament/Square views from 14-18 M to roughly half, and
   // tightening to 40 m removes another 2-4 M triangle in those views with no visible change in golden screenshots.
-  for (const c of cellMap(walls, w => [w.mx, w.mz], 50)) addLazy(c.x, c.z, 25, 40, () => fine(c.list));
+  for (const c of cellMap(walls, w => [w.mx, w.mz], 50)) { addLazy(c.x, c.z, 25, 20, () => fine(c.list)); lazy[lazy.length - 1].slack = 10; }
 })();
 
 // ---------- variety: busier rooflines, scaffolding, flags and hanging baskets ----------
@@ -5199,7 +5199,7 @@ function applyAtmosphere() {
   if (typeof syncWater === 'function') syncWater();
   setWet(r);
 }
-function setStyle(v) { styleU.value = v ? 1 : 0; for (const m of softNormals) if (m.normalMap) m.normalScale.setScalar(v ? 0.14 : 1); applyAtmosphere(); }
+function setStyle(v) { styleU.value = v ? 1 : 0; for (const m of softNormals) if (m.normalMap) m.normalScale.setScalar(v ? 0.06 : 1); applyAtmosphere(); }
 // ---------- graphics. "smart" draws the town at three quarters of the screen's sharpness, rebuilds the full picture from
 // successive frames (taa.js) and thins small pieces far away (lod.js). G steps through: smart, full, low.
 // Detail reach scales with the mode too: full builds slightly further, low pulls detail in for weaker GPUs. Existing
