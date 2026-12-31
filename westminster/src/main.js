@@ -181,7 +181,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.4, 6000);
 const composer = new EffectComposer(renderer);
 const ao = new N8AOPass(scene, camera, innerWidth, innerHeight);
-Object.assign(ao.configuration, { aoRadius: 3.2, distanceFalloff: 0.65, intensity: 2.3, halfRes: true, aoSamples: 8, denoiseSamples: 4 });
+Object.assign(ao.configuration, { aoRadius: 3.2, distanceFalloff: 0.65, intensity: 2.3, halfRes: PHONE, aoSamples: 8, denoiseSamples: 4 });
 ao.configuration.gammaCorrection = false;
 ao.autoDetectTransparency = false; ao.configuration.transparencyAware = false;   // those extra passes redraw the whole city
 // T switches between the original look and a softer model-village one, so the two can be compared
@@ -202,12 +202,12 @@ const tilt = new ShaderPass({ uniforms: { uTrue: { value: 0 }, uSoft: { value: 0
       c /= wsum;
       if (r < 0.6) { vec3 n4 = texture2D(tDiffuse, vUv + vec2(uPx.x, 0.0) * 0.8).rgb + texture2D(tDiffuse, vUv - vec2(uPx.x, 0.0) * 0.8).rgb + texture2D(tDiffuse, vUv + vec2(0.0, uPx.y) * 0.8).rgb + texture2D(tDiffuse, vUv - vec2(0.0, uPx.y) * 0.8).rgb;
         c = max(c + clamp(c - n4 * 0.25, -0.15, 0.15) * 0.55 * (1.0 - r / 0.6), 0.0); }
-      c += (fract(sin(dot(vUv, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * mix(0.8, 1.8, uTrue * (1.0 - uSoft)) / 255.0;   // light clean film grain
-      float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, mix(mix(1.12, 1.05, uSoft), 0.80, uTrue));  // filmic desaturated London palette (kills SimCity saturation)
-      c = clamp(c, 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), mix(mix(0.28, 0.14, uSoft), 0.24, uTrue));          // richer filmic S curve
-      c = mix(c, c * 0.955 + vec3(0.024, 0.021, 0.022), uSoft);                  // gently lifted shadows
-      c *= mix(mix(mix(vec3(0.95, 0.99, 1.07), vec3(0.96, 0.985, 1.03), uTrue), mix(vec3(1.05, 1.0, 0.94), vec3(1.01, 1.0, 0.97), uTrue), smoothstep(0.15, 0.75, l)), vec3(1.045, 1.0, 0.925), uSoft);   // cool slate shadows, neutral-warm London highlights
-      float v = smoothstep(0.98, 0.30, length(vUv - 0.5)); c *= mix(0.86, 1.02, v);
+      c += (fract(sin(dot(vUv, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * mix(0.0, 1.4, uTrue * (1.0 - uSoft)) / 255.0;   // silky-crisp in Illustrated London mode
+      float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, mix(mix(1.12, 1.18, uSoft), 0.80, uTrue));  // vivid TfL crimson/yellow pop over muted cream/slate
+      c = clamp(c, 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), mix(mix(0.28, 0.22, uSoft), 0.24, uTrue));          // crisp poster tonal curve
+      c = mix(c, c * 0.96 + vec3(0.016, 0.019, 0.028), uSoft * 0.72);                  // cool indigo-lifted shadow floor
+      c *= mix(mix(mix(vec3(0.95, 0.99, 1.07), vec3(0.96, 0.985, 1.03), uTrue), mix(vec3(1.05, 1.0, 0.94), vec3(1.01, 1.0, 0.97), uTrue), smoothstep(0.15, 0.75, l)), mix(vec3(0.93, 0.965, 1.06), vec3(1.055, 1.01, 0.925), smoothstep(0.18, 0.72, l)), uSoft);   // cool slate shadows, warm Portland cream highlights
+      float v = smoothstep(0.98, 0.28, length(vUv - 0.5)); c *= mix(0.88, 1.01, v);
       gl_FragColor = vec4(c, 1.0); }` });
 composer.addPass(tilt); composer.addPass(smaa);
 // smart upscaling takes the place of the smoothing, grade and edge passes: see UpscalePass in taa.js
@@ -1385,6 +1385,7 @@ const PUDDLE = (xz, mask) => `#include <emissivemap_fragment>
     vec2 skyUv = vec2(atan(Vw.z, Vw.x) / 6.2831853 + uSkyTurn, clamp(asin(clamp(Vw.y, 0.05, 0.98)) / 3.1415927 + 0.5 + ring * 0.025, 0.0, 1.0));
     vec3 skyE = pow(texture2D(uSky, skyUv).rgb, vec3(2.2));
     vec3 skyRef = min(skyE / max(1.0 - skyE, vec3(0.0163)), vec3(3.0));
+    skyRef = mix(skyRef, vec3(0.055, 0.088, 0.165), uLampNight * 0.88);
     diffuseColor.rgb *= 1.0 - (0.34 * ${mask} + pud * 0.36);
     roughnessFactor = mix(roughnessFactor, mix(0.24, 0.05, pud), ${mask});
     totalEmissiveRadiance += skyRef * (graze * (0.06 + pud * 0.22) + pud * 0.04 + max(0.0, ring) * pud * 0.04);
@@ -1418,7 +1419,7 @@ let terrainMask = null, terrainSpan = 0;
       .replace('#include <map_fragment>', `#include <map_fragment>
   { vec4 mk = texture2D(uMask, (vXZ - (${HG.x0.toFixed(1)})) / ${span.toFixed(1)});
     if (mk.g > 0.5) discard;
-    diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, texture2D(map, vMapUv, 12.0).rgb, 0.55) * vec3(0.9, 0.85, 0.76), uSoft);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.96, 0.92, 0.85), uSoft * 0.65);
     { float zone = 1.0;
       { vec2 s = mat2(0.981, 0.193, -0.193, 0.981) * vXZ; s = s.yx;
         vec3 york = vec3(0.34, 0.305, 0.25) * (texture2D(uPave, s / ${surf.size('pave').toFixed(1)}).rgb / ${surf.mean('pave')});
@@ -1433,7 +1434,7 @@ let terrainMask = null, terrainSpan = 0;
           float damp = smoothstep(0.58, 0.82, pn(vXZ * 0.38 + 11.0)) * 0.14;
           york *= (1.0 + tone - damp) * (1.0 - seam * 0.18 * (1.0 - uSoft)); }
         diffuseColor.rgb = mix(diffuseColor.rgb, york, zone); } }
-    vec3 grass = texture2D(uLawn, vXZ / 14.0).rgb; grass = mix(grass, mix(grass, texture2D(uLawn, vXZ / 14.0, 12.0).rgb, 0.55) * vec3(1.12, 1.05, 0.9), uSoft);
+    vec3 grass = texture2D(uLawn, vXZ / 14.0).rgb * mix(vec3(1.0), vec3(1.08, 1.03, 0.92), uSoft);
     { vec3 blades = texture2D(uGrass, vXZ / ${surf.size('grass').toFixed(1)}).rgb / ${surf.mean('grass')}, broad = texture2D(uGrass, vec2(-vXZ.y, vXZ.x) / 13.0).rgb / ${surf.mean('grass')};
       grass *= mix(vec3(1.0), clamp(blades, 0.68, 1.24), 0.32) * mix(1.0, dot(broad, vec3(0.333)), 0.38); }
     diffuseColor.rgb = mix(diffuseColor.rgb, grass * 0.86, smoothstep(0.35, 0.65, mk.r));
@@ -1789,7 +1790,7 @@ const soup = (O, mat, noSplit = true) => { const g = new THREE.BufferGeometry();
   // wheel tracks polished dark, grit and damp collecting along the gutters
   roadMat.onBeforeCompile = sh => { Object.assign(sh.uniforms, lampPool, { uWet: wetU, uSoft: styleU, uTime: waterU, uSky: photoSky.uniforms.uMap, uSkyTurn: photoSky.uniforms.uOffset }); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aAcross; varying vec2 vAc; varying vec2 vRXZ; varying float vRWY;').replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 wpR = modelMatrix * vec4(transformed, 1.0); vAc = aAcross; vRXZ = wpR.xz; vRWY = wpR.y; }');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + LAMP_DECL + 'varying vec2 vAc; varying vec2 vRXZ; varying float vRWY; uniform float uSoft, uTime, uSkyTurn; uniform sampler2D uSky;' + PUDDLE_FN).replace('#include <emissivemap_fragment>', PUDDLE('vRXZ', '1.0') + '\n' + LAMP_EVAL('vec3(vRXZ.x, vRWY, vRXZ.y)', 'vec3(0.0, 1.0, 0.0)')).replace('#include <map_fragment>', `#include <map_fragment>
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * mix(texture2D(map, vMapUv, 12.0).rgb, texture2D(map, vMapUv).rgb, 0.24) * vec3(1.6, 1.52, 1.43), uSoft);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * texture2D(map, vMapUv).rgb * vec3(1.42, 1.38, 1.32), uSoft * 0.78);
   diffuseColor.rgb *= (0.86 + 0.28 * (pn(vRXZ * 0.17) * 0.65 + pn(vRXZ * 0.9) * 0.35)) * (1.0 - 0.13 * step(0.78, pn(floor(vRXZ / vec2(2.3, 3.7)) * 0.71)));
   if (vAc.y > 2.4) { float a = abs(vAc.x), lane = vAc.y * 0.5, tr = exp(-pow((abs(a - lane) - 0.8) / 0.28, 2.0)), worn = 1.0 - 0.65 * uSoft; diffuseColor.rgb *= 1.0 - 0.22 * tr * worn; diffuseColor.rgb *= 1.0 - 0.25 * worn * smoothstep(vAc.y - 0.9, vAc.y - 0.15, a);
     diffuseColor.rgb *= 1.0 - 0.1 * worn * exp(-pow((a - lane) / 0.2, 2.0)); }
@@ -1825,7 +1826,7 @@ const soup = (O, mat, noSplit = true) => { const g = new THREE.BufferGeometry();
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * grime, vec3(0.13, 0.13, 0.135), wear * 0.85), 1.0 - uSoft); }`); };
     m.customProgramCacheKey = () => 'paint'; }
   softNormals.push(mats.gutter);
-  mats.gutter.onBeforeCompile = sh => { sh.uniforms.uSoft = styleU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSoft;').replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, mix(texture2D(map, vMapUv, 12.0).rgb, diffuseColor.rgb, 0.3) * vec3(1.75, 1.7, 1.6), uSoft);'); };
+  mats.gutter.onBeforeCompile = sh => { sh.uniforms.uSoft = styleU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSoft;').replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.18, 1.15, 1.09), uSoft * 0.75);'); };
   function* buildCellGen(list) {
   const P = [], U = [], Ac = [], Pp = [], Pw = [], Py = [], K = [], KN = [], KC = [], Gt = [], GtU = [], Z = [], out = [], boxes = [];
   let surf = hAt;     // height of the surface the current road lies on
@@ -3073,10 +3074,10 @@ const stoneWall = wallMaterial(masonry(3, 6, 1024, 1024, 7, 0.13, 255), 3.0, 3.0
 // glass with real photographed rooms behind it (uses shared interiorU loaded above facadeMaterial)
 const glassMat = new THREE.MeshStandardMaterial({ color: 0x0b1014, roughness: 0.07, metalness: 0.22, vertexColors: false });
 glassMat.onBeforeCompile = sh => {
-  Object.assign(sh.uniforms, { uNight: facadeUniforms.uNight, uSky: photoSky.uniforms.uMap, uSkyTurn: photoSky.uniforms.uOffset, uInteriors: interiorU });
+  Object.assign(sh.uniforms, { uNight: facadeUniforms.uNight, uSoft: styleU, uSky: photoSky.uniforms.uMap, uSkyTurn: photoSky.uniforms.uOffset, uInteriors: interiorU });
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aRoom; varying vec3 vRoom; varying vec2 vF; varying vec3 vWP; varying vec3 vWN;').replace('#include <project_vertex>', '#include <project_vertex>\nvRoom = aRoom; vF = uv; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vRoom; varying vec2 vF; varying vec3 vWP; varying vec3 vWN; uniform float uNight, uSkyTurn; uniform sampler2D uSky, uInteriors;
+varying vec3 vRoom; varying vec2 vF; varying vec3 vWP; varying vec3 vWN; uniform float uNight, uSoft, uSkyTurn; uniform sampler2D uSky, uInteriors;
 float rh(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 {
   vec3 N = normalize(vWN), T = normalize(vec3(N.z, 0.0, -N.x)), V = normalize(vWP - cameraPosition);
@@ -3116,15 +3117,14 @@ float rh(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); retur
   c = min(mix(vec3(cLuma), c, 0.62), vec3(0.85));
   // Subtle depth AO darkening back into the room
   c *= mix(1.0, 0.52, clamp(p.z / size.z, 0.0, 1.0));
-  // Subtle daytime privacy darkening on upper residential/office panes; warm glowing shops & random lit flats at night
-  float lit = max(step(0.46, k3), shop);
-  float amb = mix(0.28 + shop * 0.34, lit * mix(0.72, 0.52, shop) + 0.02, uNight);
-  vec3 tint = mix(vec3(0.95, 0.97, 1.0), rh(id + 2.7) < 0.84 ? vec3(1.14, 0.88, 0.58) : vec3(0.86, 0.94, 1.08), uNight * lit);
-  vec3 R = reflect(V, N); float fres = 0.08 + 0.58 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 3.4);
-  // Sample the real photographed sky so windows reflect authentic London clouds & light instead of flat sine waves.
+  // Daytime privacy darkening on upper panes; warm glowing shops & inviting amber flats at night (never dead black voids)
+  float lit = max(step(0.38, k3), shop);
+  float amb = mix(0.32 + shop * 0.34, lit * mix(1.05, 0.72, shop) + 0.055, uNight);
+  vec3 tint = mix(vec3(0.92, 0.96, 1.02), rh(id + 2.7) < 0.84 ? vec3(1.20, 0.90, 0.56) : vec3(0.84, 0.94, 1.12), uNight * lit);
+  vec3 R = reflect(V, N); float fres = 0.08 + 0.52 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 3.4);
   vec2 suv = vec2(atan(R.z, R.x) / 6.2831853 + uSkyTurn, asin(clamp(R.y, 0.02, 1.0)) / 3.1415927 + 0.5);
   vec3 se = pow(texture2D(uSky, suv).rgb, vec3(2.2));
-  vec3 sky = min(se / max(1.0 - se, vec3(0.0163)), vec3(3.0));
+  vec3 sky = mix(min(se / max(1.0 - se, vec3(0.0163)), vec3(3.0)), vec3(0.07, 0.11, 0.21), uSoft * uNight);
   // Subtle silhouette of the terrace across the street
   { float along = dot(R.xz, T.xz) * 9.0 + dot(vWP.xz, T.xz) * 0.55, roof = 0.18 + 0.11 * rh(vec2(floor(along / 3.0), 4.0)), built = 1.0 - smoothstep(roof - 0.008, roof + 0.008, R.y);
     vec2 wc = vec2(along * 2.2, R.y * 34.0 + vWP.y * 0.8); float pane = step(0.32, fract(wc.x)) * step(0.36, fract(wc.y));
@@ -3728,7 +3728,7 @@ await breathe(86, 'Scattering details');
   // a five-pointed plane leaf, curling up at its tips, with a stalk
   const leaf = tris((() => { const o = [[0.095, 0], [0.04, 0.018], [0.05, 0.062], [0.012, 0.042], [-0.018, 0.078], [-0.028, 0.034], [-0.062, 0.03], [-0.045, 0.006], [-0.062, -0.03], [-0.028, -0.034], [-0.018, -0.078], [0.012, -0.042], [0.05, -0.062], [0.04, -0.018]], up = (x, z) => 0.008 + (x * x + z * z) * 2.2;
     const t = o.map((p, i) => { const q = o[(i + 1) % o.length]; return [0, 0.012, 0, q[0], up(q[0], q[1]), q[1], p[0], up(p[0], p[1]), p[1]]; }); t.push([-0.04, 0.012, 0.003, -0.105, 0.016, 0, -0.04, 0.012, -0.003]); return t; })());
-  const grassMat = new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide }), leafMat = new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide });
+  const grassMat = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 0.14, side: THREE.DoubleSide }), leafMat = new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide });
   // blades are lit like the lawn they stand in, whichever side you see
   grassMat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);'); };
   const inst = (geo, mat, list, place) => { if (!list.length) return null; const im = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((q, i) => { place(q); dm.updateMatrix(); im.setMatrixAt(i, dm.matrix); im.setColorAt(i, col); }); im.receiveShadow = true; im.userData.shared = true; im.geometry = geo; im.computeBoundingSphere(); scene.add(im); return im; };
@@ -3737,7 +3737,7 @@ await breathe(86, 'Scattering details');
   for (const g of greens) for (let i = Math.floor(g.bb[0] / G); i <= Math.floor(g.bb[2] / G); i++) for (let j = Math.floor(g.bb[1] / G); j <= Math.floor(g.bb[3] / G); j++) gCells.set(i + ',' + j, [i * G, j * G]);
   for (const [x0, z0] of gCells.values()) addLazy(x0 + G / 2, z0 + G / 2, G / 2, 34, () => { const blades = [], daisies = [];
     for (let x = x0; x < x0 + G; x += 0.32) for (let z = z0; z < z0 + G; z += 0.32) { const h = hashAt(x * 3.7, z * 5.3), h2 = hashAt(z * 2.9, x * 4.1), qx = x + h * 0.30, qz = z + h2 * 0.30; if (!inGreen(qx, qz) || !free(qx, qz, 0.5)) continue; blades.push([qx, qz, h, h2]); if (h2 > 0.98 && hashAt(Math.floor(qx / 5), Math.floor(qz / 5)) > 0.55) daisies.push([qx + 0.1, qz, h]); }
-    return [inst(tuft, grassMat, blades, ([x, z, h, h2]) => { dm.position.set(x, hAt(x, z) - 0.015, z); dm.rotation.set(0, h * TAU, 0); dm.scale.set(1.25, 0.34 + h2 * 0.36, 1.25); const patch = hashAt(Math.floor(x / 3.5), Math.floor(z / 3.5)); col.setHSL(0.24 + patch * 0.04 + h * 0.012, 0.30, 0.18 + h2 * 0.05 + (Math.floor((x + z * 0.35) / 2.6) & 1) * 0.02); }),
+    return [inst(tuft, grassMat, blades, ([x, z, h, h2]) => { dm.position.set(x, hAt(x, z) - 0.015, z); dm.rotation.set(0, h * TAU, 0); dm.scale.set(1.25, 0.34 + h2 * 0.36, 1.25); const patch = hashAt(Math.floor(x / 3.5), Math.floor(z / 3.5)); col.setHSL(0.245 + patch * 0.035 + h * 0.01, 0.38, 0.10 + h2 * 0.035 + (Math.floor((x + z * 0.35) / 2.6) & 1) * 0.014); }),
       inst(leaf, leafMat, daisies, ([x, z, h]) => { dm.position.set(x, hAt(x, z) + 0.09, z); dm.rotation.set(0, h * TAU, 0); dm.scale.setScalar(0.45); col.set(h > 0.5 ? 0xffffff : 0xffd93a); })].filter(Boolean); });
   // fallen plane leaves drifted under every tree
   const treeList = (data.t || []).filter(([x, z]) => !buildingAt(x, z) && !inWaterRaw(x, z));
@@ -4944,19 +4944,20 @@ function manualNight(v) { AUTO.pauseNight = 120; setNight(v); }
 function manualRain(v) { AUTO.pauseRain = 120; setRain(v); }
 function applyAtmosphere() {
   const v = night, r = raining;
-  skyU.top.value.set(v ? 0x0b1630 : 0x2f6fc0); skyU.mid.value.set(v ? 0x1b2847 : 0x82b4e4); skyU.hor.value.set(v ? 0x3d3a55 : 0xe6e0d4); skyU.glow.value = v ? 0 : 1; skyU.uRain.value = r ? 1 : 0;
-  scene.fog.color.set(v ? 0x1b2136 : r ? 0x9aa4ab : 0xc3d4e2); scene.fog.near = (r ? 120 : 380) * (PHONE ? 0.6 : 1); scene.fog.far = (r ? 1100 : 2900) * (PHONE ? 0.42 : 1.25);
-  sun.intensity = v ? 0.35 : r ? 0.8 : 4.3; sun.color.set(v ? 0x8ea0d8 : r ? 0xdfe6ee : 0xffecd2);
-  hemi.intensity = v ? 0.62 : r ? 0.85 : 0.65; poolMat.visible = v || r; poolMat.opacity = v ? 0.24 : 0.08; hemi.color.set(v ? 0x4a5a88 : 0xcfdcf2); hemi.groundColor.set(v ? 0x2a2420 : 0xb09a76);
-  scene.environmentIntensity = v ? 0.12 : r ? 0.85 : 0.75; kit.M.lamp.emissiveIntensity = v ? 3 : 0.1;
-  if (styleU.value && !v && !r) { sun.intensity = 3.3; sun.color.set(0xffe6bd); hemi.intensity = 0.98; hemi.groundColor.set(0xbc9f78); renderer.toneMappingExposure = 0.84; }
+  // Illustrated London (default): London Transport poster / crisp architectural gouache palette
+  skyU.top.value.set(v ? 0x09152c : r ? 0x526170 : 0x3b6796); skyU.mid.value.set(v ? 0x16294b : r ? 0x7b8996 : 0x86aacb); skyU.hor.value.set(v ? 0x2f4162 : r ? 0xaab4be : 0xdad7cd); skyU.glow.value = v ? 0 : r ? 0.25 : 1; skyU.uRain.value = r ? 1 : 0;
+  scene.fog.color.set(v ? 0x17243c : r ? 0x98a4af : 0xc0c9d0); scene.fog.near = (r ? 120 : 280) * (PHONE ? 0.6 : 1); scene.fog.far = (r ? 1100 : 2400) * (PHONE ? 0.42 : 1.15);
+  sun.intensity = v ? 0.52 : r ? 0.95 : 4.3; sun.color.set(v ? 0x8aa8de : r ? 0xdce4ee : 0xffe8c2);
+  hemi.intensity = v ? 0.88 : r ? 0.95 : 0.65; poolMat.visible = v || r; poolMat.opacity = v ? 0.24 : 0.08; hemi.color.set(v ? 0x6182c4 : r ? 0xbcc9d6 : 0xcfdcf2); hemi.groundColor.set(v ? 0x4f3b28 : r ? 0x6e6a64 : 0xb09a76);
+  scene.environmentIntensity = v ? 0.28 : r ? 0.82 : 0.75; kit.M.lamp.emissiveIntensity = v ? 3.2 : 0.1;
+  if (styleU.value && !v && !r) { sun.intensity = 3.4; sun.color.set(0xffe7c0); hemi.intensity = 0.92; hemi.groundColor.set(0xa4927a); scene.environmentIntensity = 0.72; renderer.toneMappingExposure = 0.88; }
   const clearDay = !v && !r && !styleU.value;
   const photo = styleU.value ? null : v ? 'night' : r ? 'rain' : 'day';
   photoSky.mesh.visible = !!photo; sky.visible = !photo; if (photo) photoSky.use(photo); photoSky.uniforms.uRain.value = r ? 1 : 0; photoSky.uniforms.uNight.value = v ? 1 : 0; scene.environment = photo ? photoSky.env[photo] : paintedEnv;
   tilt.uniforms.uSoft.value = styleU.value;
   facadeUniforms.uNight.value = v ? 1 : r ? 0.22 : 0; lampHeadMat.emissiveIntensity = v ? 6.5 : r ? 2.0 : 0; headlight.intensity = v ? 48 : r ? 16 : 0;
-  if (window.__lampHalos) { window.__lampHalos.mesh.visible = v || r; window.__lampHalos.mat.uniforms.uAmt.value = v ? 0.68 : r ? 0.22 : 0; }
-  bloom.strength = v ? 0.28 : 0.04; bloom.threshold = v ? 0.85 : 1.05; renderer.toneMappingExposure = v ? 1.08 : r ? 0.90 : 0.82;
+  if (window.__lampHalos) { window.__lampHalos.mesh.visible = v || r; window.__lampHalos.mat.uniforms.uAmt.value = v ? 0.72 : r ? 0.22 : 0; }
+  bloom.strength = v ? 0.30 : 0.04; bloom.threshold = v ? 0.84 : 1.05; renderer.toneMappingExposure = v ? (styleU.value ? 1.16 : 1.08) : r ? 0.90 : (styleU.value ? 0.88 : 0.82);
   if (clearDay) { sun.intensity = 4.6; sun.color.set(0xf5ead8); hemi.intensity = 0.58; hemi.color.set(0xc6d0de); hemi.groundColor.set(0x7a7064); scene.environmentIntensity = 0.88; renderer.toneMappingExposure = 0.70; scene.fog.color.copy(photoSky.horizon('day')).lerp(new THREE.Color(0x9ea7ad), 0.25); scene.fog.near = 260; scene.fog.far = VIEW(2800, 3600); }
   // Moody nocturnal London: readable cool-blue moonlight balanced against warm streetlamps & lit windows.
   if (photo && v) { scene.environmentIntensity = 0.86; hemi.intensity = 0.96; hemi.color.set(0x6c8cc8); hemi.groundColor.set(0x523c2a); sun.intensity = 0.62; sun.color.set(0x8aa8dc); renderer.toneMappingExposure = 1.26; scene.fog.color.setRGB(0.042, 0.056, 0.088); }
@@ -4969,7 +4970,7 @@ function applyAtmosphere() {
   if (typeof syncWater === 'function') syncWater();
   setWet(r);
 }
-function setStyle(v) { styleU.value = v ? 1 : 0; for (const m of softNormals) if (m.normalMap) m.normalScale.setScalar(v ? 0.22 : 1); applyAtmosphere(); }
+function setStyle(v) { styleU.value = v ? 1 : 0; for (const m of softNormals) if (m.normalMap) m.normalScale.setScalar(v ? 0.38 : 1); applyAtmosphere(); }
 // ---------- graphics. "smart" draws the town at three quarters of the screen's sharpness, rebuilds the full picture from
 // successive frames (taa.js) and thins small pieces far away (lod.js). G steps through: smart, full, low.
 // Detail reach scales with the mode too: full builds slightly further, low pulls detail in for weaker GPUs. Existing
@@ -4978,7 +4979,7 @@ let GFX = 'full';
 const SHARE = 0.85, count = { sum: 0, n: 0 };
 let reducedMotion = false, savedMeta = null;
 try { savedMeta = JSON.parse(localStorage.getItem('gtl.settings.v1') || 'null'); } catch (e) {}
-if (savedMeta && savedMeta.gfx) GFX = savedMeta.gfx;
+if (savedMeta && savedMeta.gfx && savedMeta.gfxVer >= 2) GFX = savedMeta.gfx;
 if (savedMeta) reducedMotion = !!savedMeta.reducedMotion;
 document.documentElement.classList.toggle('reduced-motion', reducedMotion);
 // Display accessibility: brightness/gamma + contrast on the 3D canvas, and HUD caption scale.
@@ -5018,13 +5019,13 @@ function cycleGraphics() { if (!HIGH) { GFX = PHONE ? 'full' : 'smart'; setQuali
 function setQuality(h) {
   HIGH = h; const smart = h && GFX === 'smart' && !PHONE; $('q').textContent = h ? GFX : 'low';
   ao.enabled = h; plainPass.enabled = !h; smooth.enabled = false; tilt.enabled = !smart; smaa.enabled = h; upscale.enabled = smart; levels.on = !PHONE;
-  applyDetailScale(PHONE ? (h ? 1 : 0.78) : (!h ? 0.68 : GFX === 'full' ? 1.08 : 1));
+  applyDetailScale(PHONE ? (h ? 1 : 0.78) : (!h ? 0.68 : GFX === 'full' ? 1.02 : 1));
   resolutionScale = SHARE; perfEma = 16.7; perfAge = 0; perfHold = 1200;   // reset the smart-mode resolution governor
   const screen = h || PHONE ? PR : 1; renderer.setPixelRatio(screen); composer.setPixelRatio(smart ? screen * resolutionScale : screen); resize();
 }
 setQuality(true);
 setNight(false);
-if (new URLSearchParams(location.search).get('style') === 'soft') setStyle(true);
+setStyle(new URLSearchParams(location.search).get('style') !== 'photo');
 
 const MAPH = WORLD + 10, MAPPX = Math.min(4096, Math.round(MAPH * 1.4)), MS = MAPPX / (2 * MAPH), mapImg = document.createElement('canvas'); mapImg.width = mapImg.height = MAPPX;
 (function () { const g = mapImg.getContext('2d'); g.fillStyle = '#5d6461'; g.fillRect(0, 0, MAPPX, MAPPX);
@@ -5067,7 +5068,7 @@ const actionForCode = code => { for (const k of BIND_ORDER) if (binds[k] === cod
 let keyCapture = null;
 function refreshKeyGuide() { const el = $('keys'); if (!el) return; const rows = [[`${keyLabel(binds.forward)} ${keyLabel(binds.left)} ${keyLabel(binds.back)} ${keyLabel(binds.right)}`, 'walk or drive'], ['Mouse', 'look around (click to lock)'], [keyLabel(binds.interact), 'cars, doors and Tube stations'], [`${keyLabel(binds.map)} / ${keyLabel(binds.phone)}`, 'map and waypoint / phone'], [keyLabel(binds.handbrake), 'handbrake / jump'], [keyLabel(binds.horn), 'horn'], [keyLabel(binds.photo), 'street photo near you'], [keyLabel(binds.camera), 'first-person camera'], [keyLabel(binds.style), 'switch art style'], [keyLabel(binds.whitehall), 'jump to Whitehall'], [`${keyLabel(binds.night)} / ${keyLabel(binds.rain)} / ${keyLabel(binds.sound)} / ${keyLabel(binds.graphics)}`, 'auto weather/manual override / sound / graphics'], [keyLabel(binds.help), 'show / hide this key help']]; el.innerHTML = rows.map(([k, v]) => '<b>' + escHtml(k) + '</b><span>' + escHtml(v) + '</span>').join(''); }
 refreshKeyGuide();
-function persistMeta() { try { const m = JSON.parse(localStorage.getItem(META_KEY) || '{}'); Object.assign(m, { gfx: GFX, high: HIGH, reducedMotion, sound, style: !!styleU.value, gamma, contrast, subScale, binds: { ...binds } }); localStorage.setItem(META_KEY, JSON.stringify(m)); } catch (e) {} }
+function persistMeta() { try { const m = JSON.parse(localStorage.getItem(META_KEY) || '{}'); Object.assign(m, { gfx: GFX, gfxVer: 2, high: HIGH, reducedMotion, sound, style: !!styleU.value, gamma, contrast, subScale, binds: { ...binds } }); localStorage.setItem(META_KEY, JSON.stringify(m)); } catch (e) {} }
 function setBind(action, code) { if (!(action in BIND_DEFAULTS)) return; if (!code) binds[action] = BIND_DEFAULTS[action]; else { const other = actionForCode(code); if (other && other !== action) binds[other] = binds[action]; binds[action] = code; } refreshKeyGuide(); persistMeta(); }
 function resetBinds() { binds = { ...BIND_DEFAULTS }; refreshKeyGuide(); persistMeta(); }
 function cycleDisplay(kind) { const steps = kind === 'gamma' ? GAMMA_STEPS : kind === 'contrast' ? CONTRAST_STEPS : SUBTITLE_STEPS; let cur = kind === 'gamma' ? gamma : kind === 'contrast' ? contrast : subScale; cur = steps[(steps.indexOf(cur) + 1) % steps.length]; if (kind === 'gamma') gamma = cur; else if (kind === 'contrast') contrast = cur; else subScale = cur; applyDisplay(); persistMeta(); saveGame(); }
@@ -5098,7 +5099,7 @@ addEventListener('keydown', e => { if (go.disabled) return;   /* the city is sti
   if (started && act === 'map') { letGo(); menu.close(); cityMap.show(); }
   if (started && act === 'phone') town.phone();
   if (act === 'interact') interact(); if (act === 'horn') horn(); if (act === 'whitehall' && started && !town.inside) toWhitehall();
-  if (act === 'style') { setStyle(!styleU.value); big(styleU.value ? 'Soft style' : 'Original style', keyLabel(binds.style) + ' to switch', '#ffb020'); }
+  if (act === 'style') { setStyle(!styleU.value); big(styleU.value ? 'Illustrated London' : 'Photo style', keyLabel(binds.style) + ' to switch', '#ffb020'); }
   if (act === 'night') manualNight(!night); if (act === 'rain') manualRain(!raining); if (act === 'sound') toggleSound(); if (act === 'graphics') { cycleGraphics(); if (started) saveGame(); }
   if (act === 'photo' && started && !town.inside) showPhoto();
   if (act === 'camera' && started && !town.inside) { firstPerson = !firstPerson; big(firstPerson ? 'First person' : 'Third person', keyLabel(binds.camera) + ' to switch camera', '#ffb020'); }
@@ -5732,7 +5733,7 @@ function render(dt) {
   // halves the shadow-pass cost compared with redrawing every frame while moving. Far shadow cadence stays ~40 frames.
   if (++frameNo % 2 === 0) { aimShadow(sun, sx, sy, sz, half, SH); sun.shadow.needsUpdate = true; renderer.shadowMap.needsUpdate = true;
     if (++farAge > 20 || Math.hypot(sx - farX, sz - farZ) > 40) { farAge = 0; farX = sx; farZ = sz; aimShadow(sunFar, sx, sy, sz, FARH, SHF); sunFar.shadow.needsUpdate = true; } }
-  tilt.uniforms.uAmt.value = styleU.value ? 0.16 + 0.84 * clamp((camera.position.y - hAt(camera.position.x, camera.position.z) - 6) / 30, 0, 1) : 0;
+  tilt.uniforms.uAmt.value = 0;
   { const k = clamp(1 - (camera.position.y - hAt(camera.position.x, camera.position.z) - 14) / 50, 0, 1); tilt.uniforms.uTrue.value = styleU.value ? k : 1; tilt.uniforms.uAmt.value *= 1 - 0.9 * k; const r = styleU.value ? 3.8 - 1.2 * k : 3.4 - 0.4 * k; if (Math.abs(ao.configuration.aoRadius - r) > 0.08) { ao.configuration.aoRadius = r; ao.configuration.intensity = styleU.value ? 2.4 : 2.3; } }
   levels.update(camera.position);
   smooth.nudge(); upscale.nudge();
