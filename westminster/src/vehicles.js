@@ -92,7 +92,7 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
   const parkedBeamMat = new THREE.MeshBasicMaterial({ map: headBeamTex, color: 0xffebc0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, visible: false });
   const lightLensGeo = new THREE.BoxGeometry(1, 1, 1); lightLensGeo.userData.keep = true;
   const carHeadMat = new THREE.MeshStandardMaterial({ color: 0xf6f0e0, emissive: new THREE.Color().setRGB(1.32, 1.15, 0.84), emissiveIntensity: 0.08, roughness: 0.08, metalness: 0.24, envMapIntensity: 1.5 });
-  const carTailMat = new THREE.MeshStandardMaterial({ color: 0x45070a, emissive: new THREE.Color().setRGB(1.85, 0.06, 0.07), emissiveIntensity: 0.06, roughness: 0.12, metalness: 0.18, envMapIntensity: 1.35 });
+  const carTailMat = new THREE.MeshStandardMaterial({ color: 0x3b0508, emissive: new THREE.Color().setRGB(0.95, 0.02, 0.02), emissiveIntensity: 0.05, roughness: 0.10, metalness: 0.16, envMapIntensity: 1.35 });
   function addVehicleLights(wrap, body, box, headMat, brakeMat, beamMat, spec) {
     const size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
     const addLens = (x, y, z, w, h, d, mat, flag) => {
@@ -199,7 +199,7 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
     const c = THREE.Group.prototype.clone.call(this, recursive);
     this.userData = saved;
     const headMat = carHeadMat.clone(); headMat.emissiveIntensity = 0.45;
-    const brakeMat = carTailMat.clone(); brakeMat.emissiveIntensity = 0.30;
+    const brakeMat = carTailMat.clone(); brakeMat.emissiveIntensity = 0.18;
     let beam = null;
     c.traverse(o => {
       if (!o.isMesh) return;
@@ -235,7 +235,7 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
     farGlass: new THREE.MeshPhysicalMaterial({ color: 0x080d12, metalness: 0.25, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.05, reflectivity: 0.95, envMapIntensity: 1.75 })
   };
   // Warm double-decker interior cabin glow (ceiling strip + dark seat/passenger band + pillar breaks) & subtle red bounce
-  busMats.paint.onBeforeCompile = sh => { sh.uniforms.uNight = nightU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.10 * uNight;'); };
+  busMats.paint.onBeforeCompile = sh => { sh.uniforms.uNight = nightU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.015 * uNight;'); };
   for (const gm of [busMats.glass, busMats.farGlass]) {
     gm.onBeforeCompile = sh => {
       sh.uniforms.uNight = nightU;
@@ -250,8 +250,8 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
   float ceilGlow = smoothstep(0.42, 0.92, deck);
   float seats = smoothstep(0.18, 0.55, fract(vBusP.z * 0.92));
   float pillars = smoothstep(0.08, 0.16, abs(fract(vBusP.z * 0.65) - 0.5));
-  float cab = (0.14 + 0.52 * ceilGlow) * (0.45 + 0.55 * seats) * pillars;
-  totalEmissiveRadiance += vec3(1.0, 0.72, 0.34) * cab * 0.56 * uNight;
+  float cab = (0.28 + 0.62 * ceilGlow) * (0.55 + 0.45 * seats) * pillars;
+  totalEmissiveRadiance += vec3(1.0, 0.78, 0.42) * cab * 1.45 * uNight;
 } }`);
     };
   }
@@ -267,7 +267,7 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
     const box = new THREE.Box3().setFromObject(far), bSize = box.getSize(new THREE.Vector3());
     addContactShadow(g, box);
     const headMat = carHeadMat.clone(); headMat.emissiveIntensity = 0.45;
-    const brakeMat = carTailMat.clone(); brakeMat.emissiveIntensity = 0.30;
+    const brakeMat = carTailMat.clone(); brakeMat.emissiveIntensity = 0.18;
     addVehicleLights(g, body, box, headMat, brakeMat, headBeamMat.clone(), {
       hx: bSize.x * 0.33, hy: box.min.y + bSize.y * 0.145, hz: box.max.z + 0.01, hw: 0.30, hh: 0.12,
       tx: bSize.x * 0.31, ty: box.min.y + bSize.y * 0.165, tz: box.min.z - 0.02, tw: 0.30, th: 0.13

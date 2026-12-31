@@ -671,24 +671,24 @@ if (texture2D(uHide, (vec2(mod(floor(vId + 0.5), 256.0), floor(floor(vId + 0.5) 
   float fascia = ground * wall * step(3.45, y) * step(y, 4.05);
   vec3 fasciaC = h21(vec2(vSeed, 3.0)) < 0.33 ? vec3(0.08, 0.16, 0.28) : h21(vec2(vSeed, 4.0)) < 0.5 ? vec3(0.12, 0.25, 0.16) : vec3(0.35, 0.07, 0.08);
   float r = h21(id + vSeed);
-  gLit = step(0.62, h21(id * 1.7 + vSeed)) ;
-  vec3 glass = mix(vec3(0.16, 0.24, 0.30), vec3(0.26, 0.36, 0.42), r);
-  if (uStyle > 0.5 && uStyle < 1.5) glass = mix(vec3(0.30, 0.45, 0.52), vec3(0.42, 0.56, 0.62), r);
+  gLit = step(0.46, h21(id * 1.7 + vSeed)) ;
+  vec3 glass = mix(vec3(0.18, 0.24, 0.28), vec3(0.28, 0.35, 0.40), r);
+  if (uStyle > 0.5 && uStyle < 1.5) glass = mix(vec3(0.28, 0.40, 0.46), vec3(0.38, 0.50, 0.56), r);
   float tracery = 0.0;
   if (uStyle > 1.5) {
-    glass = mix(vec3(0.030, 0.036, 0.042), vec3(0.075, 0.080, 0.082), r);
+    glass = mix(vec3(0.11, 0.125, 0.138), vec3(0.17, 0.182, 0.192), r);
     float px = abs(f.x - 0.5);
     float bars = max(max(step(px, 0.011), step(abs(px - 0.082), 0.007)), max(step(abs(f.y - 0.37), 0.008), step(abs(f.y - 0.60), 0.008)));
     float lead = step(0.82, fract((f.x * cellS.x + f.y * cellS.y) * 5.0)) + step(0.82, fract((f.x * cellS.x - f.y * cellS.y) * 5.0));
-    glass *= 1.0 + 0.5 * min(lead, 1.0) * (1.0 - smoothstep(0.012, 0.04, max(fw.x, fw.y)));
-    tracery = bars * win * (1.0 - aa);
+    glass *= 1.0 + 0.32 * min(lead, 1.0) * (1.0 - smoothstep(0.012, 0.04, max(fw.x, fw.y)));
+    tracery = bars * win * (1.0 - aa) * 0.72;
     float reveal = step(px, 0.205) * step(0.095, f.y) * step(f.y, 0.945) * (1.0 - win) * wall * (1.0 - blank);
-    wallC *= 1.0 + reveal * (step(0.5, f.x) * 0.24 - 0.14) * (1.0 - aa);
+    wallC *= 1.0 + reveal * (step(0.5, f.x) * 0.18 - 0.11) * (1.0 - aa);
   }
   vec3 c = wallC;
   c = mix(c, vec3(0.95, 0.94, 0.9), frame * (1.0 - aa));
-  c = mix(c, glass, win * (1.0 - aa * 0.6));
-  c = mix(c, wallC * 0.82 + glass * 0.18, aa * 0.35 * wall);
+  c = mix(c, glass, win * (1.0 - aa * 0.72));
+  c = mix(c, mix(wallC * 0.84, glass, 0.24), aa * 0.38 * wall);
   c = mix(c, min(wallC * 1.12, vec3(1.0)), cornice); c *= 1.0 - shade * 0.35;
   c = mix(c, fasciaC, fascia);
   // masonry: brick courses on warm red walls, ashlar blocks on stone and stucco, panel joints on modern fronts
@@ -732,7 +732,7 @@ if (texture2D(uHide, (vec2(mod(floor(vId + 0.5), 256.0), floor(floor(vId + 0.5) 
     vec3 roomC = texture2D(uInteriors, iUv).rgb;
     float rl = dot(roomC, vec3(0.299, 0.587, 0.114));
     gInt = min(mix(vec3(rl), roomC, 0.58), vec3(0.85));
-    vec3 farGlass = mix(vec3(0.24, 0.28, 0.32), gInt * mix(0.56, 0.72, ground), 1.0 - aa * 0.55);
+    vec3 farGlass = mix(vec3(0.28, 0.31, 0.34), gInt * mix(0.58, 0.74, ground), 1.0 - aa * 0.72);
     c = mix(c, farGlass, win * (1.0 - uSoft));
   }
   c += vec3(0.10, 0.13, 0.15) * win * (1.0 - aa) * step(fract((u + y * 1.3) * 0.21), 0.16);
@@ -746,7 +746,7 @@ if (texture2D(uHide, (vec2(mod(floor(vId + 0.5), 256.0), floor(floor(vId + 0.5) 
     c *= 0.95 + 0.1 * h21(vec2(vSeed, 8.0)); }
   c = mix(c, wallC * 0.97, solid * 0.55 * uSoft); c *= mix(vec3(1.0), vec3(1.0, 0.965, 0.9), uSoft * wall * (1.0 - win));
   c = mix(c, wallC * 0.9, tracery); win *= 1.0 - tracery;
-  gWin = win * (1.0 - aa * 0.5); gDim = 1.0 - ground * 0.68;
+  gWin = win * (1.0 - aa * 0.5); gDim = 1.0 - ground * 0.38;
   diffuseColor.rgb = c;
 }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, 0.46, uWet * 0.55 * (1.0 - gWin)), 0.12, gWin);')
@@ -1365,10 +1365,10 @@ const paveTex = canvasTex(512, (g, S) => { g.fillStyle = '#6f6a62'; g.fillRect(0
   speckle(g, S, 9000, 0.12); }, 4000 / 4.8);
 function shapeGeo(polys) { return new THREE.ShapeGeometry(polys.map(p => new THREE.Shape(p.map(q => new THREE.Vector2(q[0], -q[1]))))); }
 // parks: mown-stripe lawns, painted straight onto the terrain through a mask (red = grass, green = water)
-const lawnTex = canvasTex(512, (g, S) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#4f6e39' : '#466232'; g.fillRect(0, i * 64, S, 64); }
-  for (let i = 0; i < 240; i++) { const x = rand() * S, y = rand() * S, r = 6 + rand() * 26, gr = g.createRadialGradient(x, y, 0, x, y, r), c = rand() < 0.5 ? '40,72,24' : rand() < 0.7 ? '150,170,80' : '128,112,72'; gr.addColorStop(0, `rgba(${c},0.22)`); gr.addColorStop(1, `rgba(${c},0)`); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
-  for (let i = 0; i < 9000; i++) { const x = rand() * S, y = rand() * S; g.strokeStyle = rand() < 0.5 ? 'rgba(170,200,100,0.4)' : 'rgba(35,70,22,0.4)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + rand() * 3 - 1.5, y - 2 - rand() * 4); g.stroke(); }
-  speckle(g, S, 5000, 0.07); }, 1);
+const lawnTex = canvasTex(512, (g, S) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#4d6838' : '#455f32'; g.fillRect(0, i * 64, S, 64); }
+  for (let i = 0; i < 240; i++) { const x = rand() * S, y = rand() * S, r = 8 + rand() * 28, gr = g.createRadialGradient(x, y, 0, x, y, r), c = rand() < 0.55 ? '38,66,26' : rand() < 0.8 ? '86,108,52' : '98,90,58'; gr.addColorStop(0, `rgba(${c},0.18)`); gr.addColorStop(1, `rgba(${c},0)`); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+  for (let i = 0; i < 7000; i++) { const x = rand() * S, y = rand() * S; g.strokeStyle = rand() < 0.5 ? 'rgba(90,114,54,0.20)' : 'rgba(38,62,26,0.22)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + rand() * 2.5 - 1.25, y - 2 - rand() * 3); g.stroke(); }
+  speckle(g, S, 4000, 0.05); }, 1);
 const PUDDLE_FN = `
 uniform float uWet; float ph(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); } float pn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(ph(i), ph(i+vec2(1,0)), f.x), mix(ph(i+vec2(0,1)), ph(i+vec2(1,1)), f.x), f.y); }`;
 // standing water mirrors the real photographed sky with Schlick Fresnel and animated raindrop ripple rings
@@ -1435,14 +1435,15 @@ let terrainMask = null, terrainSpan = 0;
         diffuseColor.rgb = mix(diffuseColor.rgb, york, zone); } }
     vec3 grass = texture2D(uLawn, vXZ / 14.0).rgb; grass = mix(grass, mix(grass, texture2D(uLawn, vXZ / 14.0, 12.0).rgb, 0.55) * vec3(1.12, 1.05, 0.9), uSoft);
     { vec3 blades = texture2D(uGrass, vXZ / ${surf.size('grass').toFixed(1)}).rgb / ${surf.mean('grass')}, broad = texture2D(uGrass, vec2(-vXZ.y, vXZ.x) / 13.0).rgb / ${surf.mean('grass')};
-      grass *= mix(vec3(1.0), blades, 0.62) * mix(1.0, dot(broad, vec3(0.333)), 0.35); }
-    diffuseColor.rgb = mix(diffuseColor.rgb, grass, smoothstep(0.35, 0.65, mk.r));
+      grass *= mix(vec3(1.0), clamp(blades, 0.68, 1.24), 0.32) * mix(1.0, dot(broad, vec3(0.333)), 0.38); }
+    diffuseColor.rgb = mix(diffuseColor.rgb, grass * 0.86, smoothstep(0.35, 0.65, mk.r));
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.075, 0.082, 0.095), vec3(0.15, 0.145, 0.142), uSoft), smoothstep(0.35, 0.65, mk.b));
     { vec2 ao = texture2D(uAO, (vXZ - uAOX0) / uAOSpan).rg; diffuseColor.rgb *= mix(0.50, 1.0, ao.r) * mix(0.74, 1.0, ao.g); } }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n{ float gM = smoothstep(0.35, 0.65, texture2D(uMask, (vXZ - (' + HG.x0.toFixed(1) + ')) / ' + span.toFixed(1) + ').r); roughnessFactor = mix(roughnessFactor, 0.94, gM); }')
       .replace('#include <normal_fragment_maps>', `{ vec4 mk = texture2D(uMask, (vXZ - (${HG.x0.toFixed(1)})) / ${span.toFixed(1)});
     vec2 s = mat2(0.981, 0.193, -0.193, 0.981) * vXZ; s = s.yx;
     vec2 n = texture2D(normalMap, s / ${surf.size('pave').toFixed(1)}).xy * 2.0 - 1.0, slope = vec2(0.193 * n.x + 0.981 * n.y, 0.981 * n.x - 0.193 * n.y);
-    slope = mix(slope, texture2D(uGrassN, vXZ / ${surf.size('grass').toFixed(1)}).xy * 2.0 - 1.0, smoothstep(0.35, 0.65, mk.r)) * (1.0 - smoothstep(0.35, 0.65, mk.b));
+    slope = mix(slope, (texture2D(uGrassN, vXZ / ${surf.size('grass').toFixed(1)}).xy * 2.0 - 1.0) * 0.24, smoothstep(0.35, 0.65, mk.r)) * (1.0 - smoothstep(0.35, 0.65, mk.b));
     normal = normalize(tbn * vec3(slope * normalScale, 1.0)); }`);
   };
   function chunk(xs, zs) {
@@ -1466,12 +1467,12 @@ let terrainMask = null, terrainSpan = 0;
     addLazy(at(i) + half, at(j) + (at(j1) - at(j)) / 2, half, 600, () => [chunk(steps(i, i1, 1), steps(j, j1, 1))]);
   }
 })();
-// water: isotropic multi-octave Thames ripple normal map (prime angles prevent diagonal corduroy striping)
+// water: higher-frequency isotropic wind-chop Thames ripple normal map (avoids oversized mercury bands)
 const waterNormals = (() => { const S = 512, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), img = g.createImageData(S, S), waves = [];
-  for (let i = 0; i < 28; i++) { const ang = i * 2.399963 + rand() * 0.4, f = 2 + (i % 7) * 2 + (i > 13 ? 7 : 0); const kx = Math.round(Math.cos(ang) * f) || 1, ky = Math.round(Math.sin(ang) * f) || 1; waves.push([kx, ky, rand() * TAU, 1 / Math.pow(f, 0.85)]); }
+  for (let i = 0; i < 36; i++) { const ang = i * 2.399963 + rand() * 0.4, f = 5 + (i % 7) * 3 + (i > 12 ? 11 : 0) + (i > 24 ? 17 : 0); const kx = Math.round(Math.cos(ang) * f) || 1, ky = Math.round(Math.sin(ang) * f) || 1; waves.push([kx, ky, rand() * TAU, 1 / Math.pow(f, 0.92)]); }
   const h = (x, y) => { let s = 0; for (let i = 0; i < waves.length; i++) { const w = waves[i]; s += Math.sin(TAU * (w[0] * x + w[1] * y) / S + w[2]) * w[3]; } return s; };
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const dx = h(x + 1, y) - h(x - 1, y), dy = h(x, y + 1) - h(x, y - 1), l = Math.hypot(dx * 3.2, dy * 3.2, 1), i = (y * S + x) * 4;
-    img.data[i] = (-dx * 3.2 / l * .5 + .5) * 255; img.data[i + 1] = (-dy * 3.2 / l * .5 + .5) * 255; img.data[i + 2] = (1 / l * .5 + .5) * 255; img.data[i + 3] = 255; }
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const dx = h(x + 1, y) - h(x - 1, y), dy = h(x, y + 1) - h(x, y - 1), l = Math.hypot(dx * 2.6, dy * 2.6, 1), i = (y * S + x) * 4;
+    img.data[i] = (-dx * 2.6 / l * .5 + .5) * 255; img.data[i + 1] = (-dy * 2.6 / l * .5 + .5) * 255; img.data[i + 2] = (1 / l * .5 + .5) * 255; img.data[i + 3] = 255; }
   g.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / 14, 1 / 14); return t; })();
 // the murky silt bed under the Thames
 { const bed = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000), new THREE.MeshBasicMaterial({ color: 0x1b2321 })); bed.rotation.x = -PI / 2; bed.position.y = data.th - 230; scene.add(bed); }
@@ -1491,17 +1492,17 @@ const water = new Water(new THREE.PlaneGeometry(14000, 14000), {
   clipBias: 0.004,
 });
 water.rotation.x = -PI / 2; water.position.y = data.th;
-water.material.uniforms.size.value = 9.5;
-// Retune THREE.Water from liquid-chrome (rf0=0.3, +0.1 gray offset) to realistic murky tidal Thames olive-slate with 5-tap edge smoothing
+water.material.uniforms.size.value = 5.4;
+// Retune THREE.Water from liquid-chrome to realistic murky tidal Thames olive-brown with soft 5-tap reflections
 water.material.fragmentShader = water.material.fragmentShader
   .replace('vec3 reflectionSample = vec3( texture2D( mirrorSampler, mirrorCoord.xy / mirrorCoord.w + distortion ) );',
     `vec2 rUv = mirrorCoord.xy / mirrorCoord.w + distortion;
-     vec2 rOff = vec2(0.0022, 0.0028);
-     vec3 reflectionSample = (texture2D(mirrorSampler, rUv).rgb * 0.40 + texture2D(mirrorSampler, rUv + vec2(rOff.x, 0.0)).rgb * 0.15 + texture2D(mirrorSampler, rUv - vec2(rOff.x, 0.0)).rgb * 0.15 + texture2D(mirrorSampler, rUv + vec2(0.0, rOff.y)).rgb * 0.15 + texture2D(mirrorSampler, rUv - vec2(0.0, rOff.y)).rgb * 0.15);`)
-  .replace('float rf0 = 0.3;', 'float rf0 = 0.04;')
-  .replace('float reflectance = rf0 + ( 1.0 - rf0 ) * pow( ( 1.0 - theta ), 5.0 );', 'float reflectance = min(0.56, rf0 + (1.0 - rf0) * pow((1.0 - theta), 4.0));')
-  .replace('vec3 scatter = max( 0.0, dot( surfaceNormal, eyeDirection ) ) * waterColor;', 'vec3 scatter = (0.55 + 0.45 * max(0.0, dot(surfaceNormal, eyeDirection))) * waterColor;')
-  .replace('( vec3( 0.1 ) + reflectionSample * 0.9 + reflectionSample * specularLight )', '(reflectionSample * 0.88 + specularLight * 0.42)');
+     vec2 rOff = vec2(0.0028, 0.0036);
+     vec3 reflectionSample = (texture2D(mirrorSampler, rUv).rgb * 0.36 + texture2D(mirrorSampler, rUv + vec2(rOff.x, 0.0)).rgb * 0.16 + texture2D(mirrorSampler, rUv - vec2(rOff.x, 0.0)).rgb * 0.16 + texture2D(mirrorSampler, rUv + vec2(0.0, rOff.y)).rgb * 0.16 + texture2D(mirrorSampler, rUv - vec2(0.0, rOff.y)).rgb * 0.16);`)
+  .replace('float rf0 = 0.3;', 'float rf0 = 0.028;')
+  .replace('float reflectance = rf0 + ( 1.0 - rf0 ) * pow( ( 1.0 - theta ), 5.0 );', 'float reflectance = min(0.42, rf0 + (1.0 - rf0) * pow((1.0 - theta), 4.2));')
+  .replace('vec3 scatter = max( 0.0, dot( surfaceNormal, eyeDirection ) ) * waterColor;', 'vec3 scatter = (0.68 + 0.32 * max(0.0, dot(surfaceNormal, eyeDirection))) * waterColor;')
+  .replace('( vec3( 0.1 ) + reflectionSample * 0.9 + reflectionSample * specularLight )', '(reflectionSample * 0.72 + specularLight * 0.30)');
 water.material.needsUpdate = true;
 let wetRefl = null;
 const origWaterBefore = water.onBeforeRender;
@@ -1686,9 +1687,9 @@ function syncWater() {
   if (!water || !water.material || !water.material.uniforms) return;
   const u = water.material.uniforms;
   u.sunDirection.value.copy(sunDir);
-  u.sunColor.value.copy(sun.color).multiplyScalar(night ? 0.14 : raining ? 0.24 : 0.48);
-  u.waterColor.value.setHex(night ? 0x050808 : raining ? 0x181e19 : 0x1d231a);
-  u.distortionScale.value = raining ? 0.24 : 0.14;
+  u.sunColor.value.copy(sun.color).multiplyScalar(night ? 0.12 : raining ? 0.18 : 0.34);
+  u.waterColor.value.setHex(night ? 0x060a09 : raining ? 0x1a1f19 : 0x22261c);
+  u.distortionScale.value = raining ? 0.18 : 0.09;
 }
 { const uv = water.geometry.attributes.uv, pos = water.geometry.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i), pos.getY(i)); }
 waters.forEach(w => { if (w.y === data.th) return; const m = new THREE.Mesh(shapeGeo([w.p]), waterMat); m.rotation.x = -PI / 2; m.position.y = w.y; m.receiveShadow = true; scene.add(m); });
@@ -2634,7 +2635,13 @@ await breathe(78, 'Carving stonework');
         add(f, new THREE.BoxGeometry(0.82, 0.12, 0.16), pale, 0, 9.58, 0.02, false); }
       addPlatform(rx, rz, rr + 0.3, rr + 0.3, gy + 18.6, Math.atan2(rnx, rnz), 0.45);
     }
-    // the two Grade II observatories in the quadrangle: banded stone drums with windows, doors and ribbed copper domes
+    // the two Grade II observatories in the quadrangle: textured Portland-stone drums with windows, doors and patinated copper domes
+    const obsMap = surf.pic('river').clone(); obsMap.needsUpdate = true; obsMap.wrapS = obsMap.wrapT = THREE.RepeatWrapping; obsMap.repeat.set(3, 1);
+    const obsN = surf.pic('river_n').clone(); obsN.needsUpdate = true; obsN.wrapS = obsN.wrapT = THREE.RepeatWrapping; obsN.repeat.set(3, 1);
+    const obsR = surf.rough('river').clone(); obsR.needsUpdate = true; obsR.wrapS = obsR.wrapT = THREE.RepeatWrapping; obsR.repeat.set(3, 1);
+    const obsStone = std(0xd2cbb8, { map: obsMap, normalMap: obsN, roughnessMap: obsR, roughness: 0.92, normalScale: new THREE.Vector2(0.55, 0.55) });
+    const obsPlinth = std(0x8c8476, { map: obsMap, normalMap: obsN, roughness: 0.94, normalScale: new THREE.Vector2(0.5, 0.5) });
+    const obsCopper = std(0x3b5c52, { roughness: 0.62, metalness: 0.28 });
     for (const nm of ['North Observatory', 'South Observatory']) {
       const o = find(nm); if (!o) continue;
       let cx = 0, cz = 0; for (const q of o.p) { cx += q[0]; cz += q[1]; } cx /= o.p.length; cz /= o.p.length;
@@ -2642,13 +2649,13 @@ await breathe(78, 'Carving stonework');
       // Match total Observatory peak (stone drum + shallow ribbed dome) to EA 1 m LiDAR height o.h (4.1–4.4 m).
       const ap = rad * 0.9, domeH = Math.min(1.6, rad * 0.58), wallTop = Math.max(2.2, o.h - domeH + 0.15);
       const g = group(cx, cz, 0);
-      add(g, new THREE.CylinderGeometry(rad + 0.14, rad + 0.24, 0.65, 8), std(0xb9b09a, { roughness: 0.9 }), 0, 0.32, 0, true);
-      add(g, new THREE.CylinderGeometry(rad, rad + 0.08, Math.max(1.2, wallTop - 0.65), 8), pale, 0, 0.65 + Math.max(1.2, wallTop - 0.65) / 2, 0, true);
-      add(g, new THREE.CylinderGeometry(rad + 0.12, rad + 0.14, 0.14, 8), pale, 0, wallTop - 0.06, 0, true);
+      add(g, new THREE.CylinderGeometry(rad + 0.14, rad + 0.24, 0.65, 8), obsPlinth, 0, 0.32, 0, true);
+      add(g, new THREE.CylinderGeometry(rad, rad + 0.08, Math.max(1.2, wallTop - 0.65), 8), obsStone, 0, 0.65 + Math.max(1.2, wallTop - 0.65) / 2, 0, true);
+      add(g, new THREE.CylinderGeometry(rad + 0.12, rad + 0.14, 0.14, 8), obsPlinth, 0, wallTop - 0.06, 0, true);
       // shallow octagonal dome on a stone ring with dark weathered copper ribs
       const dg = new THREE.Group(); dg.position.y = wallTop - 0.08; g.add(dg);
-      add(dg, new THREE.CylinderGeometry(rad + 0.1, rad + 0.16, 0.24, 8), pale, 0, 0.12, 0, true);
-      const dm = add(dg, new THREE.SphereGeometry(rad - 0.12, 20, 10, 0, TAU, 0, PI / 2), copper, 0, 0.22, 0); dm.scale.y = domeH / Math.max(0.5, rad - 0.12);
+      add(dg, new THREE.CylinderGeometry(rad + 0.1, rad + 0.16, 0.24, 8), obsStone, 0, 0.12, 0, true);
+      const dm = add(dg, new THREE.SphereGeometry(rad - 0.12, 20, 10, 0, TAU, 0, PI / 2), obsCopper, 0, 0.22, 0); dm.scale.y = domeH / Math.max(0.5, rad - 0.12);
       for (let i = 0; i < 8; i++) { const rib = add(dg, new THREE.TorusGeometry(rad - 0.11, 0.035, 6, 20, Math.PI), copperRib, 0, 0.22, 0, false); rib.scale.y = domeH / Math.max(0.5, rad - 0.12); rib.rotation.y = i * PI / 8; }
       add(dg, new THREE.CylinderGeometry(0.1, 0.15, 0.55, 8), pale, 0, domeH + 0.42, 0, true);
       add(dg, new THREE.SphereGeometry(0.13, 8, 6), M_GOLD, 0, domeH + 0.78, 0, false);
@@ -3037,9 +3044,9 @@ function wallMaterial([map, normalMap], su, sv, mortar, grid, hue, photo) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, map, normalMap, roughness: 0.9 });
   map.repeat.set(1 / su, 1 / sv); normalMap.repeat.set(1 / su, 1 / sv);
   softNormals.push(m);
-  m.onBeforeCompile = sh => { Object.assign(sh.uniforms, lampPool, { uSoft: styleU });
+  m.onBeforeCompile = sh => { Object.assign(sh.uniforms, lampPool, { uSoft: styleU, uWet: wetU });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPosW; varying vec3 vWNrmW;').replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 wpW = modelMatrix * vec4(transformed, 1.0); vWPosW = wpW.xyz; vWNrmW = normalize(mat3(modelMatrix) * objectNormal); }');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + LAMP_DECL + 'uniform float uSoft; varying vec3 vWPosW; varying vec3 vWNrmW;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + LAMP_EVAL('vWPosW', 'vWNrmW')).replace('#include <map_fragment>', `{ vec4 t = texture2D(map, vMapUv); diffuseColor.rgb = vec3(t.r * 1.28); }`).replace('#include <color_fragment>', `{ vec4 t = texture2D(map, vMapUv); vec3 mc = mix(vColor.rgb, vec3(${mortar}), 0.7); diffuseColor.rgb = mix(vColor.rgb * t.r * 1.3, mc, smoothstep(0.1, 0.75, t.g));
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + LAMP_DECL + 'uniform float uSoft, uWet; varying vec3 vWPosW; varying vec3 vWNrmW;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.36, uWet * 0.62);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + LAMP_EVAL('vWPosW', 'vWNrmW')).replace('#include <map_fragment>', `{ vec4 t = texture2D(map, vMapUv); diffuseColor.rgb = vec3(t.r * 1.28); }`).replace('#include <color_fragment>', `{ vec4 t = texture2D(map, vMapUv); vec3 mc = mix(vColor.rgb, vec3(${mortar}), 0.7); diffuseColor.rgb = mix(vColor.rgb * t.r * 1.3, mc, smoothstep(0.1, 0.75, t.g));
     { vec2 cr = vMapUv * vec2(GRID); float row = floor(cr.y); float col = floor(cr.x - mod(row, 2.0) * 0.5); float hu = fract(sin(dot(vec2(col, row), vec2(41.7, 289.3))) * 43758.5);
       diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(1.09, 0.95, 0.88), vec3(0.93, 1.02, 1.07), hu), (1.0 - smoothstep(0.1, 0.6, t.g)) * HUE); }
     vec2 bp = vMapUv * vec2(0.55, 0.4), bi = floor(bp), bq = fract(bp); bq = bq * bq * (3.0 - 2.0 * bq);
@@ -3049,8 +3056,9 @@ function wallMaterial([map, normalMap], su, sv, mortar, grid, hue, photo) {
       #define WN(q) fract(sin(dot(q, vec2(27.1, 61.7))) * 43758.5)
       vec2 sp = wm * vec2(2.6, 0.22), si = floor(sp), sf = fract(sp); sf = sf * sf * (3.0 - 2.0 * sf);
       float run = mix(mix(WN(si), WN(si + vec2(1.0, 0.0)), sf.x), mix(WN(si + vec2(0.0, 1.0)), WN(si + vec2(1.0)), sf.x), sf.y);
-      diffuseColor.rgb *= 1.0 - 0.2 * smoothstep(0.52, 0.9, run) * (1.0 - uSoft); }
+      diffuseColor.rgb *= (1.0 - 0.2 * smoothstep(0.52, 0.9, run) * (1.0 - uSoft)) * mix(1.0, 0.72 - 0.08 * smoothstep(0.35, 0.85, run), uWet * (1.0 - uSoft)); }
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, vColor.rgb * 0.97, 0.6) * vec3(1.0, 0.965, 0.9), uSoft); }`.replace('GRID', grid).replace('HUE', hue).replace('SU', su.toFixed(2)).replace('SV', sv.toFixed(2))); };
+  wetMats.push(m);
   if (photo) { const built = m.onBeforeCompile; m.onBeforeCompile = sh => { built(sh);
     // the photo gives each brick its tone; where it is pale and grey rather than red, that is the mortar
     sh.fragmentShader = sh.fragmentShader.replace('{ vec4 t = texture2D(map, vMapUv); diffuseColor.rgb = vec3(t.r * 1.28); }', '')
@@ -3982,8 +3990,11 @@ await breathe(86, 'Scattering details');
     for (let k = 0; k < 8; k++) { const a0 = k / 8 * PI / 2, a1 = (k + 1) / 8 * PI / 2; for (let i = 0; i < 16; i++) { const p = (a, h) => [x + Math.cos(i / 16 * TAU + h) * 2.7 * Math.cos(a), y + 12.9 + 2.9 * Math.sin(a), z + Math.sin(i / 16 * TAU + h) * 2.7 * Math.cos(a)]; D.quad(p(a0, 0), p(a0, TAU / 16), p(a1, TAU / 16), p(a1, 0), '#7f8b90'); } }
     shaft(D, x, z, y + 15.7, y + 17.4, 0.5, stone); shaft(D, x, z, y + 17.4, y + 19.4, 0.09, gold); fixed(D, x, z, 900);
     for (const sz of [-362, -399]) { let sx = 306; while (sx > 262 && !buildingAt(sx, sz)) sx -= 0.25; sx += 2.3; if (onRoad(sx + 0.6, sz, -0.4)) sx -= 0.8; const gy = hAt(sx, sz), S = soupBuilder();
-      for (const e of [-1, 1]) S.box(sx, gy + 1.9, sz + e * 1.05, 1, 0, 0, 1, 2.3, 3.8, 0.34, '#aba496', true); S.box(sx - 1.1, gy + 1.9, sz, 0, 1, 1, 0, 2.1, 3.8, 0.2, '#241f1b', true);
-      S.box(sx, gy + 3.98, sz, 1, 0, 0, 1, 2.7, 0.36, 2.8, '#7c766c', true); pediment(S, frame({ a: [sx + 1.15, sz + 1.4], c: [sx + 1.15, sz - 1.4], nx: 1, nz: 0, L: 2.8 }), 1.4, gy + 4.16, 2.8, 0.8, -2.3, 2.3, '#9a9386'); S.box(sx, gy + 0.08, sz, 1, 0, 0, 1, 2.6, 0.16, 2.6, '#3b3732');
+      for (const e of [-1, 1]) { S.box(sx, gy + 1.9, sz + e * 1.05, 1, 0, 0, 1, 2.3, 3.8, 0.34, '#c4bcae', true); S.box(sx + 1.18, gy + 1.9, sz + e * 1.05, 1, 0, 0, 1, 0.14, 3.8, 0.42, '#ded7c7', true); S.box(sx + 1.16, gy + 0.38, sz + e * 1.05, 1, 0, 0, 1, 0.24, 0.76, 0.50, '#8d867a', true); S.box(sx + 1.16, gy + 3.66, sz + e * 1.05, 1, 0, 0, 1, 0.24, 0.28, 0.50, '#ded7c7', true); }
+      S.box(sx - 1.1, gy + 1.9, sz, 0, 1, 1, 0, 2.1, 3.8, 0.2, '#2a241f', true);
+      S.box(sx, gy + 3.98, sz, 1, 0, 0, 1, 2.75, 0.32, 2.85, '#9d9688', true); S.box(sx, gy + 4.18, sz, 1, 0, 0, 1, 2.88, 0.14, 2.98, '#dfd8c8', true);
+      pediment(S, frame({ a: [sx + 1.15, sz + 1.4], c: [sx + 1.15, sz - 1.4], nx: 1, nz: 0, L: 2.8 }), 1.4, gy + 4.24, 2.8, 0.85, -2.3, 2.3, '#cfc7b7');
+      S.box(sx, gy + 0.08, sz, 1, 0, 0, 1, 2.68, 0.18, 2.72, '#4a453e');
       fixed(S, sx, sz, 400); place(horse('#141110', sz < -380 ? '#b01c24' : '#1c2748', sz < -380 ? '#f1eee6' : '#c01f26', '#c99a78'), sx + 0.15, gy + 0.16, sz, PI / 2, 0.98); gAdd(tGrid, sx - 1.6, sz - 1.6, sx + 1.6, sz + 1.6, [sx, sz, 1.5]); } } }
   // Downing Street: the black gates, standing open, and the door of Number 10
   { const D = soupBuilder(), gx = 299, gz = -208.3;
@@ -4605,7 +4616,9 @@ const boats = [];
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
   const wakeMat = new THREE.MeshBasicMaterial({ map: foam, transparent: true, opacity: 0.8, depthWrite: false });
   const wake = (g, L, W) => { const w = new THREE.Mesh(new THREE.PlaneGeometry(L * 2.4, W * 3), wakeMat); w.rotation.x = -PI / 2; w.position.set(-L * 1.6, 0.07, 0); w.renderOrder = 2; g.add(w); g.userData.wake = w; };
-  const mats = { red: std(0x6e2426, { roughness: 0.52 }), navy: std(0x1b2d42, { roughness: 0.48 }), white: std(0xdcdad2, { roughness: 0.42 }), green: std(0x274034, { roughness: 0.56 }), black: std(0x16191d, { roughness: 0.5 }), glass: std(0x1a2c38, { roughness: 0.08, metalness: 0.72 }), deck: std(0x6f5a44, { roughness: 0.82 }), orange: std(0xc44f1c, { roughness: 0.48 }), yellow: std(0xb9922c, { roughness: 0.55 }), rust: std(0x644032, { roughness: 0.9 }), grey: std(0x6e757b, { roughness: 0.58 }), teal: std(0x1f5360, { roughness: 0.5 }), navR: new THREE.MeshBasicMaterial({ color: 0xff2b20 }), navG: new THREE.MeshBasicMaterial({ color: 0x20d658 }), navW: new THREE.MeshBasicMaterial({ color: 0xfff3d0 }) };
+  const teakTex = canvasTex(256, (g, S) => { g.fillStyle = '#6f5943'; g.fillRect(0, 0, S, S); for (let y = 0; y < S; y += 16) { g.fillStyle = y % 32 ? '#68523d' : '#745e47'; g.fillRect(0, y + 1, S, 14); g.fillStyle = '#362c22'; g.fillRect(0, y, S, 1.5); } speckle(g, S, 2200, 0.08); }, 3);
+  const hullGrain = canvasTex(256, (g, S) => { g.fillStyle = '#f2f1ec'; g.fillRect(0, 0, S, S); for (let i = 0; i < 60; i++) { const y = rand() * S; g.fillStyle = `rgba(40,46,52,${0.03 + rand() * 0.04})`; g.fillRect(0, y, S, 1 + rand() * 4); } speckle(g, S, 2400, 0.05); }, 2);
+  const mats = { red: std(0x6e2426, { map: hullGrain, roughness: 0.50 }), navy: std(0x1e3148, { map: hullGrain, roughness: 0.46 }), white: std(0xdcdad2, { map: hullGrain, roughness: 0.44 }), green: std(0x274034, { map: hullGrain, roughness: 0.54 }), black: std(0x16191d, { map: hullGrain, roughness: 0.48 }), glass: std(0x1a2c38, { roughness: 0.07, metalness: 0.78 }), deck: std(0xffffff, { map: teakTex, roughness: 0.84 }), orange: std(0xc44f1c, { roughness: 0.48 }), yellow: std(0xb9922c, { roughness: 0.55 }), rust: std(0x644032, { map: hullGrain, roughness: 0.9 }), grey: std(0x6e757b, { map: hullGrain, roughness: 0.56 }), teal: std(0x1f5360, { roughness: 0.5 }), navR: new THREE.MeshBasicMaterial({ color: 0xff2b20 }), navG: new THREE.MeshBasicMaterial({ color: 0x20d658 }), navW: new THREE.MeshBasicMaterial({ color: 0xfff3d0 }) };
   const hull = (L, W, H, mat, g, y = -0.35, bow = 0.28) => add(g, new THREE.ExtrudeGeometry(new THREE.Shape([[-L / 2, -W / 2], [L * (0.5 - bow), -W / 2], [L / 2, 0], [L * (0.5 - bow), W / 2], [-L / 2, W / 2]].map(q => new THREE.Vector2(...q))), { depth: H, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 2 }).rotateX(-PI / 2), mat, 0, y, 0);
   const profile = (pts, D, mat, g, x = 0, y = 0, z = 0, bv = 0.07) => add(g, new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(q => new THREE.Vector2(...q))), { depth: D, bevelEnabled: bv > 0, bevelThickness: bv, bevelSize: bv, bevelSegments: 2 }), mat, x, y, z - D / 2);
   const box = (g, w, h, d, mat, x, y, z) => add(g, new THREE.BoxGeometry(w, h, d), mat, x, y, z);
@@ -4761,7 +4774,7 @@ const rainMesh = (() => { const N = 9500, P = new Float32Array(N * 6), E = new F
   for (let i = 0; i < N; i++) { const x = rand() * 52, y = rand() * 28, z = rand() * 52; P.set([x, y, z, x, y, z], i * 6); E[i * 2 + 1] = 1; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('aEnd', new THREE.BufferAttribute(E, 1));
   const m = new THREE.LineSegments(g, new THREE.ShaderMaterial({ uniforms: Object.assign({}, rainU, lampPool), transparent: true, depthWrite: false,
-    vertexShader: LAMP_DECL + 'uniform float uTime; uniform vec3 uCam; attribute float aEnd; varying float vA; varying vec3 vCol; void main(){ vec3 p = position; float speed = 20.0 + fract(position.x * 7.13) * 7.0; p.y = mod(position.y - uTime * speed, 28.0) - 10.0 + uCam.y; p.x = mod(position.x - uCam.x, 52.0) - 26.0 + uCam.x; p.z = mod(position.z - uCam.z, 52.0) - 26.0 + uCam.z; p.y += aEnd * 0.56; p.x += aEnd * 0.08; float lit = 0.0; for (int li = 0; li < MAX_LAMPS; li++) { float d = distance(p, uLamps[li].xyz); lit = max(lit, clamp(1.0 - d / 24.0, 0.0, 1.0)); } float baseA = mix(0.26, 0.045 + lit * 0.28, uLampNight); vA = (1.0 - aEnd * 0.72) * smoothstep(1.2, 4.0, distance(p, uCam)) * baseA; vCol = mix(vec3(0.76, 0.82, 0.88), mix(vec3(0.22, 0.28, 0.40), vec3(1.0, 0.78, 0.45), lit), uLampNight); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
+    vertexShader: LAMP_DECL + 'uniform float uTime; uniform vec3 uCam; attribute float aEnd; varying float vA; varying vec3 vCol; void main(){ vec3 p = position; float speed = 22.0 + fract(position.x * 7.13) * 8.0; p.y = mod(position.y - uTime * speed, 28.0) - 10.0 + uCam.y; p.x = mod(position.x - uCam.x, 52.0) - 26.0 + uCam.x; p.z = mod(position.z - uCam.z, 52.0) - 26.0 + uCam.z; p.y += aEnd * 0.38; p.x += aEnd * 0.04; float lit = 0.0; for (int li = 0; li < MAX_LAMPS; li++) { float d = distance(p, uLamps[li].xyz); lit = max(lit, clamp(1.0 - d / 24.0, 0.0, 1.0)); } float baseA = mix(0.11, 0.02 + lit * 0.13, uLampNight); vA = (1.0 - aEnd * 0.78) * smoothstep(2.0, 5.5, distance(p, uCam)) * baseA; vCol = mix(vec3(0.68, 0.74, 0.80), mix(vec3(0.16, 0.22, 0.32), vec3(0.95, 0.76, 0.48), lit), uLampNight); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
     fragmentShader: 'varying float vA; varying vec3 vCol; void main(){ gl_FragColor = vec4(vCol, vA); }' }));
   m.frustumCulled = false; m.visible = false; scene.add(m); return m; })();
 // Trafalgar Square fountain animated water jets & mist plumes
