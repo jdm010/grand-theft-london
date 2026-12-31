@@ -7,7 +7,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 const PI = Math.PI, TAU = PI * 2;
 const V2 = (x, y) => new THREE.Vector2(x, y), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
-export function createDetailKit({ glassMat, wetMats, surf, lampPool = null, LAMP_DECL = '', LAMP_EVAL = null }) {
+export function createDetailKit({ glassMat, wetMats, surf, lampPool = null, LAMP_DECL = '', LAMP_EVAL = null, uSoft = null, softNormals = null }) {
+  const softU = uSoft || { value: 0 };
   let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const hasLamps = Boolean(lampPool && LAMP_DECL && LAMP_EVAL);
   const LAMP_VERT = `
@@ -56,7 +57,7 @@ export function createDetailKit({ glassMat, wetMats, surf, lampPool = null, LAMP
     return { map: tex(col, true), normalMap: tex(nor), roughnessMap: tex(rou) };
   }
   // texture coordinates taken from where a surface is in the world, so scaled and repeated blocks never stretch or match
-  function worldUV(m) { m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+  function worldUV(m) { if (softNormals) softNormals.push(m); m.onBeforeCompile = sh => { sh.uniforms.uSoft = softU; sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
     { vec4 wq = vec4(position, 1.0); vec3 nq = normal;
       #ifdef USE_INSTANCING
       wq = instanceMatrix * wq; nq = mat3(instanceMatrix) * (nq / vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz)));
@@ -71,16 +72,17 @@ export function createDetailKit({ glassMat, wetMats, surf, lampPool = null, LAMP
       .replace('#include <project_vertex>', '#include <project_vertex>\n{' + LAMP_VERT + '\n}');
     // weathering that follows the building, not the tile: rain streaks, sooty patches and warmer, newer stone
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vStone; varying vec3 vWPosL; varying vec3 vWNrmL;
+uniform float uSoft; varying vec3 vStone; varying vec3 vWPosL; varying vec3 vWNrmL;
 float sh_(vec2 p){ return fract(sin(dot(p, vec2(27.1, 61.7))) * 43758.5453); }
 float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(sh_(i), sh_(i + vec2(1, 0)), f.x), mix(sh_(i + vec2(0, 1)), sh_(i + vec2(1, 1)), f.x), f.y); }`).replace('#include <map_fragment>', `#include <map_fragment>
   { float along = vStone.x * 0.83 + vStone.z * 0.57;
     float patchy = sn_(vec2(along, vStone.y) * 0.23) * 0.65 + sn_(vec2(along, vStone.y) * 0.9) * 0.35;
     float streak = sn_(vec2(along * 3.1, vStone.y * 0.24)) * 0.7 + sn_(vec2(along * 9.0, vStone.y * 0.6)) * 0.3;
-    diffuseColor.rgb *= mix(vec3(0.80, 0.79, 0.77), vec3(1.03, 1.01, 0.98), smoothstep(0.22, 0.74, patchy));
-    diffuseColor.rgb *= 1.0 - 0.34 * smoothstep(0.50, 0.86, streak); }`);
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)) * 1.04) * vec3(1.02, 0.99, 0.93), 0.72), uSoft * 0.85);
+    diffuseColor.rgb *= mix(mix(vec3(0.80, 0.79, 0.77), vec3(1.03, 1.01, 0.98), smoothstep(0.22, 0.74, patchy)), vec3(1.0), uSoft * 0.68);
+    diffuseColor.rgb *= 1.0 - 0.34 * smoothstep(0.50, 0.86, streak) * (1.0 - uSoft * 0.76); }`);
     injectLamps(sh); };
-    m.customProgramCacheKey = () => hasLamps ? 'worldstone-l' : 'worldstone'; return m; }
+    m.customProgramCacheKey = () => hasLamps ? 'worldstone-ls' : 'worldstone-s'; return m; }
   const photoStone = want => ({ map: surf.pic('river'), normalMap: surf.pic('river_n'), roughnessMap: surf.rough('river'), color: surf.tint('river', want) });
   const portland = photoStone(new THREE.Color('rgb(220,209,185)')), dressing = surface([231, 222, 200], 0.6, 1.4), granite = surface([134, 130, 125], 2.2, 2.2);
   const std = o => new THREE.MeshStandardMaterial(o);

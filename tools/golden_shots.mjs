@@ -30,16 +30,16 @@ const CLASSIC_VIEWS = {
   whitehall: { cam: [316, 5, -250, 305, 8, -420], player: [315, -265], simSec: 4.5 },
   square: [250, 8, 80, 380, 8, 120],
   trafalgar: { cam: [254, 9, -672, 182, 23, -756], player: [256, -668], simSec: 4.5 },
-  river: [620, 8, 240, 450, 4, 130],
+  river: { cam: [620, 8, 240, 450, 4, 130], player: [725, 260] },
   banqueting: [303, 5, -345, 335, 9, -364],
-  pavement: [317, 2.2, -345, 329, 3, -352],
+  pavement: { cam: [317, 2.2, -345, 329, 3, -352], player: [317, -345] },
   guards: { cam: [322, 8, -384, 268, 9, -385], player: [322, -384], simSec: 4.5 },
   along: [312, 4, -290, 308, 8, -420],
   soho: [-100, 3, -500, 100, 6, -450],
 };
 // Extra landmark, weather, and lighting views (opt-in via --extra, --all, --set, or --only).
 const EXTRA_VIEWS = {
-  ucl_quad: { cam: [-237.38, 1.7, -2555.7, -200.772, 11, -2580.12] },
+  ucl_quad: { cam: [-237.38, 1.7, -2555.7, -200.772, 11, -2580.12], player: [-237.38, -2555.7] },
   ucl_steps: { cam: [-217.828, 1.7, -2568.7425, -205.764, 10.5, -2576.79] },
   ucl_cruciform: { cam: [-256, 1.8, -2544, -300, 10, -2517.5] },
   st_pauls: { cam: [2198, 2.5, -1315, 2231, 34, -1380] },

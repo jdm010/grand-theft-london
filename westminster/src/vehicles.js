@@ -186,7 +186,32 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
     });
   }
   const wheelMat = p => cached(`wheel|${p.map}`, () => { const mr = tex(p.mr); return new THREE.MeshStandardMaterial({ map: tex(p.map, true), roughnessMap: mr, metalnessMap: mr, roughness: mr ? 1 : 0.86, metalness: mr ? 1 : 0.1, envMapIntensity: 0.90 }); });
-  const lampMat = p => cached(`lamp|${p.map}`, () => new THREE.MeshStandardMaterial({ map: tex(p.map, true), emissiveMap: tex(p.map, true), emissive: 0xffffff, emissiveIntensity: 0.22, roughness: 0.08, metalness: 0.38, envMapIntensity: 1.6 }));
+  const lampTexCache = new Map();
+  const makeLampMat = (p, lampU) => {
+    const map = tex(p.map, true);
+    const m = new THREE.MeshStandardMaterial({ map, color: 0xffffff, roughness: 0.08, metalness: 0.26, envMapIntensity: 1.55 });
+    m.userData.isCarLamp = true;
+    m.onBeforeCompile = sh => {
+      sh.uniforms.uHeadGlow = lampU.head;
+      sh.uniforms.uTailGlow = lampU.tail;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vLampP;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLampP = position;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uHeadGlow, uTailGlow; varying vec3 vLampP;')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+{ vec3 lt = texture2D(map, vMapUv).rgb;
+  float isRear = step(vLampP.z, 0.0);
+  float isRed = smoothstep(0.03, 0.14, lt.r - lt.g * 1.8) * smoothstep(0.03, 0.14, lt.r - lt.b * 1.4);
+  float lLum = dot(lt, vec3(0.299, 0.587, 0.114));
+  float isHead = (1.0 - isRear) * smoothstep(0.10, 0.42, lLum) * (1.0 - smoothstep(0.12, 0.28, lt.r - lt.b));
+  totalEmissiveRadiance += vec3(0.95, 0.025, 0.02) * isRear * isRed * uTailGlow + vec3(1.0, 0.90, 0.72) * isHead * uHeadGlow; }`);
+    };
+    m.customProgramCacheKey = () => 'carlamp|v1';
+    return m;
+  };
+  const sharedParkedLampU = { head: { value: 0.0 }, tail: { value: 0.04 } };
+  const lampMat = p => cached(`lamp|${p.map}`, () => { let m = lampTexCache.get(p.map); if (!m) lampTexCache.set(p.map, m = makeLampMat(p, sharedParkedLampU)); return m; });
 
   const geos = new Map();
   const geo = p => { let g = geos.get(p); if (!g) geos.set(p, g = geometry(p)); return g; };
@@ -198,18 +223,39 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
     this.userData = {};
     const c = THREE.Group.prototype.clone.call(this, recursive);
     this.userData = saved;
-    const headMat = carHeadMat.clone(); headMat.emissiveIntensity = 0.45;
-    const brakeMat = carTailMat.clone(); brakeMat.emissiveIntensity = 0.18;
+    const lampU = { head: { value: 0.0 }, tail: { value: 0.06 } };
+    const lampMats = new Map();
     let beam = null;
     c.traverse(o => {
       if (!o.isMesh) return;
-      if (o.userData.isHeadLight) o.material = headMat;
-      else if (o.userData.isBrakeLight) o.material = brakeMat;
-      else if (o.userData.isHeadBeam) { o.material = headBeamMat.clone(); o.visible = false; beam = o; }
+      if (o.material && o.material.userData && o.material.userData.isCarLamp) {
+        let lm = lampMats.get(o.material);
+        if (!lm) {
+          lm = o.material.clone();
+          lm.userData = { isCarLamp: true };
+          lm.onBeforeCompile = sh => {
+            sh.uniforms.uHeadGlow = lampU.head;
+            sh.uniforms.uTailGlow = lampU.tail;
+            sh.vertexShader = sh.vertexShader
+              .replace('#include <common>', '#include <common>\nvarying vec3 vLampP;')
+              .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLampP = position;');
+            sh.fragmentShader = sh.fragmentShader
+              .replace('#include <common>', '#include <common>\nuniform float uHeadGlow, uTailGlow; varying vec3 vLampP;')
+              .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+{ vec3 lt = texture2D(map, vMapUv).rgb;
+  float isRear = step(vLampP.z, 0.0);
+  float isRed = smoothstep(0.03, 0.14, lt.r - lt.g * 1.8) * smoothstep(0.03, 0.14, lt.r - lt.b * 1.4);
+  float lLum = dot(lt, vec3(0.299, 0.587, 0.114));
+  float isHead = (1.0 - isRear) * smoothstep(0.10, 0.42, lLum) * (1.0 - smoothstep(0.12, 0.28, lt.r - lt.b));
+  totalEmissiveRadiance += vec3(0.95, 0.025, 0.02) * isRear * isRed * uTailGlow + vec3(1.0, 0.90, 0.72) * isHead * uHeadGlow; }`);
+          };
+          lm.customProgramCacheKey = () => 'carlamp|v1';
+          lampMats.set(o.material, lm);
+        }
+        o.material = lm;
+      } else if (o.userData.isHeadBeam) { o.material = headBeamMat.clone(); o.visible = false; beam = o; }
     });
-    c.userData.headMat = headMat;
-    c.userData.brakeMat = brakeMat;
-    c.userData.lights = { head: headMat, tail: brakeMat };
+    c.userData.lampU = lampU;
     c.userData.beam = beam;
     c.clone = cloneVehicle;
     return c;
@@ -218,9 +264,17 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
     const c = byName[name], wrap = new THREE.Group(), body = new THREE.Group(); wrap.add(body);
     for (const p of c.parts) mesh(geo(p), p.kind === 'glass' ? carGlassMat : p.kind === 'lamp' ? lampMat(p) : bodyMat(p, colour, livery), body);
     ['wheel-front-left', 'wheel-front-right', 'wheel-back-left', 'wheel-back-right'].forEach((n, i) => { const w = c.wheels[i], g = new THREE.Group(); g.name = n; g.position.fromArray(w.c); for (const p of w.parts) mesh(geo(p), p.kind === 'body' ? bodyMat(p, colour) : wheelMat(p), g); wrap.add(g); });
-    const box = new THREE.Box3().setFromObject(wrap);
+    const box = new THREE.Box3().setFromObject(wrap), size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
     addContactShadow(wrap, box);
-    addVehicleLights(wrap, body, box, carHeadMat, carTailMat, parkedBeamMat, carLightSpec(c, box));
+    // Keep only the forward headlight ground-glow plane; real curved lamp geometry handles all headlight & ruby brake glow.
+    const beamLen = Math.min(12.5, Math.max(7.5, size.z * 1.85));
+    const beam = new THREE.Mesh(headBeamGeo, parkedBeamMat);
+    beam.scale.set(size.x * 2.15, 1, beamLen);
+    beam.position.set(ctr.x, 0.032, box.max.z + beamLen * 0.46);
+    beam.renderOrder = 2; beam.castShadow = false; beam.receiveShadow = false;
+    beam.visible = false; beam.userData.isHeadBeam = true; beam.raycast = () => {};
+    wrap.add(beam);
+    wrap.userData.beam = beam;
     wrap.clone = cloneVehicle;
     return { wrap, roof: c.H, spec: null, L: c.L };
   }
