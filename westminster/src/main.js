@@ -262,7 +262,7 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(4500, 32, 16), new THREE.Sha
       vec3 cc = mix(vec3(0.58, 0.67, 0.78), vec3(0.95, 0.93, 0.87), litStep * 0.78 + rimStep * 0.22);
       vec3 storm = mix(vec3(0.24, 0.29, 0.37), vec3(0.54, 0.60, 0.67), litStep * 0.82 + rimStep * 0.18);
       cc = mix(cc, storm, uRain);
-      cc = mix(mix(vec3(0.075, 0.105, 0.18), vec3(0.14, 0.19, 0.30), litStep * 0.85), cc, glow);
+      cc = mix(mix(vec3(0.050, 0.070, 0.125), vec3(0.085, 0.115, 0.19), litStep * 0.85), cc, glow);
       c = mix(c, cc, cl * mix(0.72, 0.94, glow));
       c = mix(c, mix(vec3(0.11, 0.15, 0.24), vec3(0.58, 0.63, 0.69), glow), uRain * mix(0.26, 0.10, smoothstep(0.02, 0.35, h)));
       // a few stars on clear nights
@@ -1561,13 +1561,15 @@ water.material.uniforms.size.value = 5.4;
 // Retune THREE.Water from liquid-chrome to realistic murky tidal Thames olive-brown with soft 5-tap reflections
 water.material.fragmentShader = water.material.fragmentShader
   .replace('vec3 reflectionSample = vec3( texture2D( mirrorSampler, mirrorCoord.xy / mirrorCoord.w + distortion ) );',
-    `vec2 rUv = mirrorCoord.xy / mirrorCoord.w + distortion;
-     rUv.x += sin(worldPosition.x * 1.7 + worldPosition.z * 0.6 + time * 1.4) * 0.0022 / (1.0 + distance * 0.03); rUv.y += surfaceNormal.x * 0.004; vec2 rOff = vec2(0.0007, 0.0024);
+    `vec2 wp = worldPosition.xz + 0.7 * sin(worldPosition.zx * vec2(0.31, 0.23) + time * 0.4); vec2 chopN = vec2(0.0);
+     { vec2 dr = vec2(0.86, 0.51); float fq = 1.1, am = 0.36; for (int i = 0; i < 6; i++) { float ph_ = dot(wp, dr) * fq + time * (1.0 + 0.35 * float(i)) + sin(dot(wp, dr.yx) * fq * 0.37 + float(i) * 1.7) * 1.4; chopN += dr * cos(ph_) * am * (1.0 - smoothstep(0.6, 2.2, fwidth(ph_))); dr = mat2(0.32, 0.95, -0.95, 0.32) * dr; fq *= 1.58; am *= 0.80; } chopN /= 1.0 + distance * 0.012; }
+     vec2 rUv = mirrorCoord.xy / mirrorCoord.w + distortion + chopN * vec2(0.006, 0.030);
+     rUv.x += sin(worldPosition.x * 1.7 + worldPosition.z * 0.6 + time * 1.4) * 0.0022 / (1.0 + distance * 0.03); rUv.y += surfaceNormal.x * 0.012; vec2 rOff = vec2(0.0007, 0.0024);
      vec3 reflectionSample = (texture2D(mirrorSampler, rUv).rgb * 0.36 + texture2D(mirrorSampler, rUv + vec2(rOff.x, 0.0)).rgb * 0.16 + texture2D(mirrorSampler, rUv - vec2(rOff.x, 0.0)).rgb * 0.16 + texture2D(mirrorSampler, rUv + vec2(0.0, rOff.y)).rgb * 0.16 + texture2D(mirrorSampler, rUv - vec2(0.0, rOff.y)).rgb * 0.16);`)
   .replace('uniform vec3 waterColor;', 'uniform vec3 waterColor; uniform vec4 uSwim;')
   // rings spread from anyone in the water
-  .replace('vec3 diffuseLight = vec3(0.0);', `vec2 sw = worldPosition.xz - uSwim.xy; float swD = length(sw), swA = uSwim.z * smoothstep(0.25, 0.7, swD) * exp(-swD * 0.75), swW = sin(swD * 8.5 - time * 7.0); surfaceNormal = normalize(surfaceNormal + vec3(sw.x, 0.0, sw.y) / max(swD, 0.01) * swW * swA * 0.45); vec3 diffuseLight = vec3(0.0);`)
-  .replace('vec3 outgoingLight = albedo;', 'vec3 outgoingLight = albedo + vec3(0.13, 0.155, 0.155) * smoothstep(0.72, 0.98, swW) * swA * (uSwim.w > 0.5 ? 0.25 : 1.0);')
+  .replace('vec3 diffuseLight = vec3(0.0);', `vec2 sw = worldPosition.xz - uSwim.xy; float swD = length(sw), swA = uSwim.z * smoothstep(0.25, 0.7, swD) * exp(-swD * 0.95), swW = sin(swD * 8.5 - time * 7.0); surfaceNormal = normalize(surfaceNormal + vec3(sw.x, 0.0, sw.y) / max(swD, 0.01) * swW * swA * 0.45); vec3 diffuseLight = vec3(0.0);`)
+  .replace('vec3 outgoingLight = albedo;', 'float chop = chopN.x * 0.55 + chopN.y * 0.8; albedo *= 1.0 + clamp(chop * 0.9, -0.24, 0.30); albedo += vec3(0.06, 0.07, 0.07) * smoothstep(0.34, 0.52, chop) * (uSwim.w > 0.5 ? 0.2 : 1.0); vec3 outgoingLight = albedo + vec3(0.045, 0.055, 0.055) * smoothstep(0.4, 1.0, swW) * swA * (uSwim.w > 0.5 ? 0.25 : 1.0);')
   .replace('float rf0 = 0.3;', 'float rf0 = 0.028;')
   .replace('float reflectance = rf0 + ( 1.0 - rf0 ) * pow( ( 1.0 - theta ), 5.0 );', 'float reflectance = min(0.42, rf0 + (1.0 - rf0) * pow((1.0 - theta), 4.2));')
   .replace('vec3 scatter = max( 0.0, dot( surfaceNormal, eyeDirection ) ) * waterColor;', 'vec3 scatter = (0.68 + 0.32 * max(0.0, dot(surfaceNormal, eyeDirection))) * waterColor;')
@@ -1869,12 +1871,23 @@ const soup = (O, mat, noSplit = true) => { const g = new THREE.BufferGeometry();
   diffuseColor.rgb *= mix(0.86 + 0.28 * (pn(vRXZ * 0.17) * 0.65 + pn(vRXZ * 0.9) * 0.35), 0.95 + 0.09 * pn(vRXZ * 0.12), uSoft) * (1.0 - 0.13 * (1.0 - uSoft * 0.85) * step(0.78, pn(floor(vRXZ / vec2(2.3, 3.7)) * 0.71)));
   if (vAc.y > 2.4) { float a = abs(vAc.x), lane = vAc.y * 0.5, tr = exp(-pow((abs(a - lane) - 0.8) / 0.28, 2.0)), worn = 1.0 - uSoft; diffuseColor.rgb *= 1.0 - 0.22 * tr * worn; diffuseColor.rgb *= 1.0 - 0.25 * worn * smoothstep(vAc.y - 0.9, vAc.y - 0.15, a);
     diffuseColor.rgb *= 1.0 - 0.1 * worn * exp(-pow((a - lane) / 0.2, 2.0)); }
+  float close_ = 1.0 - smoothstep(0.02, 0.10, fwidth(vRXZ.x) + fwidth(vRXZ.y)), mid_ = 1.0 - smoothstep(0.12, 0.9, fwidth(vRXZ.x) + fwidth(vRXZ.y));
+  if (uSoft > 0.5) {
+    // drawn tarmac: broad weathering, darker and paler blots, chippings underfoot, and a wheel-polished sheen down each lane
+    diffuseColor.rgb *= 0.84 + 0.32 * (pn(vRXZ * 0.23) * 0.6 + pn(vRXZ * 0.71 + 9.0) * 0.4);
+    float blot = pn(vRXZ * 1.7) * 0.62 + pn(vRXZ * 4.9) * 0.38; diffuseColor.rgb *= 1.0 + mid_ * (0.09 * smoothstep(0.60, 0.68, blot) - 0.11 * smoothstep(0.40, 0.32, blot));
+    vec2 cp = mat2(0.8, 0.6, -0.6, 0.8) * mod(vRXZ, 64.0) * 27.0, ci = floor(cp); vec3 h3 = fract(vec3(ci.xyx) * vec3(0.1031, 0.1030, 0.0973)); h3 += dot(h3, h3.yxz + 33.33); h3 = fract((h3.xxy + h3.yzz) * h3.zyx); float chip = h3.x, dotc = 1.0 - smoothstep(0.12, 0.36, length(fract(cp) - 0.5 - (h3.yz - 0.5) * 0.5));
+    diffuseColor.rgb *= 1.0 + close_ * dotc * (chip > 0.88 ? 0.20 : chip < 0.14 ? -0.15 : 0.0);
+    if (vAc.y > 2.4) { float a = abs(vAc.x); diffuseColor.rgb *= 1.0 + 0.07 * exp(-pow((abs(a - vAc.y * 0.5) - 0.8) / 0.32, 2.0)); }
+    float cn = pn(vRXZ * 0.62) * 0.7 + pn(vRXZ * 2.9) * 0.22 + pn(vRXZ * 11.0) * 0.08, cl = 1.0 - smoothstep(0.003, 0.012, abs(cn - 0.5));
+    diffuseColor.rgb *= 1.0 - 0.20 * cl * (1.0 - smoothstep(0.04, 0.16, fwidth(vRXZ.x) + fwidth(vRXZ.y))) * smoothstep(0.62, 0.74, pn(vRXZ * 0.09 + 4.0));
+  }
   float sharp = (1.0 - uSoft) * (1.0 - smoothstep(0.04, 0.22, fwidth(vRXZ.x) + fwidth(vRXZ.y)));
   // trenches dug up and filled again: squarer patches of newer or older tar, sealed round the edge
   { vec2 q = mat2(0.94, 0.342, -0.342, 0.94) * vRXZ / vec2(6.5, 4.2), id = floor(q), f = fract(q) - 0.5;
     if (ph(id + 31.0) > 0.8) { vec2 half_ = vec2(0.16 + 0.3 * ph(id + 3.0), 0.1 + 0.26 * ph(id + 9.0)), d = (abs(f - (vec2(ph(id), ph(id + 5.0)) - 0.5) * (0.9 - 2.0 * half_)) - half_) * vec2(6.5, 4.2);
-      float e = max(d.x, d.y), w = fwidth(e) + 0.004, in_ = 1.0 - smoothstep(-w, w, e);
-      diffuseColor.rgb *= mix(1.0, ph(id + 13.0) > 0.5 ? 0.74 : 1.2, in_ * (1.0 - 0.35 * uSoft));
+      d += (pn(vRXZ * 2.6) - 0.5) * 0.16 * uSoft; float e = max(d.x, d.y), w = fwidth(e) + 0.004, in_ = 1.0 - smoothstep(-w, w, e);
+      diffuseColor.rgb *= mix(1.0, ph(id + 13.0) > 0.5 ? 0.74 : 1.2, in_ * (1.0 - 0.45 * uSoft));
       diffuseColor.rgb *= 1.0 - 0.16 * uSoft * (1.0 - smoothstep(0.10, 0.45, w)) * (1.0 - smoothstep(0.02, 0.05 + w, abs(e)));
       diffuseColor.rgb *= 1.0 - 0.45 * sharp * (1.0 - smoothstep(0.012, 0.035 + w, abs(e))); } }
   // wandering cracks, only in some stretches
@@ -3402,8 +3415,13 @@ float rh(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); retur
   { float along = dot(R.xz, T.xz) * 9.0 + dot(vWP.xz, T.xz) * 0.55, roof = 0.18 + 0.11 * rh(vec2(floor(along / 3.0), 4.0)), built = 1.0 - smoothstep(roof - 0.008, roof + 0.008, R.y);
     vec2 wc = vec2(along * 2.2, R.y * 34.0 + vWP.y * 0.8); float pane = step(0.32, fract(wc.x)) * step(0.36, fract(wc.y));
     sky = mix(sky, mix(vec3(0.24, 0.21, 0.17), vec3(0.06, 0.07, 0.08), pane) * mix(1.0, 0.25, uNight), built * step(-0.08, R.y) * 0.78); }
+  // things set out in the window itself, right behind the glass: bottles, boxes, plants and a card or two
+  if (shop > 0.5 && uSoft > 0.5) { float gy = vF.y - 0.75, bx = vF.x / 0.24, bi = floor(bx), bh = rh(vec2(bi, vRoom.x + 1.3)), hgt = 0.12 + 0.38 * bh, bw = 0.26 + 0.18 * rh(vec2(bi, 5.1)), fx_ = abs(fract(bx) - 0.5);
+    float w_ = fwidth(bx) + 0.01, on = (1.0 - smoothstep(bw - w_, bw + w_, fx_)) * step(0.0, gy) * step(gy, hgt) * step(0.18, bh) * (1.0 - smoothstep(0.25, 0.8, w_));
+    vec3 goods = bh < 0.36 ? vec3(0.42, 0.10, 0.07) : bh < 0.52 ? vec3(0.10, 0.26, 0.14) : bh < 0.68 ? vec3(0.60, 0.42, 0.13) : bh < 0.84 ? vec3(0.62, 0.56, 0.44) : vec3(0.08, 0.16, 0.30);
+    c = mix(c, goods * (step(hgt * 0.36, gy) * step(gy, hgt * 0.62) > 0.5 ? 1.5 : 0.85), on); }
   // drawn style: you look into the shop, with only a light, even sheen of sky on the glass
-  if (uSoft > 0.5) { fres = min(fres, 0.20); sky = mix(sky, vec3(0.22, 0.27, 0.31), 0.85 * (1.0 - uNight)); }
+  if (uSoft > 0.5) { fres = min(fres, 0.13); sky = mix(sky, vec3(0.22, 0.27, 0.31), 0.85 * (1.0 - uNight)); }
   totalEmissiveRadiance += mix(c * tint * amb, sky * mix(1.15, 0.04, uNight), fres);
   }
 }`);
@@ -4029,7 +4047,8 @@ await breathe(86, 'Scattering details');
 (function groundDetail() {
   const greens = data.g.map(p => ({ p, bb: bbox(p) })), gG = new Map(); for (const g of greens) gAdd(gG, g.bb[0], g.bb[1], g.bb[2], g.bb[3], g);
   const inGreen = (x, z) => gGet(gG, x, z).some(g => x > g.bb[0] && x < g.bb[2] && z > g.bb[1] && z < g.bb[3] && pip(g.p, x, z));
-  const free = (x, z, pad) => !onRoad(x, z, pad) && !buildingAt(x, z) && !inWaterRaw(x, z) && deckAt(x, z) === null;
+  const onDrive = (x, z, pad) => gGet(rGrid, x, z).some(s => { if (s[4] < 5) return false; const c = closestOnSeg(s[0], s[1], s[2], s[3], x, z); return Math.hypot(c[0] - x, c[1] - z) < s[4] / 2 + pad; });   // mapped footways run along the pavement itself, so only streets count
+  const free = (x, z, pad) => !onDrive(x, z, pad) && !buildingAt(x, z) && !inWaterRaw(x, z) && deckAt(x, z) === null;
   const dm = new THREE.Object3D(), col = new THREE.Color();
   const tris = list => { const g = new THREE.BufferGeometry(), P = []; for (const t of list) P.push(...t); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); const N = []; for (let i = 0; i < P.length / 3; i++) N.push(0, 1, 0); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); return g; };
   const tuft = tris([0, 1, 2, 3, 4].map(i => { const a = i * 2.4, r = 0.05 + (i % 3) * 0.045, x = Math.cos(a) * r, z = Math.sin(a) * r, w = 0.022, h = 0.1 + (i % 3) * 0.035; return [x - w, 0, z, x + w, 0, z, x + Math.cos(a) * 0.05, h, z + Math.sin(a) * 0.05]; }));
@@ -4079,7 +4098,7 @@ await breathe(86, 'Scattering details');
       if (hashAt(s[0] * 1.13, s[1] * 1.91) > 0.45) continue;
       const fs = frontSpot(s); if (!fs) continue;
       const bx = fs.x + fs.nx * 1.15 + fs.tx * 1.1, bz = fs.z + fs.nz * 1.15 + fs.tz * 1.1;
-      if (onRoad(bx, bz, 0.25) || buildingAt(bx, bz) || inWaterRaw(bx, bz)) continue;
+      if (onDrive(bx, bz, 0.25) || buildingAt(bx, bz) || inWaterRaw(bx, bz)) continue;
       cbSpots.push([bx, bz, Math.atan2(fs.nx, fs.nz) + (hashAt(s[1], s[0]) - 0.5) * 0.45]);
     }
     if (cbSpots.length) {
@@ -4195,10 +4214,9 @@ await breathe(86, 'Scattering details');
     for (const [x, z, tx, tz, side, kind] of c.list) { const nx = -tz * side, nz = tx * side, gy = groundAt(x, z); const put = (u, out, y, w, h, d, hex) => D.box(x + tx * u + nx * out, gy + y, z + tz * u + nz * out, tx, tz, nx, nz, w, h, d, hex, true);
       if (kind < 4) { if (heroManholePool && kind >= 2) { heroManholeSpots.push([x, gy, z, Math.atan2(tx, tz)]); } else { const w = kind < 2 ? 0.9 : 0.55, d = kind < 2 ? 0.62 : 0.55; put(0, 0, 0.006, w, 0.012, d, '#4a4b4c'); for (let k = -2; k <= 2; k++) put(k * w / 6, 0, 0.016, 0.035, 0.008, d - 0.1, kind & 1 ? '#2f3031' : '#646463'); } }
       else if (kind === 4) { for (const u of [-0.55, 0.55]) { for (const k of [-0.32, 0.32]) put(u + k, 0, 0.4, 0.06, 0.8, 0.06, '#8c949a'); put(u, 0, 0.8, 0.7, 0.06, 0.06, '#8c949a'); } }
-      else if (kind === 5) { put(0, 0, 0.5, 0.46, 0.98, 0.46, '#23262a'); put(0, 0, 1.02, 0.54, 0.08, 0.54, '#23262a'); put(0, 0.235, 0.68, 0.3, 0.09, 0.01, '#c7a34a'); }
+      else if (kind === 5 || kind === 11) { put(0, 0, 0.5, 0.46, 0.98, 0.46, '#23262a'); put(0, 0, 1.02, 0.54, 0.08, 0.54, '#23262a'); put(0, 0.235, 0.68, 0.3, 0.09, 0.01, '#c7a34a'); }
       else if (kind === 6) { put(0, 0, 0.62, 1.15, 1.2, 0.42, '#5c6b60'); put(0, 0.215, 0.62, 0.02, 1.1, 0.01, '#3b453e'); put(0, 0, 1.25, 1.2, 0.06, 0.47, '#4d5a50'); }
       else if (kind === 7) { for (const u of [-1.2, 0, 1.2]) { put(u, 0, 0.45, 0.14, 0.9, 0.14, '#1b1d1f'); put(u, 0, 0.92, 0.18, 0.07, 0.18, '#e9e6da'); } }
-      else if ((kind === 9 || kind === 11) && !onRoad(x, z, 0.6) && !onRoad(x + tx * 1.2, z + tz * 1.2, 0.5) && !onRoad(x - tx * 1.2, z - tz * 1.2, 0.5)) { for (const [u, o, s] of [[0, 0, 0.62], [0.55, 0.08, 0.5], [-0.42, 0.12, 0.44], [0.2, 0.32, 0.36]]) { put(u, o, s * 0.36, s, s * 0.72, s * 0.86, '#1d1f23'); put(u, o, s * 0.78, s * 0.5, s * 0.22, s * 0.44, '#24272c'); put(u, o, s * 0.94, s * 0.14, s * 0.16, s * 0.14, '#34383d'); } }
       else if (kind === 10) { for (const [u, hex] of [[-0.36, '#2f4a3a'], [0.36, '#33383d']]) { put(u, 0, 0.52, 0.56, 0.86, 0.6, hex); put(u, 0.03, 0.99, 0.6, 0.09, 0.68, '#23282c'); put(u, -0.3, 0.1, 0.5, 0.18, 0.1, '#16181a'); put(u, 0.305, 0.62, 0.26, 0.2, 0.012, '#e6e2d6'); } }
       else if (kind === 8) { put(0, 0, 0.008, 1.3, 0.016, 1.3, '#38332d'); for (let k = -3; k <= 3; k++) { put(k * 0.19, 0, 0.02, 0.03, 0.01, 1.2, '#57524a'); } } }
     const m = D.mesh(decorMat); if (!m) return []; m.receiveShadow = true; m.castShadow = true; scene.add(m); return [m]; });
@@ -5044,8 +5062,8 @@ function moveBoats(dt, t) {
     b.m.userData.wake.visible = b.v > 0; b.m.position.set(b.x, data.th + Math.sin(t * 1.3 + b.x) * 0.08, b.z); b.m.rotation.y = b.h; }
 }
 
-const brollyGeo = (() => { const c = new THREE.ConeGeometry(0.62, 0.26, 8, 1, true).translate(0.08, 2.1, 0.12), s = new THREE.CylinderGeometry(0.012, 0.012, 0.95, 5).translate(0.08, 1.58, 0.12); const P = [], N = []; for (const g of [c, s]) { const n = g.index ? g.toNonIndexed() : g; P.push(...n.attributes.position.array); N.push(...n.attributes.normal.array); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); return g; })();
-const brollyMats = [0x17181b, 0x17181b, 0x1f3560, 0x8a1c28, 0x1f5c48, 0xd8a21c].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, side: THREE.DoubleSide }));
+const brollyGeo = (() => { const c = new THREE.ConeGeometry(0.76, 0.30, 10, 1, true).translate(0.08, 2.08, 0.12), s = new THREE.CylinderGeometry(0.016, 0.016, 0.95, 6).translate(0.08, 1.58, 0.12); const P = [], N = []; for (const g of [c, s]) { const n = g.index ? g.toNonIndexed() : g; P.push(...n.attributes.position.array); N.push(...n.attributes.normal.array); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); return g; })();
+const brollyMats = [0x17181b, 0x17181b, 0x1f3560, 0x8a1c28, 0x1f5c48, 0x17181b].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, side: THREE.DoubleSide }));
 // ---------- entities ----------
 const lift = (x, z) => onRoad(x, z, 0.35) ? 0.1 : 0.02;
 function settle(o) { o.gy = o.swim ? waterY(o.x, o.z) : groundAt(o.x, o.z, o.gy === undefined ? 99 : o.gy, o.type ? 0.12 : 0.45); return o.gy + lift(o.x, o.z); }
@@ -5288,8 +5306,8 @@ function applyAtmosphere() {
   scene.fog.color.set(v ? 0x17243c : r ? 0x98a4af : 0xc0c9d0); scene.fog.near = (r ? 120 : 280) * (PHONE ? 0.6 : 1); scene.fog.far = (r ? 1100 : 2400) * (PHONE ? 0.42 : 1.15);
   sun.intensity = v ? 0.30 : r ? 0.32 : 4.3; sun.color.set(v ? 0x8aa8de : r ? 0xdce4ee : 0xffe8c2);
   hemi.intensity = v ? 0.62 : r ? 1.42 : 0.65; poolMat.visible = v || r; poolMat.opacity = v ? 0.24 : 0.08; hemi.color.set(v ? 0x6182c4 : r ? 0xc4ccd4 : 0xdce2ea); hemi.groundColor.set(v ? 0x4f3b28 : r ? 0x6e6a64 : 0xb09a76);
-  scene.environmentIntensity = v ? 0.09 : r ? 0.72 : 0.75; kit.M.lamp.emissiveIntensity = v ? 3.2 : 0.1; glassMat.envMapIntensity = v ? 0.06 : (r ? 0.34 : 0.62) * (styleU.value ? 0.35 : 1);
-  if (styleU.value && !v && !r) { sun.intensity = 3.4; sun.color.set(0xffe7c0); hemi.intensity = 0.92; hemi.groundColor.set(0xa4927a); scene.environmentIntensity = 0.72; renderer.toneMappingExposure = 0.88; }
+  scene.environmentIntensity = v ? 0.09 : r ? 0.72 : 0.75; kit.M.lamp.emissiveIntensity = v ? 3.2 : 0.1; glassMat.envMapIntensity = v ? 0.06 : (r ? 0.34 : 0.62) * (styleU.value ? 0.12 : 1);
+  if (styleU.value && !v && !r) { sun.intensity = 3.4; sun.color.set(0xffe7c0); hemi.intensity = 1.16; hemi.groundColor.set(0xa4927a); scene.environmentIntensity = 0.50; renderer.toneMappingExposure = 0.90; }
   const clearDay = !v && !r && !styleU.value;
   const photo = styleU.value ? null : v ? 'night' : r ? 'rain' : 'day';
   photoSky.mesh.visible = !!photo; sky.visible = !photo; if (photo) photoSky.use(photo); photoSky.uniforms.uRain.value = r ? 1 : 0; photoSky.uniforms.uNight.value = v ? 1 : 0; scene.environment = photo ? photoSky.env[photo] : paintedEnv;
