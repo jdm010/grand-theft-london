@@ -232,14 +232,16 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(4500, 32, 16), new THREE.Sha
       // drifting cumulus: layered value noise, lit from the sun side with greyer bellies
       vec2 p = vD.xz / (max(h, 0.0) + 0.14) * 1.35 + vec2(uTime * 0.006, uTime * 0.0023);
       float n = fbm(p), n2 = fbm(p + sunDir.xz * 0.16);
-      float cover = mix(0.54, 0.30, uRain);
-      float cl = smoothstep(cover, cover + 0.22, n) * smoothstep(0.015, 0.14, h);
-      vec3 cc = mix(vec3(0.64, 0.70, 0.80), vec3(1.10, 1.07, 1.01), clamp(0.6 + (n - n2) * 4.0, 0.0, 1.0));
-      vec3 storm = mix(vec3(0.24, 0.28, 0.34), vec3(0.60, 0.64, 0.69), clamp(0.45 + (n - n2) * 3.8, 0.0, 1.0));
+      float cover = mix(0.50, 0.30, uRain);
+      float cl = smoothstep(cover, cover + 0.045, n) * smoothstep(0.015, 0.12, h);
+      float litStep = smoothstep(0.0, 0.08, n - n2 + 0.01);
+      float rimStep = smoothstep(0.04, 0.09, n - n2 + 0.025);
+      vec3 cc = mix(vec3(0.68, 0.74, 0.83), vec3(0.95, 0.94, 0.90), litStep * 0.75 + rimStep * 0.25);
+      vec3 storm = mix(vec3(0.28, 0.33, 0.40), vec3(0.58, 0.63, 0.69), litStep * 0.8 + rimStep * 0.2);
       cc = mix(cc, storm, uRain);
-      cc = mix(mix(vec3(0.07, 0.10, 0.17), vec3(0.14, 0.18, 0.28), clamp(0.5 + (n - n2) * 3.5, 0.0, 1.0)), cc, glow);
-      c = mix(c, cc, cl * mix(0.62, 0.94, glow));
-      c = mix(c, mix(vec3(0.11, 0.15, 0.24), vec3(0.56, 0.61, 0.66), glow), uRain * mix(0.32, 0.12, smoothstep(0.02, 0.35, h)));
+      cc = mix(mix(vec3(0.075, 0.105, 0.18), vec3(0.14, 0.19, 0.30), litStep * 0.85), cc, glow);
+      c = mix(c, cc, cl * mix(0.72, 0.94, glow));
+      c = mix(c, mix(vec3(0.11, 0.15, 0.24), vec3(0.58, 0.63, 0.69), glow), uRain * mix(0.26, 0.10, smoothstep(0.02, 0.35, h)));
       // a few stars on clear nights
       vec3 q = floor(vD * 260.0); float st = step(0.9975, fract(sin(dot(q, vec3(12.99, 78.23, 37.72))) * 43758.5));
       c += st * (1.0 - glow) * (1.0 - cl) * (1.0 - uRain) * smoothstep(0.05, 0.3, h) * 0.55;
@@ -1475,8 +1477,8 @@ let terrainMask = null, terrainSpan = 0;
 const waterNormals = (() => { const S = 512, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), img = g.createImageData(S, S), waves = [];
   for (let i = 0; i < 36; i++) { const ang = i * 2.399963 + rand() * 0.4, f = 5 + (i % 7) * 3 + (i > 12 ? 11 : 0) + (i > 24 ? 17 : 0); const kx = Math.round(Math.cos(ang) * f) || 1, ky = Math.round(Math.sin(ang) * f) || 1; waves.push([kx, ky, rand() * TAU, 1 / Math.pow(f, 0.92)]); }
   const h = (x, y) => { let s = 0; for (let i = 0; i < waves.length; i++) { const w = waves[i]; s += Math.sin(TAU * (w[0] * x + w[1] * y) / S + w[2]) * w[3]; } return s; };
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const dx = h(x + 1, y) - h(x - 1, y), dy = h(x, y + 1) - h(x, y - 1), l = Math.hypot(dx * 2.6, dy * 2.6, 1), i = (y * S + x) * 4;
-    img.data[i] = (-dx * 2.6 / l * .5 + .5) * 255; img.data[i + 1] = (-dy * 2.6 / l * .5 + .5) * 255; img.data[i + 2] = (1 / l * .5 + .5) * 255; img.data[i + 3] = 255; }
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const dx = h(x + 1, y) - h(x - 1, y), dy = h(x, y + 1) - h(x, y - 1), l = Math.hypot(dx * 1.85, dy * 1.85, 1), i = (y * S + x) * 4;
+    img.data[i] = (-dx * 1.85 / l * .5 + .5) * 255; img.data[i + 1] = (-dy * 1.85 / l * .5 + .5) * 255; img.data[i + 2] = (1 / l * .5 + .5) * 255; img.data[i + 3] = 255; }
   g.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / 14, 1 / 14); return t; })();
 // the murky silt bed under the Thames
 { const bed = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000), new THREE.MeshBasicMaterial({ color: 0x1b2321 })); bed.rotation.x = -PI / 2; bed.position.y = data.th - 230; scene.add(bed); }
@@ -1693,7 +1695,7 @@ function syncWater() {
   u.sunDirection.value.copy(sunDir);
   u.sunColor.value.copy(sun.color).multiplyScalar(night ? 0.12 : raining ? 0.18 : 0.34);
   u.waterColor.value.setHex(night ? 0x060a09 : raining ? 0x1a1f19 : 0x22261c);
-  u.distortionScale.value = raining ? 0.18 : 0.09;
+  u.distortionScale.value = raining ? 0.14 : 0.065;
 }
 { const uv = water.geometry.attributes.uv, pos = water.geometry.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i), pos.getY(i)); }
 waters.forEach(w => { if (w.y === data.th) return; const m = new THREE.Mesh(shapeGeo([w.p]), waterMat); m.rotation.x = -PI / 2; m.position.y = w.y; m.receiveShadow = true; scene.add(m); });
@@ -3073,7 +3075,7 @@ function wallMaterial([map, normalMap], su, sv, mortar, grid, hue, photo) {
       vec2 sp = wm * vec2(2.6, 0.22), si = floor(sp), sf = fract(sp); sf = sf * sf * (3.0 - 2.0 * sf);
       float run = mix(mix(WN(si), WN(si + vec2(1.0, 0.0)), sf.x), mix(WN(si + vec2(0.0, 1.0)), WN(si + vec2(1.0)), sf.x), sf.y);
       diffuseColor.rgb *= (1.0 - 0.2 * smoothstep(0.52, 0.9, run) * (1.0 - uSoft)) * mix(1.0, 0.72 - 0.08 * smoothstep(0.35, 0.85, run), uWet * (1.0 - uSoft)); }
-    diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, vColor.rgb * 0.97, 0.72) * vec3(1.02, 0.985, 0.92), uSoft); }`.replace('GRID', grid).replace('HUE', hue).replace('SU', su.toFixed(2)).replace('SV', sv.toFixed(2))); };
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, vColor.rgb * 0.97, 0.85) * vec3(1.02, 0.99, 0.93), uSoft); }`.replace('GRID', grid).replace('HUE', hue).replace('SU', su.toFixed(2)).replace('SV', sv.toFixed(2))); };
   wetMats.push(m);
   if (photo) { const built = m.onBeforeCompile; m.onBeforeCompile = sh => { built(sh);
     // the photo gives each brick its tone; where it is pale and grey rather than red, that is the mortar
@@ -3119,7 +3121,7 @@ float rh(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); retur
   float k = rh(id), k2 = rh(id.yx + 7.3), k3 = rh(id * 1.73 + 3.9);
   // Choose real photographed interior cell (4x4 atlas; flipY=true so row 0 is v=0.75..1.0):
   // Row 0 (v=3): residential | Row 1 (v=2): offices/library | Row 2 (v=1): cafes/bars/shops | Row 3 (v=0): curtains/blinds
-  float row = shop > 0.5 ? 1.0 : (k < 0.28 ? 0.0 : (k < 0.64 ? 2.0 : 3.0));
+  float row = shop > 0.5 ? 2.0 : (k < 0.28 ? 0.0 : (k < 0.64 ? 2.0 : 3.0));
   float col = floor(clamp(k2, 0.0, 0.999) * 4.0);
   // Perspective-projected room UV onto the hit wall/plane, gently padded/cropped to avoid seam bleed & edge lamp distortion
   vec2 roomUv = clamp(p.xy / size.xy, 0.06, 0.94);
@@ -3542,11 +3544,11 @@ const nameGrid = new Map();
 (function roadDetail() {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   mat.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, lampPool, { uWet: wetU });
+    Object.assign(sh.uniforms, lampPool, { uWet: wetU, uTime: waterU, uSky: photoSky.uniforms.uMap, uSkyTurn: photoSky.uniforms.uOffset });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vRDXZ; varying float vRDY;').replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 wpRD = modelMatrix * vec4(transformed, 1.0); vRDXZ = wpRD.xz; vRDY = wpRD.y; }');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + LAMP_DECL + 'uniform float uWet; varying vec2 vRDXZ; varying float vRDY; float rdh(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); } float rdn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(rdh(i), rdh(i+vec2(1,0)), f.x), mix(rdh(i+vec2(0,1)), rdh(i+vec2(1,1)), f.x), f.y); }')
-      .replace('#include <color_fragment>', '#include <color_fragment>\n{ float n1 = rdn(vRDXZ * 0.45), n2 = rdn(vRDXZ * 2.8), n3 = rdn(vRDXZ * 11.5); float grit = 0.80 + 0.36 * (n1 * 0.45 + n2 * 0.35 + n3 * 0.20); float wear = smoothstep(0.46, 0.88, rdn(vRDXZ * 0.16 + 3.0) * 0.65 + n2 * 0.35); float isBus = smoothstep(0.015, 0.036, diffuseColor.r - diffuseColor.b); float isWhite = smoothstep(0.55, 0.72, diffuseColor.b); vec3 tarmac = vec3(0.068, 0.072, 0.078) * (0.86 + 0.28 * n3); diffuseColor.rgb *= grit; diffuseColor.rgb = mix(diffuseColor.rgb, tarmac, isBus * (0.18 + 0.42 * wear) + isWhite * 0.16 * smoothstep(0.52, 0.86, n2 * 0.55 + n3 * 0.45)); diffuseColor.rgb *= (1.0 - 0.18 * wear * (1.0 - isBus)) * mix(1.0, 0.54, uWet); }')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + LAMP_EVAL('vec3(vRDXZ.x, vRDY, vRDXZ.y)', 'vec3(0.0, 1.0, 0.0)'));
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + LAMP_DECL + 'uniform float uTime, uSkyTurn; uniform sampler2D uSky; varying vec2 vRDXZ; varying float vRDY;' + PUDDLE_FN + ' float rdh(vec2 p){ return ph(p); } float rdn(vec2 p){ return pn(p); }')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n{ float n1 = rdn(vRDXZ * 0.45), n2 = rdn(vRDXZ * 2.8), n3 = rdn(vRDXZ * 11.5); float grit = 0.88 + 0.22 * (n1 * 0.45 + n2 * 0.35 + n3 * 0.20); float wear = smoothstep(0.46, 0.88, rdn(vRDXZ * 0.16 + 3.0) * 0.65 + n2 * 0.35); float isBus = smoothstep(0.015, 0.036, diffuseColor.r - diffuseColor.b); float isWhite = smoothstep(0.55, 0.72, diffuseColor.b); vec3 tarmac = vec3(0.072, 0.076, 0.084) * (0.90 + 0.20 * n3); diffuseColor.rgb *= grit; diffuseColor.rgb = mix(diffuseColor.rgb, tarmac, isBus * (0.16 + 0.34 * wear) + isWhite * 0.14 * smoothstep(0.52, 0.86, n2 * 0.55 + n3 * 0.45)); diffuseColor.rgb *= (1.0 - 0.14 * wear * (1.0 - isBus)) * mix(1.0, 0.58, uWet); }')
+      .replace('#include <emissivemap_fragment>', PUDDLE('vRDXZ', '0.88') + '\n' + LAMP_EVAL('vec3(vRDXZ.x, vRDY, vRDXZ.y)', 'vec3(0.0, 1.0, 0.0)'));
   };
   wetMats.push(mat);
   function paint(list) {
@@ -4911,6 +4913,7 @@ const putBird = (body, l, r, i, x, y, z, h, pitch, flap, s) => { bm.position.set
 let river = null, riverT = 0, rainGain = null;
 function lifeUpdate(dt) {
   rainU.uTime.value = now; rainU.uCam.value.copy(camera.position);
+  const showPg = !night && !raining; pgB.visible = pgL.visible = pgR.visible = showPg;
   const px = player.x, pz = player.z, pc = player.car, loud = pc ? 9 + Math.abs(pc.spd) * 0.3 : player.spd > 4 ? 6.5 : 4;
   flocks.forEach((f, i) => { if (Math.hypot(f.x - px, f.z - pz) > 85) settleFlock(i, px, pz); });
   birds.forEach((b, i) => {
@@ -4978,7 +4981,7 @@ function manualRain(v) { AUTO.pauseRain = 120; setRain(v); }
 function applyAtmosphere() {
   const v = night, r = raining;
   // Illustrated London (default): London Transport poster / crisp architectural gouache palette
-  skyU.top.value.set(v ? 0x09152c : r ? 0x526170 : 0x3b6796); skyU.mid.value.set(v ? 0x16294b : r ? 0x7b8996 : 0x86aacb); skyU.hor.value.set(v ? 0x2f4162 : r ? 0xaab4be : 0xdad7cd); skyU.glow.value = v ? 0 : r ? 0.25 : 1; skyU.uRain.value = r ? 1 : 0;
+  skyU.top.value.set(v ? 0x09152c : r ? 0x526170 : 0x457098); skyU.mid.value.set(v ? 0x16294b : r ? 0x7b8996 : 0x8fb0cc); skyU.hor.value.set(v ? 0x2f4162 : r ? 0xaab4be : 0xe3ddd0); skyU.glow.value = v ? 0 : r ? 0.25 : 1; skyU.uRain.value = r ? 1 : 0;
   scene.fog.color.set(v ? 0x17243c : r ? 0x98a4af : 0xc0c9d0); scene.fog.near = (r ? 120 : 280) * (PHONE ? 0.6 : 1); scene.fog.far = (r ? 1100 : 2400) * (PHONE ? 0.42 : 1.15);
   sun.intensity = v ? 0.52 : r ? 0.95 : 4.3; sun.color.set(v ? 0x8aa8de : r ? 0xdce4ee : 0xffe8c2);
   hemi.intensity = v ? 0.88 : r ? 0.95 : 0.65; poolMat.visible = v || r; poolMat.opacity = v ? 0.24 : 0.08; hemi.color.set(v ? 0x6182c4 : r ? 0xbcc9d6 : 0xcfdcf2); hemi.groundColor.set(v ? 0x4f3b28 : r ? 0x6e6a64 : 0xb09a76);
@@ -5003,7 +5006,7 @@ function applyAtmosphere() {
   if (typeof syncWater === 'function') syncWater();
   setWet(r);
 }
-function setStyle(v) { styleU.value = v ? 1 : 0; for (const m of softNormals) if (m.normalMap) m.normalScale.setScalar(v ? 0.38 : 1); applyAtmosphere(); }
+function setStyle(v) { styleU.value = v ? 1 : 0; for (const m of softNormals) if (m.normalMap) m.normalScale.setScalar(v ? 0.14 : 1); applyAtmosphere(); }
 // ---------- graphics. "smart" draws the town at three quarters of the screen's sharpness, rebuilds the full picture from
 // successive frames (taa.js) and thins small pieces far away (lod.js). G steps through: smart, full, low.
 // Detail reach scales with the mode too: full builds slightly further, low pulls detail in for weaker GPUs. Existing
