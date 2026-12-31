@@ -337,7 +337,7 @@ export function createLandmarkDetail({ kit, sites, bridges, bridgeLamps }) {
       for (let s = 0.08; s < 1; s += 0.5 / len) { const a = at(s, -0.24, 0.12); bar(block, a[0] - tx * 0.09, a[1], a[2] - tz * 0.09, a[0] + tx * 0.09, a[1], a[2] + tz * 0.09, 0.16, 0.2, nx, nz, light); }
       if (e.rail) { line(1.2, 1.2, 0.02, 0.14, 0.32); line(0.93, 0.93, 0.05, 0.07, 0.2, deep);
         const n = Math.max(1, Math.round(len / 1.0)); for (let i = 0; i < n; i++) { const a = at(i / n, 0.2, 0.09), b = at((i + 1) / n, 0.2, 0.09); bar(panel(), a[0], a[1], a[2], b[0], b[1], b[2], 1, 1, nx, nz, light); } }
-      if (e.over) {   // the arch: a moulded rib along its edge, a second ring inside it and open spandrels above
+      if (e.over && !e.pier) {   // the arch: a moulded rib along its edge, a second ring inside it and open spandrels above
         line(-d0 + 0.14, -d1 + 0.14, 0.14, 0.3, 0.28); line(-d0 + 0.5, -d1 + 0.5, 0.07, 0.12, 0.14, deep);
         for (let k = 0; k < 3; k++) { const s = (k + 0.5) / 3, deepAt = d0 + (d1 - d0) * s; if (deepAt < 1.35) continue; const a = at(s, -0.18, 0.09), b = at(s, -deepAt + 0.55, 0.09); bar(block, a[0] - tx * 0.065, (a[1] + b[1]) / 2, a[2] - tz * 0.065, a[0] + tx * 0.065, (a[1] + b[1]) / 2, a[2] + tz * 0.065, a[1] - b[1], 0.14, nx, nz, light);
           if (deepAt > 2.1) { const r = Math.min(0.42, (deepAt - 1.3) * 0.3), m = at(s + 0.5 / 3, -0.32 - r, 0.09); m4.makeBasis(V3(tx * r, 0, tz * r), V3(0, r, 0), V3(nx * r, 0, nz * r)).setPosition(m[0], m[1], m[2]); K.matrix(quatre(M.trim), m4, light); } } }

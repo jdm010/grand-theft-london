@@ -275,7 +275,7 @@ const sunFar = new THREE.DirectionalLight(0xffffff, 0);
 for (const [l, size, half, nb, bias] of [[sun, SH, 55, 0.22, -0.00045], [sunFar, SHF, FARH, 0.85, -0.0008]]) {
   l.castShadow = true; l.shadow.mapSize.set(size, size); l.shadow.autoUpdate = false;
   Object.assign(l.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 200, far: 1050 });
-  l.shadow.bias = bias; l.shadow.normalBias = nb; l.shadow.radius = l === sun ? 2.4 : 1.3;
+  l.shadow.bias = bias; l.shadow.normalBias = nb; l.shadow.radius = l === sun ? 3.4 : 1.6;
   scene.add(l, l.target);
 }
 // keep each shadow square snapped to its own texel grid, so edges don't crawl as you move
@@ -1784,7 +1784,7 @@ const soup = (O, mat, noSplit = true) => { const g = new THREE.BufferGeometry();
           quadPush(O, V(p, side * hw, 0.15), V([p[0] + tx * 0.22, p[1], p[2] + tz * 0.22], side * hw, 0.15), V(p, side * hw, 0.9), V([p[0] + tx * 0.22, p[1], p[2] + tz * 0.22], side * hw, 0.9), [0, 0], [1, 0], [0, 1], [1, 1], 0.9);
           quadPush(O, V([p[0] + tx * 1.5, p[1], p[2] + tz * 1.5], side * hw, 0.15), V([p[0] + tx * 1.72, p[1], p[2] + tz * 1.72], side * hw, 0.15), V([p[0] + tx * 1.5, p[1], p[2] + tz * 1.5], side * hw, 0.9), V([p[0] + tx * 1.72, p[1], p[2] + tz * 1.72], side * hw, 0.9), [0, 0], [1, 0], [0, 1], [1, 1], 0.9); } }
       if (over && Math.floor(r0 / SPAN) !== Math.floor(r1 / SPAN)) {       // pier with a pointed cutwater proud of the iron arch
-        const y0 = g - 2, y1 = p[1] + 0.12, w2 = hw + 0.58, T = 2.0, c4 = (o, f) => [p[0] + nx * o + tx * f, p[2] + nz * o + tz * f];
+        const y0 = g - 2, y1 = p[1] + 0.14, w2 = hw + 0.72, T = 2.1, c4 = (o, f) => [p[0] + nx * o + tx * f, p[2] + nz * o + tz * f];
         const ring = [c4(-w2, -T), c4(w2, -T), c4(w2 + 2.2, 0), c4(w2, T), c4(-w2, T), c4(-w2 - 2.2, 0)];
         ring.forEach((c, j) => { const d = ring[(j + 1) % 6]; quadPush(stone, [c[0], y0, c[1]], [d[0], y0, d[1]], [c[0], y1, c[1]], [d[0], y1, d[1]], [0, y0 / 2], [1, y0 / 2], [0, y1 / 2], [1, y1 / 2], 0.85); }); }
     }
@@ -3241,27 +3241,29 @@ float rh(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); retur
   vec3 cPaint;
   if (shop > 0.5) {
     vec2 su = clamp(roomUv, 0.0, 1.0);
-    // Cozy warm walnut pub/cafe interior across ALL walls (no bare empty beige box on side angles)
-    float isBack = step(0.36, su.y);
-    float shelfLine = 1.0 - smoothstep(0.015, 0.032, min(abs(su.y - 0.46), min(abs(su.y - 0.60), abs(su.y - 0.74))));
-    float bottleCol = step(0.20, fract(su.x * 11.0)) * step(fract(su.x * 11.0), 0.78);
-    float bottleRow = (step(0.47, su.y) * step(su.y, 0.56) + step(0.61, su.y) * step(su.y, 0.70) + step(0.75, su.y) * step(su.y, 0.83)) * bottleCol;
-    float bottleHue = rh(vec2(floor(su.x * 11.0), floor(su.y * 7.0) + vRoom.x));
-    vec3 bottleColRGB = bottleHue < 0.35 ? vec3(0.22, 0.14, 0.09) : bottleHue < 0.68 ? vec3(0.42, 0.24, 0.13) : vec3(0.64, 0.46, 0.24);
-    float counter = step(su.y, 0.35);
-    float counterTop = step(0.33, su.y) * step(su.y, 0.365);
-    float wainscot = step(fract(su.x * 8.0), 0.08) * counter;
-    float pend1 = exp(-pow(length((su - vec2(0.26, 0.85)) * vec2(1.0, 1.3)), 2.0) * 70.0);
-    float pend2 = exp(-pow(length((su - vec2(0.50, 0.85)) * vec2(1.0, 1.3)), 2.0) * 70.0);
-    float pend3 = exp(-pow(length((su - vec2(0.74, 0.85)) * vec2(1.0, 1.3)), 2.0) * 70.0);
-    float cord = step(0.85, su.y) * (step(abs(su.x - 0.26), 0.008) + step(abs(su.x - 0.50), 0.008) + step(abs(su.x - 0.74), 0.008));
-    cPaint = mix(vec3(0.11, 0.075, 0.052), vec3(0.26, 0.175, 0.115), su.y * 0.65 + 0.10);
+    // Crisp cozy Soho cafe/pub interior: warm mahogany wainscot, clean shelf bars & golden pendant orbs (zero smeared photo bleed)
+    float isBack = step(0.38, su.y);
+    float bar1 = 1.0 - smoothstep(0.014, 0.022, abs(su.y - 0.52));
+    float bar2 = 1.0 - smoothstep(0.014, 0.022, abs(su.y - 0.68));
+    float shelfLine = max(bar1, bar2);
+    float bottleCol = step(0.24, fract(su.x * 9.0)) * step(fract(su.x * 9.0), 0.72);
+    float bottleRow = (step(0.535, su.y) * step(su.y, 0.62) + step(0.695, su.y) * step(su.y, 0.78)) * bottleCol;
+    float bottleHue = rh(vec2(floor(su.x * 9.0), floor(su.y * 5.0) + vRoom.x));
+    vec3 bottleColRGB = bottleHue < 0.35 ? vec3(0.20, 0.13, 0.08) : bottleHue < 0.68 ? vec3(0.38, 0.22, 0.12) : vec3(0.56, 0.40, 0.21);
+    float counter = step(su.y, 0.36);
+    float counterTop = step(0.34, su.y) * step(su.y, 0.375);
+    float wainscot = step(fract(su.x * 6.0), 0.07) * counter;
+    float pend1 = 1.0 - smoothstep(0.045, 0.075, length((su - vec2(0.25, 0.84)) * vec2(1.0, 1.25)));
+    float pend2 = 1.0 - smoothstep(0.045, 0.075, length((su - vec2(0.50, 0.84)) * vec2(1.0, 1.25)));
+    float pend3 = 1.0 - smoothstep(0.045, 0.075, length((su - vec2(0.75, 0.84)) * vec2(1.0, 1.25)));
+    float cord = step(0.86, su.y) * (step(abs(su.x - 0.25), 0.008) + step(abs(su.x - 0.50), 0.008) + step(abs(su.x - 0.75), 0.008));
+    cPaint = mix(vec3(0.11, 0.078, 0.056), vec3(0.24, 0.165, 0.112), smoothstep(0.25, 0.90, su.y));
     cPaint = mix(cPaint, bottleColRGB, bottleRow * isBack * 0.85);
-    cPaint = mix(cPaint, vec3(0.06, 0.04, 0.03), shelfLine * 0.94);
-    cPaint = mix(cPaint, vec3(0.05, 0.036, 0.028) + wainscot * vec3(0.04, 0.025, 0.015), counter * 0.96);
-    cPaint = mix(cPaint, vec3(0.46, 0.33, 0.19), counterTop * 0.92);
-    cPaint = mix(cPaint, vec3(0.04, 0.035, 0.03), min(cord, 1.0));
-    cPaint += vec3(1.0, 0.76, 0.38) * (pend1 + pend2 + pend3) * 1.25;
+    cPaint = mix(cPaint, vec3(0.07, 0.048, 0.035), shelfLine * 0.94);
+    cPaint = mix(cPaint, vec3(0.06, 0.044, 0.034) + wainscot * vec3(0.045, 0.03, 0.018), counter * 0.96);
+    cPaint = mix(cPaint, vec3(0.46, 0.34, 0.20), counterTop * 0.94);
+    cPaint = mix(cPaint, vec3(0.05, 0.042, 0.036), min(cord, 1.0));
+    cPaint = mix(cPaint, vec3(1.0, 0.82, 0.48), clamp(pend1 + pend2 + pend3, 0.0, 1.0) * 0.95);
   } else {
     vec2 ru = clamp(roomUv, 0.0, 1.0);
     float blind = step(k, 0.34) * step(0.42 + 0.35 * k2, ru.y);
@@ -3271,7 +3273,7 @@ float rh(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); retur
     cPaint = mix(cPaint, vec3(0.68, 0.63, 0.52), blind * 0.68);
     cPaint = mix(cPaint, k2 < 0.5 ? vec3(0.34, 0.28, 0.24) : vec3(0.46, 0.45, 0.42), curtain * 0.65);
   }
-  vec3 c = mix(cPhoto, cPaint, uSoft * 0.92);
+  vec3 c = mix(cPhoto, cPaint, uSoft);
   // Subtle depth AO darkening back into the room
   c *= mix(1.0, 0.56, clamp(p.z / size.z, 0.0, 1.0));
   // Daytime privacy darkening on upper panes; warm glowing shops & inviting amber flats at night (never dead black voids)
@@ -3722,7 +3724,7 @@ const nameGrid = new Map();
 
 // ---------- road wear and paint: manholes, drains, red bus lanes, stop lines ----------
 (function roadDetail() {
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, lampPool, { uWet: wetU, uTime: waterU, uSky: photoSky.uniforms.uMap, uSkyTurn: photoSky.uniforms.uOffset });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vRDXZ; varying float vRDY;').replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 wpRD = modelMatrix * vec4(transformed, 1.0); vRDXZ = wpRD.xz; vRDY = wpRD.y; }');
