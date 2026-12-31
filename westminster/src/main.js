@@ -1521,7 +1521,7 @@ const water = new Water(new THREE.PlaneGeometry(14000, 14000), {
   sunDirection: sunDir.clone(),
   sunColor: 0xffecd2,
   waterColor: 0x162220,
-  distortionScale: 0.45,
+  distortionScale: 0.25,
   fog: true,
   clipBias: 0.004,
 });
@@ -1638,9 +1638,9 @@ const wetRoadShader = {
       refl = min(refl, vec3(2.8));
       vec3 V = normalize(cameraPosition - vWPos);
       float fres = mix(0.10, 0.85, pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0));
-      // Restrained illustrated rain sheen (no blurry CG mirror smear)
-      float strength = mix(mix(0.02, 0.42, pud), mix(0.10, 0.54, pud), road);
-      float alpha = clamp(strength * fres * mix(0.76, 1.05, uNight) * notParkWater * radFade * slopeFade * uWet, 0.0, 0.54);
+      // Restrained illustrated rain sheen (no blurry CG mirror smear or harsh puddle rectangles)
+      float strength = mix(mix(0.02, 0.30, pud), mix(0.08, 0.38, pud), road);
+      float alpha = clamp(strength * fres * mix(0.68, 0.96, uNight) * notParkWater * radFade * slopeFade * uWet, 0.0, 0.42);
       if (alpha < 0.01) discard;
       gl_FragColor = vec4(refl * mix(0.76, 1.08, pud), alpha);
     }`
@@ -2040,20 +2040,20 @@ await (async function buildStreet() {
   const stretch = (g, u, v) => { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * u, uv.getY(i) * v); };
   // plane or maple, tall broadleaf, small round tree, narrow light tree
   const SHAPES = [
-    { lobes: [[0, 6.9, 0, 2.9], [2.1, 5.9, 0.9, 2.0], [-1.9, 6.1, -1.1, 2.1], [0.4, 5.4, -2.0, 1.7], [-0.9, 5.5, 1.9, 1.7], [0.3, 8.7, 0.3, 1.8]], cy: 5.6, ty: 1, card: 1, leaf: 0, bark: [0.28, 0.245, 0.17], hue: [0.22, 0.055, 0.30, 0.24] },
-    { lobes: [[0, 6.5, 0, 2.5], [1.1, 4.9, 0.6, 1.8], [-1.2, 5.2, -0.7, 1.9], [0.2, 8.4, 0.1, 2.1], [0.7, 6.9, -1.2, 1.6], [-0.2, 10.0, 0.2, 1.3]], cy: 6.0, ty: 1.08, card: 1, leaf: 1, bark: [0.13, 0.105, 0.075], hue: [0.24, 0.05, 0.32, 0.22] },
-    { lobes: [[0, 4.5, 0, 2.3], [1.8, 4.0, 0.6, 1.7], [-1.7, 4.1, -0.8, 1.8], [0.3, 3.9, -1.8, 1.4], [-0.5, 3.9, 1.7, 1.4], [0.2, 5.8, 0.1, 1.6]], cy: 3.6, ty: 0.66, card: 0.9, leaf: 2, bark: [0.13, 0.075, 0.055], hue: [0.21, 0.06, 0.28, 0.23] },
-    { lobes: [[0, 6.2, 0, 1.7], [0.5, 4.7, 0.3, 1.25], [-0.4, 7.7, -0.2, 1.45], [0.2, 9.2, 0.1, 1.1], [-0.6, 5.4, -0.5, 1.15], [0.2, 10.4, 0, 0.75]], cy: 5.8, ty: 1.15, girth: 0.62, card: 0.8, leaf: 2, bark: [0.32, 0.31, 0.27], hue: [0.21, 0.05, 0.34, 0.28] }];
+    { lobes: [[0, 6.9, 0, 2.9], [2.1, 5.9, 0.9, 2.0], [-1.9, 6.1, -1.1, 2.1], [0.4, 5.4, -2.0, 1.7], [-0.9, 5.5, 1.9, 1.7], [0.3, 8.7, 0.3, 1.8]], cy: 5.6, ty: 1, card: 1, leaf: 0, bark: [0.28, 0.245, 0.17], hue: [0.23, 0.05, 0.32, 0.36] },
+    { lobes: [[0, 6.5, 0, 2.5], [1.1, 4.9, 0.6, 1.8], [-1.2, 5.2, -0.7, 1.9], [0.2, 8.4, 0.1, 2.1], [0.7, 6.9, -1.2, 1.6], [-0.2, 10.0, 0.2, 1.3]], cy: 6.0, ty: 1.08, card: 1, leaf: 1, bark: [0.13, 0.105, 0.075], hue: [0.24, 0.045, 0.34, 0.33] },
+    { lobes: [[0, 4.5, 0, 2.3], [1.8, 4.0, 0.6, 1.7], [-1.7, 4.1, -0.8, 1.8], [0.3, 3.9, -1.8, 1.4], [-0.5, 3.9, 1.7, 1.4], [0.2, 5.8, 0.1, 1.6]], cy: 3.6, ty: 0.66, card: 0.9, leaf: 2, bark: [0.13, 0.075, 0.055], hue: [0.22, 0.055, 0.30, 0.35] },
+    { lobes: [[0, 6.2, 0, 1.7], [0.5, 4.7, 0.3, 1.25], [-0.4, 7.7, -0.2, 1.45], [0.2, 9.2, 0.1, 1.1], [-0.6, 5.4, -0.5, 1.15], [0.2, 10.4, 0, 0.75]], cy: 5.8, ty: 1.15, girth: 0.62, card: 0.8, leaf: 2, bark: [0.32, 0.31, 0.27], hue: [0.22, 0.045, 0.36, 0.38] }];
   const LEAF_SHADER = sh => { Object.assign(sh.uniforms, { uNight: facadeUniforms.uNight });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTreeP; varying vec3 vTreeN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTreeP = position; vTreeN = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight; varying vec3 vTreeP; varying vec3 vTreeN;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-{ // Painterly 3-step Illustrated London foliage shading over dense scalloped leaf clusters
+{ // Sunlit 3-step Illustrated London foliage shading over dense scalloped leaf clusters
   float v = clamp(smoothstep(-0.45, 0.88, vTreeN.y), 0.0, 1.0);
-  vec3 band = v < 0.34 ? vec3(0.66, 0.76, 0.76) : v < 0.70 ? vec3(0.96, 1.00, 0.92) : vec3(1.18, 1.16, 0.92);
+  vec3 band = v < 0.34 ? vec3(0.76, 0.87, 0.82) : v < 0.70 ? vec3(1.02, 1.06, 0.96) : vec3(1.24, 1.22, 0.98);
   diffuseColor.rgb *= band; }`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += mix(diffuseColor.rgb * 0.08, vec3(0.016, 0.025, 0.034), uNight);'); };
-  // Hand-painted dense gouache leaf-sprig cluster texture (solid scalloped mass, ZERO confetti fringe, ZERO sphere balloons)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += mix(diffuseColor.rgb * 0.12, vec3(0.016, 0.025, 0.034), uNight);'); };
+  // Hand-painted dense gouache leaf-sprig cluster texture (bright sage-cream for clean tinting, solid scalloped mass)
   const leafClusterTex = (() => {
     const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
     const drawLeaf = (cx, cy, r, ang, col) => {
@@ -2065,7 +2065,7 @@ await (async function buildStreet() {
       }
       g.closePath(); g.fill(); g.restore();
     };
-    const cols = ['#5f7658', '#6e8761', '#7d976a', '#53684f', '#89a370'];
+    const cols = ['#a8c296', '#b9d2a4', '#c9dfa9', '#9ab48a', '#d7e8b8'];
     // Dense opaque core so mipmaps never bleed white or hollow gaps
     for (let i = 0; i < 36; i++) {
       const a = (i / 36) * TAU + rand() * 0.3, d = Math.pow(rand(), 0.7) * 52;
@@ -2103,7 +2103,7 @@ await (async function buildStreet() {
     // Layered curved leaf-sprig cluster crowns with bent outward spherical normals (~5x FEWER triangles than pass 31!)
     const buildCrown = (detail) => {
       const P = [], N = [], U = [], C = [], v = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Quaternion(), eu = new THREE.Euler();
-      const baseTop = new THREE.Color(0xf6f9e4), baseBot = new THREE.Color(0x5f7460), colTmp = new THREE.Color();
+      const baseTop = new THREE.Color(0xf8fae9), baseBot = new THREE.Color(0x9ab492), colTmp = new THREE.Color();
       const addCard = (cx, cy2, cz, size, rx, ry, rz) => {
         eu.set(rx, ry, rz); q.setFromEuler(eu);
         const seg = detail > 0 ? 2 : 1;
@@ -3282,7 +3282,7 @@ float rh(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); retur
   // Daytime privacy darkening on upper panes; warm glowing shops & inviting amber flats at night (never dead black voids)
   float lit = max(step(0.28, k3), shop);
   float amb = mix(0.32 + shop * 0.34, lit * mix(1.05, 0.72, shop) + 0.055, uNight);
-  vec3 tint = mix(vec3(0.92, 0.96, 1.02), rh(id + 2.7) < 0.84 ? vec3(1.20, 0.90, 0.56) : vec3(0.84, 0.94, 1.12), uNight * lit);
+  vec3 tint = mix(vec3(0.92, 0.96, 1.02), rh(id + 2.7) < 0.92 ? vec3(1.18, 0.88, 0.54) : vec3(0.56, 0.64, 0.78), uNight * lit);
   vec3 R = reflect(V, N); float fres = 0.08 + 0.52 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 3.4);
   vec2 suv = vec2(atan(R.z, R.x) / 6.2831853 + uSkyTurn, asin(clamp(R.y, 0.02, 1.0)) / 3.1415927 + 0.5);
   vec3 se = pow(texture2D(uSky, suv).rgb, vec3(2.2));
@@ -3633,7 +3633,7 @@ for (const c of cellMap(arches, a => [a.x, a.z], 120)) addLazy(c.x, c.z, 60, 230
     for (const w of list) { const { b, y0, y1, tx, tz, nx, nz } = w, g = b.base; let cols = tones.get(b); if (!cols) tones.set(b, cols = { trim: new THREE.Color(b.col).lerp(new THREE.Color(0xfff4d6), 0.18) });
       const put = (mod, u, v, out) => { const p = at(w, u, out); K.place(mod, [p[0], g + v, p[1]], tx, tz, 1, 1, 1, cols); };
       for (let k = Math.floor(w.lo / 2.4); k * 2.4 < w.hi; k++) { const u = (k + 0.5) * 2.4; if (u - 0.56 < w.lo || u + 0.56 > w.hi) continue;
-        for (let f = Math.floor((y0 - 0.4) / 7); ; f++) { const v = 0.4 + f * 7; if (v + 6.9 > y1) break; if (v + 0.8 < y0 || v < -0.1) continue; put(kit.gothic.window(), u, v, 0); } }
+        for (let f = Math.floor((y0 - 0.4) / 7); ; f++) { const v = 0.4 + f * 7; if (v + 6.9 > y1) break; if (v + 0.8 < y0 || v < -0.1) continue; put(kit.gothic.window(), u, v, 0.08); } }
       const bot = y0 < 0.1 ? -2 : y0, split = bot + (y1 - bot) * 0.6;
       for (let k = Math.ceil((w.lo + 0.15) / 2.4); k * 2.4 <= w.hi - 0.15; k++) { const u = k * 2.4, big = k % 3 === 0;
         put(kit.gothic.gablet(), u, split + 0.36, (big ? 1.15 : 0.62) / 2 - 0.06); if (split - y0 > 7) put(kit.gothic.gablet(), u, Math.max(y0, 0) + 3.4, (big ? 1.15 : 0.62) / 2); if (y1 > 8) put(kit.gothic.pinnacle(), u, y1 + (big ? 0.05 : -0.35), 0.05); }
@@ -4543,7 +4543,7 @@ function chooseBusRoute() {
   let x = rand() * total; for (const [i, w] of options) { x -= w; if (x <= 0) return i; }
   return options[0][0];
 }
-const busAds = [['SEE LONDON BY RIVER', '#12395f', '#f2efe4'], ['THE NIGHT MARKET · FRIDAYS', '#2a1840', '#ffd166'], ['TEA. PROPERLY.', '#ece3cd', '#7a1f1f']].map(([t, bg, fg]) => new THREE.MeshStandardMaterial({ map: busSign(t, 512, 56, bg, fg, 'bold 30px Georgia'), roughness: 0.6 }));
+const busAds = [['WEST END · MATINEES', '#1a2f4a', '#f2efe4'], ['LONDON ZOO · REGENT’S PARK', '#1e4630', '#f4efe2'], ['MUSEUMS · FREE ENTRY', '#ece3cd', '#7a1f1f']].map(([t, bg, fg]) => new THREE.MeshStandardMaterial({ map: busSign(t, 512, 56, bg, fg, 'bold 28px Georgia'), roughness: 0.72 }));
 function makeBus() {
   const routeIndex = chooseBusRoute();
   if (motors) { const g = motors.bus(routeIndex); g.userData.busRoute = busRouteIds[routeIndex] || ''; return g; }

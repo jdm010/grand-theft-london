@@ -445,13 +445,13 @@ float sn_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       box(B, redP, 0, 1.12, 0.29, 0.34, 0.1, 0.07, 0.014); box(B, black, 0, 1.11, 0.325, 0.24, 0.032, 0.012); sweep(B, redP, [[-0.17, 0.3], [-0.17, 0.98], [0.17, 0.98], [0.17, 0.3]], [[0, 0], [0, 0.015], [-0.018, 0.02], [-0.028, 0]], 0.288, true); plate(B, postM, 0.25, 0.05, 0, 1.0, 0.31); plate(B, ivory, 0.19, 0.14, 0, 0.82, 0.302); ball(B, M.brass, 0.11, 0.6, 0.3, 0.018); ring(B, black, 0, 0.17, 0, 0.31, 0.012); })
   };
   // ------------------------------------------------------------ perpendicular gothic: traceried windows and crocketed pinnacles for the Palace and the Abbey
-  const leadTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#27333a'; g.fillRect(0, 0, 256, 256);
-    for (let j = -1; j < 9; j++) for (let i = -1; i < 9; i++) { const x = i * 32 + (j & 1) * 16, y = j * 32; g.fillStyle = `hsl(${195 + rnd() * 35}, ${14 + rnd() * 20}%, ${17 + rnd() * 20}%)`; g.beginPath(); g.moveTo(x, y - 16); g.lineTo(x + 16, y); g.lineTo(x, y + 16); g.lineTo(x - 16, y); g.closePath(); g.fill(); g.strokeStyle = '#0c0f11'; g.lineWidth = 2.5; g.stroke(); }
+  const leadTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#324252'; g.fillRect(0, 0, 256, 256);
+    for (let j = -1; j < 9; j++) for (let i = -1; i < 9; i++) { const x = i * 32 + (j & 1) * 16, y = j * 32; g.fillStyle = `hsl(${206 + rnd() * 20}, ${20 + rnd() * 12}%, ${24 + rnd() * 12}%)`; g.beginPath(); g.moveTo(x, y - 16); g.lineTo(x + 16, y); g.lineTo(x, y + 16); g.lineTo(x - 16, y); g.closePath(); g.fill(); g.strokeStyle = '#222d38'; g.lineWidth = 2; g.stroke(); }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.repeat.set(1.6, 1.6); return t; })();
-  const lead = std({ map: leadTex, roughness: 0.16, metalness: 0.55, emissive: 0xffc878, emissiveMap: leadTex, emissiveIntensity: 0 }); lead.userData.nightGlow = 1.4;
+  const lead = std({ map: leadTex, roughness: 0.52, metalness: 0.14, emissive: 0xffc878, emissiveMap: leadTex, emissiveIntensity: 0 }); lead.userData.nightGlow = 1.4;
   const arch = (r, spring, rise, n = 9) => { const R = (r * r + rise * rise) / (2 * r), top = Math.asin(rise / R), half = Array.from({ length: n + 1 }, (_, i) => { const a = i / n * top; return [-r + R - Math.cos(a) * R, spring + Math.sin(a) * R]; }); return [...half, ...half.slice(0, -1).reverse().map(([x, y]) => [-x, y])]; };
   const gothicWindow = () => module('gwin', B => { const r = 0.5, base = 0.86, spring = 5.05, rise = 1.3, outline = [[-r, base], ...arch(r, spring, rise, 12), [r, base]];
-    { const g = new THREE.ShapeGeometry(new THREE.Shape(outline.map(p => V2(p[0], p[1])))); g.translate(0, 0, 0.035); const q = g.toNonIndexed(); q.clearGroups(); B.set(lead, [q]); }
+    { const g = new THREE.ShapeGeometry(new THREE.Shape(outline.map(p => V2(p[0], p[1])))); g.translate(0, 0, 0.08); const q = g.toNonIndexed(); q.clearGroups(); B.set(lead, [q]); }
     sweep(B, M.trim, outline, [[-0.035, 0.03], [-0.035, 0.12], [0.015, 0.15], [0.05, 0.11], [0.07, 0.2], [0.13, 0.22], [0.16, 0.14], [0.17, 0]], 0);
     for (const x of [-0.17, 0.17]) { box(B, M.trim, x, (base + spring + 0.55) / 2, 0.085, 0.05, spring + 0.55 - base, 0.1, 0.012); }
     for (const y of [1.0, 2.95, spring]) box(B, M.trim, 0, y, 0.082, r * 2 - 0.05, 0.085, 0.095, 0.012);

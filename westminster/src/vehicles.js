@@ -280,13 +280,13 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
   }
 
   const busMats = {
-    paint: new THREE.MeshPhysicalMaterial({ color: busPaint ? busPaint.color.clone() : 0xc4161f, roughness: 0.48, metalness: 0.08, clearcoat: 0.14, clearcoatRoughness: 0.34, envMapIntensity: 0.40 }),
-    matte: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.04 }),
-    metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.72, envMapIntensity: 0.85 }),
+    paint: new THREE.MeshPhysicalMaterial({ color: busPaint ? busPaint.color.clone() : 0xc4161f, roughness: 0.74, metalness: 0.04, clearcoat: 0.0, envMapIntensity: 0.18 }),
+    matte: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.02 }),
+    metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.55, envMapIntensity: 0.60 }),
     lit: new THREE.MeshBasicMaterial({ vertexColors: true }),
-    glass: new THREE.MeshPhysicalMaterial({ color: 0x0d151d, metalness: 0.16, roughness: 0.18, clearcoat: 0.25, clearcoatRoughness: 0.22, reflectivity: 0.55, envMapIntensity: 0.52 }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0x162230, metalness: 0.10, roughness: 0.30, clearcoat: 0.0, reflectivity: 0.30, envMapIntensity: 0.25 }),
     // far off there is no inside to see, so the windows are solid
-    farGlass: new THREE.MeshPhysicalMaterial({ color: 0x0a1118, metalness: 0.16, roughness: 0.20, clearcoat: 0.20, clearcoatRoughness: 0.24, reflectivity: 0.50, envMapIntensity: 0.48 })
+    farGlass: new THREE.MeshPhysicalMaterial({ color: 0x162230, metalness: 0.10, roughness: 0.32, clearcoat: 0.0, reflectivity: 0.28, envMapIntensity: 0.24 })
   };
   // Warm double-decker interior cabin glow (ceiling strip + dark seat/passenger band + pillar breaks) & subtle red bounce
   busMats.paint.onBeforeCompile = sh => { sh.uniforms.uNight = nightU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.015 * uNight;'); };
@@ -304,8 +304,8 @@ export function createVehicleKit(D, { glass, busPaint, signs, uNight }) {
   float ceilGlow = smoothstep(0.42, 0.92, deck);
   float seats = smoothstep(0.24, 0.62, fract(vBusP.z * 0.92));
   float pillars = smoothstep(0.11, 0.18, abs(fract(vBusP.z * 0.65) - 0.5));
-  float cab = (0.28 + 0.56 * ceilGlow) * (0.36 + 0.64 * seats) * pillars;
-  totalEmissiveRadiance += vec3(1.0, 0.74, 0.36) * cab * 1.18 * uNight;
+  float cab = (0.34 + 0.54 * ceilGlow) * (0.42 + 0.58 * seats) * pillars;
+  totalEmissiveRadiance += vec3(1.0, 0.76, 0.38) * cab * 1.85 * uNight;
 } }`);
     };
   }
